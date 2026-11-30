@@ -54,3 +54,4 @@ def test_reset_keeps_only_system():
     history = make_history_with_images(2)
     history.reset()
     assert history.messages == [{"role": "system", "content": "prompt système"}]
+
