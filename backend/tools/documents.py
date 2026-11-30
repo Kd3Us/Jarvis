@@ -9,7 +9,7 @@ class UnreadablePdfError(Exception):
 
 
 class PdfTextExtractor:
-    PDF_SIGNATURE = b"%PDF" # stockage du signature binaire du format PDF
+    PDF_SIGNATURE = b"%PDF" 
 
     def extract_text(self, file_bytes):
         # On accepte qu'un seul format -> PDF
