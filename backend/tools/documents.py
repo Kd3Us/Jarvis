@@ -6,7 +6,6 @@ from pypdf.errors import FileNotDecryptedError, PdfReadError
 
 class UnreadablePdfError(Exception):
     """Erreur levée quand on ne peut pas extraire le texte d'un PDF."""
-    pass
 
 
 class PdfTextExtractor:
