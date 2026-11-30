@@ -5,7 +5,10 @@
 - Parses tool call arguments; unreadable JSON is flagged in
   ``ToolCall.arguments_error`` instead of raising.
 - Retries once on Groq's ``tool_use_failed`` error; every other API error is
-  raised unchanged to the caller.
+  raised unchanged to the caller (the Groq SDK already retries 429, 5xx and
+  timeouts itself, ``max_retries=2`` by default).
+- Reads ``finish_reason`` so a cut answer ("length") can be flagged.
+- Default ``max_tokens`` is ``AGENT_MAX_TOKENS`` (see below).
 """
 
 from __future__ import annotations
@@ -23,6 +26,10 @@ from providers.base import LLMProvider, LLMResponse, ToolCall, Usage
 log = logging.getLogger(__name__)
 
 TOOL_USE_FAILED = "tool_use_failed"
+# Default max_tokens for agent calls. 1024 can cut an agent: on Groq the
+# reasoning tokens of qwen3 models count in the completion budget. 4096 is the
+# highest value GenerationParams accepts (ParamLimits.max_max_tokens).
+AGENT_MAX_TOKENS = 4096
 
 
 def _is_tool_use_failed(exc: groq.BadRequestError) -> bool:
@@ -47,7 +54,7 @@ class GroqLLMProvider(LLMProvider):
     def __init__(self, client, model: str, params: GenerationParams | None = None) -> None:
         self.client = client
         self.model = model
-        self.params = params or GenerationParams.from_request(None)
+        self.params = params or GenerationParams.from_request({"max_tokens": AGENT_MAX_TOKENS})
 
     @staticmethod
     def to_groq_messages(messages: list[dict]) -> list[dict]:
@@ -99,7 +106,8 @@ class GroqLLMProvider(LLMProvider):
 
     @staticmethod
     def _to_llm_response(response) -> LLMResponse:
-        message = response.choices[0].message
+        choice = response.choices[0]
+        message = choice.message
         tool_calls = []
         for call in message.tool_calls or []:
             arguments, error = _parse_arguments(call.function.arguments)
@@ -112,6 +120,7 @@ class GroqLLMProvider(LLMProvider):
                 prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
                 completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
             ),
+            finish_reason=getattr(choice, "finish_reason", "") or "",
         )
 
     def stream(self, messages: list[dict], params=None) -> Iterator[str]:
