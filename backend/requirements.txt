@@ -4,3 +4,4 @@ streamlit
 pybase64
 pypdf
 cryptography
+chromadb

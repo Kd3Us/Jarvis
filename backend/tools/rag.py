@@ -38,3 +38,62 @@ def load_documents(root: Path) -> list[dict]:
         metadata, text = parse_front_matter(path.read_text(encoding="utf-8"))
         documents.append({"id": metadata["source"], "text": text, "metadata": metadata})
     return documents
+
+
+# --- Step 2: index and search -------------------------------------------------
+
+MAX_EXCERPT_CHARS = 500
+
+
+class RagIndex:
+    """In-memory ChromaDB collection of the internal documents.
+
+    ``embed`` turns a list of texts into a list of vectors. It is injected so
+    tests can use a fake embedder (no model download, no network).
+    """
+
+    def __init__(self, embed, collection_name: str = "interne"):
+        import chromadb
+        from chromadb.config import Settings
+
+        self.embed = embed
+        client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
+        self.collection = client.get_or_create_collection(
+            name=collection_name, metadata={"hnsw:space": "cosine"}
+        )
+
+    def add(self, documents: list[dict]) -> None:
+        """Index the documents returned by ``load_documents``."""
+        self.collection.upsert(
+            ids=[doc["id"] for doc in documents],
+            documents=[doc["text"] for doc in documents],
+            embeddings=self.embed([doc["text"] for doc in documents]),
+            metadatas=[doc["metadata"] for doc in documents],
+        )
+
+    def count(self) -> int:
+        return self.collection.count()
+
+    def search(self, query: str, k: int = 3, client: str | None = None) -> list[dict]:
+        """Return the ``k`` closest excerpts, each with its source."""
+        if not query.strip():
+            raise ValueError("La requête de recherche est vide.")
+        found = self.collection.query(
+            query_embeddings=self.embed([query]),
+            n_results=k,
+            where={"client": client} if client else None,
+        )
+        results = []
+        for text, metadata, distance in zip(
+            found["documents"][0], found["metadatas"][0], found["distances"][0], strict=True
+        ):
+            results.append(
+                {
+                    "source": metadata["source"],
+                    "date": metadata["date"],
+                    "client": metadata["client"],
+                    "extrait": text[:MAX_EXCERPT_CHARS],
+                    "score": round(1 - distance, 3),
+                }
+            )
+        return results
