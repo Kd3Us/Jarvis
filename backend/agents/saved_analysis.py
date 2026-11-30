@@ -16,6 +16,7 @@ from typing import Any
 from providers.base import Usage
 
 from agents.agent import RunState
+from agents.documents import DocumentInfo
 from agents.findings import Finding
 from agents.loop import PendingAction, TraceStep
 from agents.orchestrator import AnalysisResult
@@ -62,6 +63,9 @@ def save_analysis(result: AnalysisResult, path: str | Path) -> Path:
         "llm_calls": result.llm_calls,
         "usage_by_agent": {name: vars(u) for name, u in state.usage_by_agent.items()},
         "calls_by_agent": dict(state.calls_by_agent),
+        # Metadata of the uploaded documents only: their text is never saved
+        "documents": [vars(info) for info in result.documents],
+        "fictitious_agents": list(result.fictitious_agents),
     }
     path = Path(path)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
@@ -110,6 +114,8 @@ def load_analysis(path: str | Path, specialists: list[dict] | None = None) -> An
             usage_by_agent={name: Usage(**u) for name, u in data.get("usage_by_agent", {}).items()},
             calls_by_agent={name: int(n) for name, n in data.get("calls_by_agent", {}).items()},
         )
+        documents = [DocumentInfo(**item) for item in data.get("documents", [])]
+        fictitious_agents = [str(name) for name in data.get("fictitious_agents", [])]
     except (TypeError, KeyError) as exc:
         raise ValueError(f"analyse enregistrée invalide : {exc}") from exc
 
@@ -123,4 +129,6 @@ def load_analysis(path: str | Path, specialists: list[dict] | None = None) -> An
         llm_calls=state.llm_calls,
         error_code="",
         state=state,
+        documents=documents,
+        fictitious_agents=fictitious_agents,
     )

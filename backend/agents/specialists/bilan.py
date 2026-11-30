@@ -54,4 +54,5 @@ SPEC: dict = {
 </instructions>
 <output_format>Termine par un résumé en français de 3 phrases maximum.</output_format>""",
     "tools": [read_balance_sheet_tool],
+    "donnees_fictives": True,  # PROVISIONAL data: marked as fictitious on screen
 }
