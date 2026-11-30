@@ -2,7 +2,7 @@ import time
 from collections.abc import Callable
 from typing import TypeVar
 
-from backend.services.error_translator import (
+from services.error_translator import (
     JarvisError,
     ProviderTimeoutError,
     RateLimitError,
@@ -25,8 +25,8 @@ class RetryPolicy:
     - ``run()`` traduit lui-même les erreurs du SDK avec ``translate()`` : une
       erreur Groq brute (429, timeout) est donc bien réessayée.
     - Avec 3 tentatives, il y a 2 pauses (0.5 s puis 1 s).
-
-    >>> from backend.services.error_translator import AuthError
+    
+    >>> from services.error_translator import AuthError
     >>> pauses = []
     >>> policy = RetryPolicy(max_attempts=3, base_delay=0.5, sleep=pauses.append)
 
