@@ -2,3 +2,5 @@ groq
 python-dotenv
 streamlit
 pybase64
+pypdf
+cryptography
