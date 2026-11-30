@@ -3,6 +3,10 @@
 Every problem with a tool call (unknown tool, bad arguments, exception,
 repeated call) is sent back to the model as the tool result: the loop
 never crashes because of the model. Only provider errors reach the caller.
+
+Token usage and the number of model calls are added to the result. A final
+answer cut by ``max_tokens`` (``finish_reason == "length"``) ends with
+``stop_reason == "length"`` and a notice, never as a complete answer.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from providers.base import LLMProvider, ToolCall
+from providers.base import LLMProvider, ToolCall, Usage
 
 from agents.tools import Tool, ToolRegistry, validate_arguments
 
@@ -26,6 +30,11 @@ PENDING_MESSAGE = "en attente de validation humaine"
 INCOMPLETE_MESSAGE = (
     "Analyse incomplète : nombre maximal de tours atteint avant une réponse finale."
 )
+CUT_NOTICE = "\n\n[Réponse coupée : limite de tokens atteinte, la réponse est incomplète.]"
+FINISH_LENGTH = "length"
+
+# Stop reasons
+STOP_FINAL, STOP_MAX_TURNS, STOP_LENGTH = "final", "max_turns", "length"
 
 # Trace events and pending statuses (read by the interface)
 EVENT_OK, EVENT_ERROR, EVENT_BLOCKED = "ok", "erreur", "bloqué"
@@ -57,6 +66,13 @@ class AgentResult:
     stop_reason: str
     trace: list[TraceStep] = field(default_factory=list)
     pending: list[PendingAction] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    llm_calls: int = 0
+    truncated: bool = False  # at least one model answer was cut by max_tokens
+
+    @property
+    def complete(self) -> bool:
+        return self.stop_reason == STOP_FINAL and not self.truncated
 
 
 def serialize_result(result: Any) -> str:
@@ -92,18 +108,31 @@ class AgentLoop:
         self.max_turns = max_turns
         self.agent_name = agent_name
 
-    def run(self, messages: list[dict]) -> AgentResult:
+    def run(self, messages: list[dict], result: AgentResult | None = None) -> AgentResult:
+        """Run the loop. Pass ``result`` to have trace, pending and usage written
+        into it as they happen (the Agent passes lists shared with its RunState)."""
         history = list(messages)
-        result = AgentResult(text="", stop_reason="")
+        result = result if result is not None else AgentResult(text="", stop_reason="")
         seen: Counter[tuple[str, str]] = Counter()
         tools = self.registry.schemas() or None
 
         for turn in range(1, self.max_turns + 1):
             response = self.llm.complete(history, tools=tools)
-            log.info("agent_turn agent=%s turn=%d tool_calls=%d",
-                     self.agent_name, turn, len(response.tool_calls))
+            result.llm_calls += 1
+            result.usage.prompt_tokens += response.usage.prompt_tokens
+            result.usage.completion_tokens += response.usage.completion_tokens
+            log.info("agent_turn agent=%s turn=%d tool_calls=%d tokens=%d finish=%s",
+                     self.agent_name, turn, len(response.tool_calls),
+                     response.usage.total_tokens, response.finish_reason)
+            cut = response.finish_reason == FINISH_LENGTH
+            if cut:
+                result.truncated = True
+                log.warning("agent_answer_cut agent=%s turn=%d", self.agent_name, turn)
             if not response.tool_calls:
-                result.text, result.stop_reason = response.text, "final"
+                if cut:
+                    result.text, result.stop_reason = response.text + CUT_NOTICE, STOP_LENGTH
+                else:
+                    result.text, result.stop_reason = response.text, STOP_FINAL
                 return result
 
             history.append({"role": "assistant", "content": response.text,
@@ -114,7 +143,7 @@ class AgentLoop:
                                 "name": call.name, "content": content})
 
         log.warning("agent_max_turns agent=%s max_turns=%d", self.agent_name, self.max_turns)
-        result.text, result.stop_reason = INCOMPLETE_MESSAGE, "max_turns"
+        result.text, result.stop_reason = INCOMPLETE_MESSAGE, STOP_MAX_TURNS
         return result
 
     def _handle(self, call: ToolCall, seen: Counter, result: AgentResult) -> str:

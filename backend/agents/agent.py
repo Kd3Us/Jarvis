@@ -17,6 +17,7 @@ from agents.loop import (
     STATUS_PENDING,
     STATUS_REJECTED,
     AgentLoop,
+    AgentResult,
     PendingAction,
     TraceStep,
 )
@@ -42,7 +43,12 @@ __all__ = [
 
 @dataclass
 class RunState:
-    """Shared by all agents of one analysis. ``pending`` is never emptied."""
+    """Shared by all agents of one analysis. ``pending`` is never emptied.
+
+    ``usage`` and ``llm_calls`` add up every model call of every agent.
+    ``incomplete`` is set when an agent stops before a complete final answer
+    (max turns, cut answer) or fails.
+    """
 
     findings: list[Finding] = field(default_factory=list)
     trace: list[TraceStep] = field(default_factory=list)
@@ -84,22 +90,39 @@ class Agent:
         self.registry = registry
         self.llm = llm
         self.max_turns = max_turns
+        self.record_findings = record_findings
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
+        return self.run_result(task, state).text
+
+    def run_result(self, task: str, state: RunState) -> AgentResult:
+        """Like ``run`` but returns the full ``AgentResult`` (stop reason, cut flag).
+
+        Trace and pending actions are written into ``state`` as they happen, so
+        nested agents keep a chronological trace and nothing is lost if the
+        provider fails mid-run. Tokens and calls are added even on failure.
+        """
         registry = ToolRegistry()
         for tool_name in self.registry.names():
             registry.register(self.registry.get(tool_name))
-        registry.register(_findings_tool(state, self.name))
+        if self.record_findings:
+            registry.register(_findings_tool(state, self.name))
 
         messages = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": task},
         ]
-        result = AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name).run(messages)
-        state.trace.extend(result.trace)
-        state.pending.extend(result.pending)
-        return result.text
+        result = AgentResult(text="", stop_reason="", trace=state.trace, pending=state.pending)
+        try:
+            AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name).run(messages, result)
+        finally:
+            state.usage.prompt_tokens += result.usage.prompt_tokens
+            state.usage.completion_tokens += result.usage.completion_tokens
+            state.llm_calls += result.llm_calls
+        if not result.complete:
+            state.incomplete = True
+        return result
 
 
 def _pending_action(state: RunState, i: int) -> PendingAction:
