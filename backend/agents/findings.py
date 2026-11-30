@@ -6,25 +6,21 @@ and to the user.
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 
 FINDING_TYPES: tuple[str, ...] = ("bon", "mauvais", "action")
+_ALLOWED_CONTROL_CHARS = frozenset("\n\t")
 
 _FINDING_ITEM_SCHEMA: dict = {
     "type": "object",
     "properties": {
-        "type": {
-            "type": "string",
-            "enum": list(FINDING_TYPES),
-            "description": "bon = point fort, mauvais = point faible, action = chose à faire",
-        },
-        "texte": {"type": "string", "description": "Le constat, en une ou deux phrases"},
-        "source": {
-            "type": "string",
-            "description": "D'où vient le constat : document, poste, ligne ou outil",
-        },
-        "chiffre": {"type": "string", "description": "Valeur clé, si elle existe (ex. « 4,2 % »)"},
-        "formule": {"type": "string", "description": "Calcul utilisé, si il y en a un (ex. « RN / CA »)"},
+        # Descriptions kept short: this schema is sent with every specialist call
+        "type": {"type": "string", "enum": list(FINDING_TYPES)},
+        "texte": {"type": "string"},
+        "source": {"type": "string", "description": "document, poste ou outil"},
+        "chiffre": {"type": "string"},
+        "formule": {"type": "string"},
     },
     "required": ["type", "texte", "source"],
     "additionalProperties": False,
@@ -41,6 +37,14 @@ FINDINGS_SCHEMA: dict = {
 
 def _is_filled_string(value: object) -> bool:
     return isinstance(value, str) and value.strip() != ""
+
+
+def _control_char(text: str) -> str | None:
+    """First control character of ``text`` (line break and tab allowed), else None."""
+    for char in text:
+        if unicodedata.category(char) == "Cc" and char not in _ALLOWED_CONTROL_CHARS:
+            return char
+    return None
 
 
 @dataclass
@@ -67,3 +71,11 @@ class Finding:
             if not isinstance(getattr(self, name), str):
                 # Contract: any invalid value raises ValueError, including a wrong type
                 raise ValueError(f"{name} doit être un texte")  # noqa: TRY004
+        # Seen live: the model wrote "\u000e9" instead of "é" in its JSON arguments
+        for name in ("texte", "source", "chiffre", "formule", "agent"):
+            char = _control_char(getattr(self, name))
+            if char is not None:
+                raise ValueError(
+                    f"{name} contient un caractère de contrôle (U+{ord(char):04X}) : renvoie tous les "
+                    "constats en écrivant les accents directement (é, è, à), sans séquence \\u"
+                )

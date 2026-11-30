@@ -5,16 +5,22 @@
 - Parses tool call arguments; unreadable JSON is flagged in
   ``ToolCall.arguments_error`` instead of raising.
 - Retries once on Groq's ``tool_use_failed`` error; every other API error is
-  raised unchanged to the caller (the Groq SDK already retries 429, 5xx and
-  timeouts itself, ``max_retries=2`` by default).
+  raised unchanged to the caller (the Groq SDK retries 429, 5xx and timeouts
+  itself: ``GROQ_MAX_RETRIES`` with a client built by ``build_groq_client``).
 - Reads ``finish_reason`` so a cut answer ("length") can be flagged.
 - Default ``max_tokens`` is ``AGENT_MAX_TOKENS`` (see below).
+- Sends ``reasoning_effort`` only when it is set (``build_agent_llm`` takes it
+  from ``config.LLM_REASONING_EFFORT``).
+
+Build the client and the provider with ``build_groq_client`` and
+``build_agent_llm``: scripts and interface share the same settings.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -30,6 +36,9 @@ TOOL_USE_FAILED = "tool_use_failed"
 # reasoning tokens of qwen3 models count in the completion budget. 4096 is the
 # highest value GenerationParams accepts (ParamLimits.max_max_tokens).
 AGENT_MAX_TOKENS = 4096
+# Retries of the Groq SDK itself (429, 5xx, timeouts; it waits as told by the
+# retry-after header). Jarvis never retries a provider error on top of it.
+GROQ_MAX_RETRIES = 5
 
 
 def _is_tool_use_failed(exc: groq.BadRequestError) -> bool:
@@ -51,10 +60,17 @@ def _parse_arguments(raw: str | None) -> tuple[dict[str, Any], str]:
 
 
 class GroqLLMProvider(LLMProvider):
-    def __init__(self, client, model: str, params: GenerationParams | None = None) -> None:
+    def __init__(
+        self,
+        client,
+        model: str,
+        params: GenerationParams | None = None,
+        reasoning_effort: str | None = None,
+    ) -> None:
         self.client = client
         self.model = model
         self.params = params or GenerationParams.from_request({"max_tokens": AGENT_MAX_TOKENS})
+        self.reasoning_effort = reasoning_effort or None
 
     @staticmethod
     def to_groq_messages(messages: list[dict]) -> list[dict]:
@@ -94,6 +110,8 @@ class GroqLLMProvider(LLMProvider):
         }
         if tools:
             kwargs["tools"] = [{"type": "function", "function": schema} for schema in tools]
+        if self.reasoning_effort:
+            kwargs["reasoning_effort"] = self.reasoning_effort
 
         try:
             response = self.client.chat.completions.create(**kwargs)
@@ -125,3 +143,30 @@ class GroqLLMProvider(LLMProvider):
 
     def stream(self, messages: list[dict], params=None) -> Iterator[str]:
         raise NotImplementedError("Streaming is not used by the agent loop yet")
+
+
+def build_groq_client(api_key: str | None = None) -> groq.Groq:
+    """The single way to build the Groq client (scripts and interface).
+
+    The key comes from ``api_key`` or from ``GROQ_KEY`` in the environment
+    (load the ``.env`` before calling). The SDK retries 429, 5xx and timeouts
+    ``GROQ_MAX_RETRIES`` times.
+    """
+    key = api_key or os.getenv("GROQ_KEY")
+    if not key:
+        raise ValueError("GROQ_KEY absente : ajoute-la dans le fichier .env")
+    return groq.Groq(api_key=key, max_retries=GROQ_MAX_RETRIES)
+
+
+def build_agent_llm(client=None) -> GroqLLMProvider:
+    """Provider for the agents: ``config.LLM_MODEL`` and ``config.LLM_REASONING_EFFORT``.
+
+    ``client`` defaults to ``build_groq_client()``.
+    """
+    import config  # read at call time, after the .env is loaded
+
+    return GroqLLMProvider(
+        client if client is not None else build_groq_client(),
+        config.LLM_MODEL,
+        reasoning_effort=config.LLM_REASONING_EFFORT or None,
+    )

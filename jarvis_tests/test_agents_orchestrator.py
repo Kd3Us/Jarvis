@@ -154,7 +154,7 @@ def test_agent_tool_is_named_after_the_agent_and_takes_one_required_mission():
 @pytest.mark.integration
 def test_agent_tool_writes_findings_trace_and_pending_into_the_shared_state():
     exports: list[str] = []
-    synthese = spec("synthese", [export_tool(exports)])
+    synthese = {**spec("synthese", [export_tool(exports)]), "continuer_apres_constats": True}
     llm = RoutedFakeLLM([synthese], orchestrator=[text("x")], synthese=[
         record(BAD_MARGIN),
         tool_call("exporter_rapport", call_id="e1", format="pdf"),
@@ -202,7 +202,7 @@ def test_specialist_is_told_when_there_is_no_existing_finding():
 
 @pytest.mark.integration
 def test_agent_tool_returns_its_answer_and_only_its_new_findings():
-    bilan = spec("bilan")
+    bilan = {**spec("bilan"), "continuer_apres_constats": True}
     llm = RoutedFakeLLM([bilan], orchestrator=[text("x")], bilan=[record(BAD_MARGIN), text("Bilan analysé.")])
     state = RunState(findings=[Finding(**GOOD_REVENUE, agent="interne")])
     result = AgentTool(bilan, llm, state).execute({"mission": "Analyse"})
@@ -345,7 +345,7 @@ def test_orchestrator_gets_its_prompt_then_the_request():
 @pytest.mark.integration
 def test_run_analysis_returns_answer_findings_trace_pending_flag_and_tokens():
     exports: list[str] = []
-    specs = [spec("bilan"), spec("synthese", [export_tool(exports)])]
+    specs = [{**spec("bilan"), "continuer_apres_constats": True}, spec("synthese", [export_tool(exports)])]
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan"),
         tool_call("agent_synthese", call_id="o2", mission="Synthèse"),
