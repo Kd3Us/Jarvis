@@ -23,6 +23,8 @@ from providers.base import LLMProvider, LLMResponse, ToolCall, Usage
 log = logging.getLogger(__name__)
 
 TOOL_USE_FAILED = "tool_use_failed"
+# Default max_tokens for agent calls (step 2 TDD: not wired yet)
+AGENT_MAX_TOKENS = 4096
 
 
 def _is_tool_use_failed(exc: groq.BadRequestError) -> bool:

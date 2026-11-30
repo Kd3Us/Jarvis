@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from providers.base import LLMProvider
+from providers.base import LLMProvider, Usage
 
 from agents.errors import ApprovalNotPendingError
 from agents.findings import FINDINGS_SCHEMA, Finding
@@ -47,6 +47,9 @@ class RunState:
     findings: list[Finding] = field(default_factory=list)
     trace: list[TraceStep] = field(default_factory=list)
     pending: list[PendingAction] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    llm_calls: int = 0
+    incomplete: bool = False
 
 
 def _findings_tool(state: RunState, agent_name: str) -> Tool:
@@ -72,6 +75,7 @@ class Agent:
         registry: ToolRegistry,
         llm: LLMProvider,
         max_turns: int = 6,
+        record_findings: bool = True,
     ) -> None:
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")

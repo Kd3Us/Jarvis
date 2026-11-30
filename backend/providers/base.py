@@ -43,6 +43,7 @@ class LLMResponse:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
+    finish_reason: str = ""  # "length" = cut by max_tokens
 
 
 class LLMProvider(ABC):
