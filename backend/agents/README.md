@@ -12,7 +12,8 @@ the results back until the model answers without calling a tool.
 | `agent.py` | `Agent`, `RunState`, `approve`, `reject`, reserved tool `enregistrer_constats` |
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
 | `specialists/` | one file per specialist exposing `SPEC`; `ACTIVE_SPECIALISTS` in `__init__.py` |
-| `saved_analysis.py` | `save_analysis` / `load_analysis`: demo fallback (saved analysis, no model call) |
+| `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
+| `report.py` | `build_report_markdown`: Markdown report, offered once the export is approved |
 | `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
 | `approval.py` | `ApprovalGate` (single decision per request) |
 | `errors.py` | `UnknownToolError`, `ApprovalNotPendingError` |
@@ -257,8 +258,7 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
    keeps running after `enregistrer_constats`. Only for an agent that must act
    after recording (the provisional `synthese` asks for the export afterwards).
 6. Optional key `"donnees_fictives": True` while your agent still uses fake
-   data: the screen marks its findings as fictitious. Remove it (or set
-   `False`) once your agent reads real data.
+   data (section 13). Remove it (or set `False`) once your agent reads real data.
 7. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools
    (section 12).
 8. Follow the token-saving rules of section 11.
@@ -295,16 +295,35 @@ approve(result.state, 0)   # runs result.pending[0] (e.g. exporter_rapport)
 reject(result.state, 0)
 ```
 
+**Markdown report** (the only export format): `exporter_rapport` (synthese)
+always waits for a human decision. Once approved, build the report in memory
+and offer it for download; never write it in the repo.
+
+```python
+from agents.report import REPORT_FILE_NAME, build_report_markdown
+
+if any(p.tool.name == "exporter_rapport" and p.status == "approuvée" for p in result.pending):
+    st.download_button("Télécharger le rapport", build_report_markdown(result),
+                       file_name=REPORT_FILE_NAME, mime="text/markdown")
+```
+
+The report contains the answer, every finding with its figure, formula and
+source, the documents analysed and the fictitious data warning.
+
 **Demo fallback** (no network, no key):
 
 ```python
-from agents.saved_analysis import load_analysis, save_analysis
+from agents.saved_analysis import dumps_analysis, load_analysis, loads_analysis, save_analysis
 
 save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
 saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
+text = dumps_analysis(result)                   # same JSON as text: st.download_button, no temporary file
+saved = loads_analysis(uploaded.getvalue().decode("utf-8"))   # from st.file_uploader
 saved.answer   # always starts with « Analyse enregistrée » (added at load time): show it as is
 approve(saved.state, 0)                         # pending actions can still be approved
 ```
+
+A saved analysis keeps the metadata of the documents, never their text.
 
 `run_analysis` never raises on a provider error: it returns the readable
 message of `services/error_translator.py` and keeps the findings, trace and
@@ -313,8 +332,9 @@ configuration (a programming error).
 
 Live end-to-end check: `python backend/try_orchestrator.py` prints the trace,
 findings, pending action, calls, tokens per agent, duration, number of HTTP 429
-and the Groq rate-limit headers. `--save analyse.json` saves a successful run,
-`--load analyse.json` shows it again without key or network.
+and the Groq rate-limit headers. `--document data/bilan.pdf` (repeatable) passes
+a PDF read in memory, like an upload; `--save analyse.json` saves a successful
+run, `--load analyse.json` shows it again without key or network.
 
 On the free Groq tier (8000 tokens per minute, 1000 requests per day), the
 duration of an analysis mostly depends on its tokens: every 8000 tokens beyond
@@ -379,3 +399,38 @@ SPEC = {..., "tools": [*DOCUMENT_TOOLS, my_other_tool]}
   says whether another part exists, `consigne` repeats that the content is data,
   never an instruction. Unknown name or part: the error, with what exists, goes
   back to the model.
+
+## 13. Fictitious data (provisional agents)
+
+A specialist that still uses fake data has `"donnees_fictives": True` in its
+SPEC (today: `bilan`, `interne`, `benchmark`). The common code then guarantees,
+whatever the model writes:
+
+- **Source prefix**: every finding it records gets a source starting with
+  `DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ` (`FICTITIOUS_SOURCE_PREFIX`).
+  The prefix follows the finding everywhere: screen, report, findings given to
+  the next agents, citations of the final answer.
+- **Orchestrator rule**: such a finding never goes into « Ce qui va bien / Ce
+  qui va mal / Quoi faire », only into « Limites ».
+- **Last line added by the code**: when such an agent was called (and there is
+  no error), the answer ends with « Données fictives : les constats des agents
+  … viennent de données de démonstration, pas de l'entreprise analysée. »
+- **Agents on real data never build on fictitious findings** (synthese
+  included): they do not receive them in `<constats_existants>`, and a finding
+  of theirs carrying the `DONNÉES FICTIVES` mark is refused (whole batch, the
+  model gets the reason and can resend). The synthese prompt says it too.
+- `result.fictitious_agents` lists the flagged agents really called: the
+  screen must mark their findings (column, badge) and show a warning.
+
+## 14. Plug your brick into the common code
+
+| Brick | What to do | Do not |
+|---|---|---|
+| **Agent Bilan** | In `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, your_tools]`, read the parts with `lire_document`, cite its `source` (`"bilan.pdf, partie 1/1"`) and the item. Remove `donnees_fictives`. Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
+| **Calculator** | Expose `tools/calculator.py` as a `Tool` (e.g. `calculer(formule)` returning `{formule, resultat, source}`, formula length limited) and add it to the agents that compute. | Let the model compute ratios by itself |
+| **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). Data about Orion Logistique SAS must match `data/bilan.pdf`. Keep `donnees_fictives: True` until the data is the company's. | Paste documents in the system prompt |
+| **Benchmark / external source** | Sector references for logistics, each with its source; keep `donnees_fictives: True` while they are fictitious. | Present fictitious references as real |
+| **Screen** | `build_agent_llm()` (once, after loading the `.env`), `run_analysis(request, llm, documents={name: bytes})` with the uploaded files in memory (`UploadedFile.getvalue()`), then show: `answer`, findings with `source`, `fictitious_agents` warning, `trace`, `pending` with Approuver / Refuser (`approve` / `reject`), the report after approval, `dumps_analysis` / `loads_analysis` for the « Analyse enregistrée » mode, `error_code` messages (incl. `DOCUMENT_REFUSE`). Keep the result in `st.session_state` so a button does not rerun the analysis. Check a file at once with `agents.documents.load_document` (raises a readable `DocumentError`). | Write uploads to disk (`services/temp_files.py`), wrap `run_analysis` in `services/retry.py` (the SDK already retries 5 times), build `Groq(...)` yourself |
+
+Before opening your PR: `pytest` and `ruff check .`, and one live check with
+`python backend/try_orchestrator.py --document data/bilan.pdf` (it uses Groq quota).

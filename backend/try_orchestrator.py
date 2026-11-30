@@ -3,11 +3,15 @@
 Usage, from the repo root:
     python backend/try_orchestrator.py                       # live analysis
     python backend/try_orchestrator.py --save analyse.json   # live analysis, saved if successful
+    python backend/try_orchestrator.py --document data/bilan.pdf --save analyse.json
+                                                              # live analysis of an uploaded PDF
     python backend/try_orchestrator.py --load analyse.json   # demo fallback: no key, no network
 
 A live run needs GROQ_KEY in the repo .env. The model comes from config.LLM_MODEL,
 the reasoning effort from config.LLM_REASONING_EFFORT. The specialists are the
-PROVISIONAL ones (fake tools, fictitious data).
+active ones. Documents given with --document are read in memory, like an
+upload, and readable by the specialists that have DOCUMENT_TOOLS (none of the
+provisional ones yet: they use fictitious data).
 
 Prints the full trace, the findings, the pending actions, calls, tokens per
 agent, duration, HTTP 429 count and Groq rate-limit headers of every call.
@@ -150,7 +154,20 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--save", metavar="FICHIER", help="enregistre l'analyse en JSON si elle a réussi")
     group.add_argument("--load", metavar="FICHIER", help="recharge une analyse enregistrée (ni clé ni réseau)")
+    parser.add_argument("--document", metavar="PDF", action="append",
+                        help="document à analyser, lu en mémoire comme un dépôt (option répétable)")
     return parser.parse_args(argv)
+
+
+def read_documents(paths: list[str]) -> dict[str, bytes]:
+    """``{file name: bytes}`` of the given PDF paths. ValueError (readable) for a missing file."""
+    documents: dict[str, bytes] = {}
+    for raw in paths:
+        path = Path(raw)
+        if not path.is_file():
+            raise ValueError(f"Document introuvable : {raw}")
+        documents[path.name] = path.read_bytes()
+    return documents
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,6 +183,12 @@ def main(argv: list[str] | None = None) -> int:
         print("\n=== Bilan (analyse enregistrée, aucun appel au modèle) ===")
         print("\n".join(summary_lines(result, 0.0, 0)))
         return 0
+
+    try:
+        documents = read_documents(args.document or [])
+    except ValueError as exc:
+        print(exc)
+        return 2
 
     load_dotenv(REPO_ROOT / ".env")  # before importing config, so LLM_MODEL from .env is used
     if not os.getenv("GROQ_KEY"):
@@ -187,8 +210,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Modèle : {config.LLM_MODEL}  |  max_tokens : {llm.params.max_tokens}  |  "
           f"reasoning_effort : {llm.reasoning_effort or 'non envoyé'}")
 
+    if documents:
+        print("Documents : " + ", ".join(f"{name} ({len(data)} octets)" for name, data in documents.items()))
+
     start = time.perf_counter()
-    result = run_analysis(REQUEST, llm)
+    result = run_analysis(REQUEST, llm, documents=documents or None)
     print_report(result, client, retries, time.perf_counter() - start)
 
     agents_called = {s.tool for s in result.trace

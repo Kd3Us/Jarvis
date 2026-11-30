@@ -28,7 +28,7 @@ FORMAT_NAME = "jarvis-analyse-enregistree"
 FORMAT_VERSION = 1
 _REQUIRED_KEYS = ("format", "version", "saved_at", "answer", "findings", "trace", "pending", "usage", "llm_calls")
 
-__all__ = ["SAVED_NOTICE", "load_analysis", "save_analysis"]
+__all__ = ["SAVED_NOTICE", "dumps_analysis", "load_analysis", "loads_analysis", "save_analysis"]
 
 
 def _notice(saved_at: str) -> str:
@@ -44,6 +44,14 @@ def _strip_notice(answer: str) -> str:
 
 def save_analysis(result: AnalysisResult, path: str | Path) -> Path:
     """Write ``result`` as JSON. Only a successful analysis can be saved (ValueError otherwise)."""
+    text = dumps_analysis(result)
+    path = Path(path)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def dumps_analysis(result: AnalysisResult) -> str:
+    """``result`` as JSON text (screen download). Only a successful analysis (ValueError otherwise)."""
     if result.error_code or result.incomplete:
         raise ValueError("seule une analyse réussie (complète, sans erreur) peut être enregistrée")
     state = result.state
@@ -67,9 +75,7 @@ def save_analysis(result: AnalysisResult, path: str | Path) -> Path:
         "documents": [vars(info) for info in result.documents],
         "fictitious_agents": list(result.fictitious_agents),
     }
-    path = Path(path)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    return path
+    return json.dumps(data, ensure_ascii=False, indent=2, default=str)
 
 
 def _find_tool(name: str, specialists: list[dict]) -> Tool:
@@ -81,10 +87,10 @@ def _find_tool(name: str, specialists: list[dict]) -> Tool:
     return Tool(name=name, description="outil indisponible dans cette version", requires_confirmation=True)
 
 
-def _read(path: Path) -> dict[str, Any]:
+def _parse(text: str) -> dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
         raise ValueError(f"analyse enregistrée illisible : {exc}") from exc
     if not isinstance(data, dict) or any(key not in data for key in _REQUIRED_KEYS):
         raise ValueError("fichier qui n'est pas une analyse enregistrée Jarvis")
@@ -98,7 +104,16 @@ def load_analysis(path: str | Path, specialists: list[dict] | None = None) -> An
 
     Raises ValueError for a file that is not a valid saved analysis.
     """
-    data = _read(Path(path))
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"analyse enregistrée illisible : {exc}") from exc
+    return loads_analysis(text, specialists)
+
+
+def loads_analysis(text: str, specialists: list[dict] | None = None) -> AnalysisResult:
+    """Like ``load_analysis`` from JSON text (screen upload, no temporary file)."""
+    data = _parse(text)
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
     try:
         state = RunState(

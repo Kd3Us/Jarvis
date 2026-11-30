@@ -30,7 +30,7 @@ from agents.documents import (
     documents_available,
     load_document,
 )
-from agents.findings import Finding
+from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
 from agents.loop import MAX_TOOL_RESULT_CHARS, PENDING_MESSAGE, PendingAction, TraceStep
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
@@ -75,7 +75,7 @@ EXISTING_FINDINGS_NOTICE = (
 # Size caps of the compact result sent back to the orchestrator
 _ANSWER_CHARS = 400
 _FINDING_TEXT_CHARS = 200
-_FINDING_SOURCE_CHARS = 120
+_FINDING_SOURCE_CHARS = 180   # room for the « DONNÉES FICTIVES … » prefix
 
 
 # --- Specialist declaration ---------------------------------------------------------------
@@ -163,6 +163,7 @@ def compact_result(
     answer: str,
     new_findings: list[Finding],
     new_pending: list[PendingAction] | tuple = (),
+    fictitious: bool = False,
 ) -> dict:
     """Result sent to the orchestrator, always under MAX_TOOL_RESULT_CHARS once serialized.
 
@@ -187,6 +188,8 @@ def compact_result(
         result["actions_en_attente"] = [
             {"outil": action.tool.name, "statut": PENDING_MESSAGE} for action in new_pending
         ]
+    if fictitious:
+        result["donnees_fictives"] = True
     while _size(result) > MAX_TOOL_RESULT_CHARS and result["nouveaux_constats"]:
         result["nouveaux_constats"].pop()
         result["constats_non_affiches"] = len(new_findings) - len(result["nouveaux_constats"])
@@ -227,12 +230,16 @@ class AgentTool(Tool):
         registry = ToolRegistry()
         for tool in self.spec["tools"]:
             registry.register(tool)
+        fictitious = bool(self.spec.get(FICTITIOUS_DATA_KEY, False))
         agent = Agent(self.spec["name"], self.spec["system_prompt"], registry, self.llm, self.max_turns,
-                      stop_after_findings=not self.spec.get(CONTINUE_AFTER_FINDINGS_KEY, False))
+                      stop_after_findings=not self.spec.get(CONTINUE_AFTER_FINDINGS_KEY, False),
+                      fictitious_data=fictitious)
 
         before = len(self.state.findings)
         pending_before = len(self.state.pending)
-        task = build_specialist_task(arguments["mission"], self.state.findings)
+        # An agent on real data never builds on fictitious findings: it does not even see them
+        visible = self.state.findings if fictitious else [f for f in self.state.findings if not is_fictitious(f)]
+        task = build_specialist_task(arguments["mission"], visible)
         try:
             result = agent.run_result(task, self.state)
         except Exception as exc:
@@ -242,7 +249,7 @@ class AgentTool(Tool):
 
         status = STATUS_DONE if result.complete else STATUS_INCOMPLETE
         return compact_result(agent.name, status, result.text, self.state.findings[before:],
-                              self.state.pending[pending_before:])
+                              self.state.pending[pending_before:], fictitious=fictitious)
 
 
 # --- Orchestrator -----------------------------------------------------------------------
@@ -337,6 +344,11 @@ def run_analysis(
         answer, error_code = error.user_message, error.code.value
         state.incomplete = True
 
+    fictitious = _fictitious_agents(state, specialists)
+    if fictitious and not error_code:
+        # Added by the code, whatever the model wrote
+        answer = f"{answer}\n\n{fictitious_line(fictitious)}"
+
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
              len(state.findings), len(state.pending), len(infos))
@@ -351,6 +363,12 @@ def _load_documents(documents: Mapping[str, bytes]) -> list[Document]:
             raise DocumentError(f"Deux fichiers portent le même nom « {document.info.name} » : renommez-en un.")
         loaded.append(document)
     return loaded
+
+
+def fictitious_line(agents: list[str]) -> str:
+    """Last line of the answer when agents with fictitious data were called."""
+    return (f"Données fictives : les constats des agents {', '.join(agents)} viennent de données "
+            "de démonstration, pas de l'entreprise analysée.")
 
 
 def _fictitious_agents(state: RunState, specialists: list[dict]) -> list[str]:
@@ -381,12 +399,14 @@ __all__: list[str] = [
     "AGENT_TOOL_PREFIX",
     "CONTINUE_AFTER_FINDINGS_KEY",
     "FICTITIOUS_DATA_KEY",
+    "FICTITIOUS_SOURCE_PREFIX",
     "ORCHESTRATOR_NAME",
     "AgentTool",
     "AnalysisResult",
     "build_orchestrator",
     "build_specialist_task",
     "compact_result",
+    "fictitious_line",
     "load_orchestrator_prompt",
     "run_analysis",
     "validate_spec",
