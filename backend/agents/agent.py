@@ -27,8 +27,8 @@ log = logging.getLogger(__name__)
 
 FINDINGS_TOOL_NAME = "enregistrer_constats"
 FINDINGS_TOOL_DESCRIPTION = (
-    "Enregistre tes constats (bon, mauvais, action), chacun avec sa source. "
-    "Tous les constats d'un appel sont refusés si un seul est invalide."
+    "Enregistre tous tes constats en un seul appel, chacun avec sa source "
+    "(action = chose à faire)."
 )
 
 __all__ = [
@@ -45,7 +45,8 @@ __all__ = [
 class RunState:
     """Shared by all agents of one analysis. ``pending`` is never emptied.
 
-    ``usage`` and ``llm_calls`` add up every model call of every agent.
+    ``usage`` and ``llm_calls`` add up every model call of every agent;
+    ``usage_by_agent`` and ``calls_by_agent`` split them by agent name.
     ``incomplete`` is set when an agent stops before a complete final answer
     (max turns, cut answer) or fails.
     """
@@ -56,6 +57,8 @@ class RunState:
     usage: Usage = field(default_factory=Usage)
     llm_calls: int = 0
     incomplete: bool = False
+    usage_by_agent: dict[str, Usage] = field(default_factory=dict)
+    calls_by_agent: dict[str, int] = field(default_factory=dict)
 
 
 def _findings_tool(state: RunState, agent_name: str) -> Tool:
@@ -82,6 +85,7 @@ class Agent:
         llm: LLMProvider,
         max_turns: int = 6,
         record_findings: bool = True,
+        stop_after_findings: bool = True,
     ) -> None:
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
@@ -91,6 +95,7 @@ class Agent:
         self.llm = llm
         self.max_turns = max_turns
         self.record_findings = record_findings
+        self.stop_after_findings = stop_after_findings
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -102,6 +107,10 @@ class Agent:
         Trace and pending actions are written into ``state`` as they happen, so
         nested agents keep a chronological trace and nothing is lost if the
         provider fails mid-run. Tokens and calls are added even on failure.
+
+        With ``stop_after_findings`` (default), the run ends as soon as the
+        findings are recorded successfully (other tools of the same answer
+        still run); the answer is the text sent with them, or a count.
         """
         registry = ToolRegistry()
         for tool_name in self.registry.names():
@@ -113,16 +122,30 @@ class Agent:
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": task},
         ]
+        stop_after = (FINDINGS_TOOL_NAME,) if self.record_findings and self.stop_after_findings else ()
         result = AgentResult(text="", stop_reason="", trace=state.trace, pending=state.pending)
+        before = len(state.findings)
         try:
-            AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name).run(messages, result)
+            AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name,
+                      stop_after_tools=stop_after).run(messages, result)
         finally:
-            state.usage.prompt_tokens += result.usage.prompt_tokens
-            state.usage.completion_tokens += result.usage.completion_tokens
-            state.llm_calls += result.llm_calls
+            _add_usage(state, self.name, result)
+        if result.complete and not result.text.strip():
+            count = len(state.findings) - before
+            result.text = f"{count} constat{'s' if count > 1 else ''} enregistré{'s' if count > 1 else ''}."
         if not result.complete:
             state.incomplete = True
         return result
+
+
+def _add_usage(state: RunState, agent_name: str, result: AgentResult) -> None:
+    state.usage.prompt_tokens += result.usage.prompt_tokens
+    state.usage.completion_tokens += result.usage.completion_tokens
+    state.llm_calls += result.llm_calls
+    agent_usage = state.usage_by_agent.setdefault(agent_name, Usage())
+    agent_usage.prompt_tokens += result.usage.prompt_tokens
+    agent_usage.completion_tokens += result.usage.completion_tokens
+    state.calls_by_agent[agent_name] = state.calls_by_agent.get(agent_name, 0) + result.llm_calls
 
 
 def _pending_action(state: RunState, i: int) -> PendingAction:

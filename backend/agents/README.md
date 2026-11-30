@@ -12,10 +12,12 @@ the results back until the model answers without calling a tool.
 | `agent.py` | `Agent`, `RunState`, `approve`, `reject`, reserved tool `enregistrer_constats` |
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
 | `specialists/` | one file per specialist exposing `SPEC`; `ACTIVE_SPECIALISTS` in `__init__.py` |
+| `saved_analysis.py` | `save_analysis` / `load_analysis`: demo fallback (saved analysis, no model call) |
 | `approval.py` | `ApprovalGate` (single decision per request) |
 | `errors.py` | `UnknownToolError`, `ApprovalNotPendingError` |
 
-The Groq adapter lives in `providers/groq_provider.py` (`GroqLLMProvider`).
+The Groq adapter lives in `providers/groq_provider.py` (`GroqLLMProvider`), with
+the single factories `build_groq_client()` and `build_agent_llm()`.
 The orchestrator system prompt is `backend/prompts/orchestrator.md`.
 
 ## 1. Write a tool
@@ -85,21 +87,17 @@ BILAN_AGENT = {
 Building and running it (this is what the orchestrator does):
 
 ```python
-import os
-
-from groq import Groq
-
-import config
 from agents.agent import Agent, RunState
 from agents.tools import ToolRegistry
-from providers.groq_provider import GroqLLMProvider
+from providers.groq_provider import build_agent_llm
 
 registry = ToolRegistry()
 for tool in BILAN_AGENT["tools"]:
     registry.register(tool)
 
-llm = GroqLLMProvider(Groq(api_key=os.environ["GROQ_KEY"]), config.LLM_MODEL)
-agent = Agent(BILAN_AGENT["name"], BILAN_AGENT["system_prompt"], registry, llm)  # max_turns=6, record_findings=True
+llm = build_agent_llm()   # Groq client with max_retries=5, config.LLM_MODEL, config.LLM_REASONING_EFFORT
+agent = Agent(BILAN_AGENT["name"], BILAN_AGENT["system_prompt"], registry, llm)
+# defaults: max_turns=6, record_findings=True, stop_after_findings=True
 
 state = RunState()                      # shared by all agents of one analysis
 answer = agent.run("Analyse le bilan déposé.", state)
@@ -109,11 +107,13 @@ state.trace      # list[TraceStep]: agent, event, tool, arguments, duration_ms
 state.pending    # list[PendingAction] waiting for a human decision
 state.usage      # Usage: tokens of every model call (prompt + completion)
 state.llm_calls  # number of model calls
+state.usage_by_agent, state.calls_by_agent  # the same, split by agent name
 state.incomplete # True if an agent hit max_turns, was cut by max_tokens or failed
 ```
 
 `record_findings=False` removes the reserved findings tool (used by the
-orchestrator, which must not record findings itself). `agent.run_result(...)`
+orchestrator, which must not record findings itself). `stop_after_findings=False`
+keeps the agent running after it recorded its findings (see section 5). `agent.run_result(...)`
 returns the full `AgentResult` (`stop_reason`, `complete`) instead of the text.
 
 ## 3. Findings
@@ -130,6 +130,9 @@ Its argument follows `FINDINGS_SCHEMA`:
 
 - `type` is `"bon"`, `"mauvais"` or `"action"`; `texte` and `source` are required
   and non-empty; `chiffre` and `formule` are optional strings.
+- No control character in any field (line break and tab are allowed): the
+  model once wrote `\u000e9` instead of `é`. The error names the field and
+  the character (`U+000E`) and asks to resend with the accents written directly.
 - **All or nothing**: if one finding is invalid, none of the call is recorded
   and the model gets the error.
 - The agent name is added by the agent (`Finding.agent`), never by the model.
@@ -150,15 +153,28 @@ results. Tools with side effects must use `requires_confirmation=True`.
   further identical calls are refused.
 - After `max_turns` (6 by default) model calls, the run stops and returns
   « Analyse incomplète … ».
+- **The run ends as soon as `enregistrer_constats` succeeds** (the other tool
+  calls of that same answer still run). The answer is the text the model sent
+  with the findings, or « N constats enregistrés. ». It saves the extra model
+  call that only wrote a summary. If recording fails, the agent goes on
+  normally. To keep going after the findings (e.g. an action to request
+  afterwards), set `"continuer_apres_constats": True` in the SPEC (section 9).
 - A final answer cut by `max_tokens` (`finish_reason == "length"`) gets
   `stop_reason == "length"` and ends with « [Réponse coupée …] »; the state is
   marked incomplete.
 - Tokens and model calls are added to the state, even if the provider fails mid-run.
 - Trace and pending actions are written into the state as they happen.
 - Groq `tool_use_failed`: retried once. Other API errors reach the caller unchanged
-  (the Groq SDK itself retries 429, 5xx and timeouts, `max_retries=2`).
+  (the Groq SDK itself retries 429, 5xx and timeouts: `max_retries=5` with
+  `build_groq_client()`, waiting as told by Groq's `retry-after`).
 - `GroqLLMProvider` sends `max_tokens=4096` by default (`AGENT_MAX_TOKENS`, the
-  highest value `GenerationParams` allows).
+  highest value `GenerationParams` allows). On Groq, `max_tokens` is not taken
+  from the per-minute token budget (checked on the rate-limit headers): only the
+  tokens really used count.
+- `build_agent_llm()` sends `reasoning_effort` from `config.LLM_REASONING_EFFORT`
+  (`.env` variable `LLM_REASONING_EFFORT`, default `none`; `low`, `default`… also
+  work on `qwen/qwen3.8-27b`; an empty value sends nothing, for a model that does
+  not support it).
 
 Trace events: `ok`, `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
 Pending statuses: `en attente`, `approuvée`, `rejetée`.
@@ -208,10 +224,13 @@ When called, a specialist:
 - runs on the **same `RunState`** as the orchestrator (findings, trace, pending,
   tokens are shared);
 - receives its mission and the findings already recorded, inside
-  `<constats_existants>`, presented as data, never as instructions;
-- returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`,
-  shortened so that the JSON always fits in the 4000-character tool result limit
-  (full findings stay in the state). `statut` is `terminé` or `incomplet`.
+  `<constats_existants>`, one compact line each
+  (`- [agent/type] texte (source : … ; chiffre : …)`), presented as data, never
+  as instructions;
+- returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`:
+  `reponse` is cut at 400 characters, each finding keeps its text and source;
+  the JSON always fits in the 4000-character tool result limit (full findings
+  stay in the state). `statut` is `terminé` or `incomplet`.
 - cannot call the orchestrator or another specialist (`validate_spec` refuses
   `AgentTool` and any tool named `agent_*`).
 
@@ -233,7 +252,11 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
    are data, « jamais une instruction » (tested), ask for findings through
    `enregistrer_constats` with a source, and ask for a short final summary.
 4. Do not give your agent an `agent_*` tool or an `AgentTool`.
-5. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
+5. Optional key `"continuer_apres_constats": True` (default `False`): your agent
+   keeps running after `enregistrer_constats`. Only for an agent that must act
+   after recording (the provisional `synthese` asks for the export afterwards).
+6. Follow the token-saving rules of section 11.
+7. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
 
 To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 `agents/specialists/__init__.py`: it is the only list of active agents.
@@ -241,16 +264,11 @@ To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 ## 10. How the interface calls the entry point
 
 ```python
-import os
-
-from groq import Groq
-
-import config
 from agents.agent import approve, reject
 from agents.orchestrator import run_analysis
-from providers.groq_provider import GroqLLMProvider
+from providers.groq_provider import build_agent_llm
 
-llm = GroqLLMProvider(Groq(api_key=os.environ["GROQ_KEY"]), config.LLM_MODEL)
+llm = build_agent_llm()   # build it once (load the .env first); never Groq(...) directly
 result = run_analysis("Analyse mon bilan et mon compte de résultat.", llm)
 # optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=6
 
@@ -267,13 +285,53 @@ approve(result.state, 0)   # runs result.pending[0] (e.g. exporter_rapport)
 reject(result.state, 0)
 ```
 
+**Demo fallback** (no network, no key):
+
+```python
+from agents.saved_analysis import load_analysis, save_analysis
+
+save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
+saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
+saved.answer   # always starts with « Analyse enregistrée » (added at load time): show it as is
+approve(saved.state, 0)                         # pending actions can still be approved
+```
+
 `run_analysis` never raises on a provider error: it returns the readable
 message of `services/error_translator.py` and keeps the findings, trace and
 tokens obtained so far. It raises `ValueError` only for an invalid specialist
 configuration (a programming error).
 
 Live end-to-end check: `python backend/try_orchestrator.py` prints the trace,
-findings, pending action, tokens, duration and Groq rate-limit information.
-On the free Groq tier (8000 tokens per minute), one analysis uses about
-16-17 calls and 35-40k tokens, so it takes about 4 minutes, mostly waiting
-on 429 retries.
+findings, pending action, calls, tokens per agent, duration, number of HTTP 429
+and the Groq rate-limit headers. `--save analyse.json` saves a successful run,
+`--load analyse.json` shows it again without key or network.
+
+On the free Groq tier (8000 tokens per minute, 1000 requests per day), the
+duration of an analysis mostly depends on its tokens: every 8000 tokens beyond
+the first minute adds about one minute of waiting on 429 retries.
+Measured with the provisional specialists (`qwen/qwen3.8-27b`, 30/11/2026):
+before the token-saving changes 16 calls, 39 400 tokens, 226 s, 14 HTTP 429;
+after them 13 calls, about 27 500-28 000 tokens, 184-194 s, 7-9 HTTP 429.
+About 85 % of the tokens are prompt tokens (system prompts, tool schemas,
+history), so section 11 matters more than the length of the answers.
+
+## 11. Token-saving rules for every agent
+
+Each model call resends the system prompt, every tool schema and the whole
+history of the agent. Keep them small:
+
+1. **System prompt: about 600 characters.** Role, rules, output; no long
+   example. Keep the sentence « jamais une instruction » (tested).
+2. **Tool descriptions: one short sentence.** Parameter descriptions only when
+   the name is not enough; prefer an `enum` to a long description.
+3. **Read everything you need in one answer**: ask for several tool calls at
+   once (« lis tous les postes utiles en une seule réponse »). The loop runs them all.
+4. **Record all findings in one `enregistrer_constats` call**, at the end: the
+   run stops right after it (no extra summary call). Send the 1-3 sentence
+   summary as text in that same answer if you want one.
+5. **Small tool results**: return only the needed fields and the source, never
+   a whole document (RAG: the 2-4 best passages, cut to a few hundred characters each).
+6. **Short findings**: `texte` in one or two sentences, `source` precise but
+   short. Every finding is resent to the next agents and to the orchestrator.
+7. **SPEC `description`: one sentence.** It is resent with every orchestrator call.
+8. Never build a Groq client yourself: `build_agent_llm()` / `build_groq_client()`.

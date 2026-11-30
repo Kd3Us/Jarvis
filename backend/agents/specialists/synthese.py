@@ -45,4 +45,5 @@ SPEC: dict = {
 </instructions>
 <output_format>Termine par un résumé en français de 3 phrases maximum.</output_format>""",
     "tools": [export_report_tool],
+    "continuer_apres_constats": True,  # asks for the export after recording its findings
 }

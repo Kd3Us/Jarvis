@@ -345,6 +345,23 @@ def test_specialist_answer_sent_to_the_orchestrator_is_at_most_400_characters():
     assert result["nouveaux_constats"][0]["source"] == "s" * 110
 
 
+@pytest.mark.integration
+def test_orchestrator_is_told_explicitly_which_actions_await_human_validation():
+    # Live run 2: the cut answer made the orchestrator write « export non confirmé »
+    exports: list[str] = []
+    synthese = {**spec("synthese", [export_tool(exports)]), "continuer_apres_constats": True}
+    llm = RoutedFakeLLM([synthese], orchestrator=[text("x")], synthese=[
+        tool_call("exporter_rapport", call_id="e1", format="pdf"),
+        text("z" * 2000),
+    ])
+    state = RunState()
+    result = AgentTool(synthese, llm, state).execute({"mission": "Synthèse"})
+
+    assert result["actions_en_attente"] == [
+        {"outil": "exporter_rapport", "statut": "en attente de validation humaine"}]
+    assert "actions_en_attente" not in compact_result("bilan", STATUS_DONE, "ok", [])
+
+
 # --- tokens and calls per agent ------------------------------------------------------------------------
 
 

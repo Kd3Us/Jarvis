@@ -7,6 +7,10 @@ never crashes because of the model. Only provider errors reach the caller.
 Token usage and the number of model calls are added to the result. A final
 answer cut by ``max_tokens`` (``finish_reason == "length"``) ends with
 ``stop_reason == "length"`` and a notice, never as a complete answer.
+
+``stop_after_tools``: once every tool call of a model answer has run, the loop
+ends (``stop_reason == "final"``, text of that answer) if one of these tools
+succeeded. It saves the extra model call that only writes a summary.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import json
 import logging
 import time
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -102,11 +107,13 @@ class AgentLoop:
         registry: ToolRegistry,
         max_turns: int = 6,
         agent_name: str = "agent",
+        stop_after_tools: Iterable[str] = (),
     ) -> None:
         self.llm = llm
         self.registry = registry
         self.max_turns = max_turns
         self.agent_name = agent_name
+        self.stop_after_tools = frozenset(stop_after_tools)
 
     def run(self, messages: list[dict], result: AgentResult | None = None) -> AgentResult:
         """Run the loop. Pass ``result`` to have trace, pending and usage written
@@ -137,24 +144,30 @@ class AgentLoop:
 
             history.append({"role": "assistant", "content": response.text,
                             "tool_calls": list(response.tool_calls)})
+            stop = False
             for call in response.tool_calls:
-                content = self._handle(call, seen, result)
+                event, content = self._handle(call, seen, result)
                 history.append({"role": "tool", "tool_call_id": call.id,
                                 "name": call.name, "content": content})
+                stop = stop or (event == EVENT_OK and call.name in self.stop_after_tools)
+            if stop:
+                log.info("agent_stop_after_tool agent=%s turn=%d", self.agent_name, turn)
+                result.text, result.stop_reason = response.text, STOP_FINAL
+                return result
 
         log.warning("agent_max_turns agent=%s max_turns=%d", self.agent_name, self.max_turns)
         result.text, result.stop_reason = INCOMPLETE_MESSAGE, STOP_MAX_TURNS
         return result
 
-    def _handle(self, call: ToolCall, seen: Counter, result: AgentResult) -> str:
-        """Run one tool call and return the content sent back to the model."""
+    def _handle(self, call: ToolCall, seen: Counter, result: AgentResult) -> tuple[str, str]:
+        """Run one tool call; return its trace event and the content sent back to the model."""
         start = time.perf_counter()
         event, content = self._outcome(call, seen, result)
         duration_ms = round((time.perf_counter() - start) * 1000)
         result.trace.append(TraceStep(self.agent_name, event, call.name, dict(call.arguments), duration_ms))
         log.info("agent_tool agent=%s tool=%s event=%s duration_ms=%d",
                  self.agent_name, call.name, event, duration_ms)
-        return content
+        return event, content
 
     def _outcome(self, call: ToolCall, seen: Counter, result: AgentResult) -> tuple[str, str]:
         if call.name not in self.registry.names():

@@ -46,8 +46,7 @@ def main() -> int:
     import config
     from agents.agent import Agent, RunState
     from agents.tools import Tool, ToolRegistry
-    from groq import Groq
-    from providers.groq_provider import GroqLLMProvider
+    from providers.groq_provider import build_agent_llm, build_groq_client
 
     registry = ToolRegistry()
     registry.register(Tool(
@@ -62,7 +61,7 @@ def main() -> int:
         func=read_revenue,
     ))
 
-    llm = GroqLLMProvider(Groq(api_key=os.environ["GROQ_KEY"]), config.LLM_MODEL)
+    llm = build_agent_llm(build_groq_client())
     agent = Agent("demo", SYSTEM_PROMPT, registry, llm)
     state = RunState()
     answer = agent.run("Compare le chiffre d'affaires de N et de N-1.", state)
