@@ -10,7 +10,12 @@ from typing import Any
 from providers.base import LLMProvider, Usage
 
 from agents.errors import ApprovalNotPendingError
-from agents.findings import FINDINGS_SCHEMA, Finding
+from agents.findings import (
+    FICTITIOUS_MARKER,
+    FICTITIOUS_SOURCE_PREFIX,
+    FINDINGS_SCHEMA,
+    Finding,
+)
 from agents.loop import (
     INCOMPLETE_MESSAGE,
     STATUS_APPROVED,
@@ -61,10 +66,25 @@ class RunState:
     calls_by_agent: dict[str, int] = field(default_factory=dict)
 
 
-def _findings_tool(state: RunState, agent_name: str) -> Tool:
+FICTITIOUS_REFUSAL = (
+    f"constat refusé : il s'appuie sur des {FICTITIOUS_MARKER} (démo), qui ne décrivent pas "
+    "l'entreprise analysée. N'en tire aucune action ni conclusion ; renvoie seulement les "
+    "constats fondés sur les données déposées."
+)
+
+
+def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None) -> Tool:
     def record(constats: list[dict]) -> dict:
         # Build every finding first: one invalid finding records none (all or nothing)
         new = [Finding(**item, agent=agent_name) for item in constats]
+        if fictitious_data is False and any(
+            FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
+        ):
+            raise ValueError(FICTITIOUS_REFUSAL)
+        if fictitious_data:
+            for finding in new:
+                if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
+                    finding.source = FICTITIOUS_SOURCE_PREFIX + finding.source
         state.findings.extend(new)
         return {"enregistres": len(new)}
 
@@ -86,7 +106,11 @@ class Agent:
         max_turns: int = 6,
         record_findings: bool = True,
         stop_after_findings: bool = True,
+        fictitious_data: bool | None = None,
     ) -> None:
+        """``fictitious_data``: True prefixes the source of every finding with
+        « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
+        (default, agent used alone) does neither."""
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
         self.name = name
@@ -96,6 +120,7 @@ class Agent:
         self.max_turns = max_turns
         self.record_findings = record_findings
         self.stop_after_findings = stop_after_findings
+        self.fictitious_data = fictitious_data
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -116,7 +141,7 @@ class Agent:
         for tool_name in self.registry.names():
             registry.register(self.registry.get(tool_name))
         if self.record_findings:
-            registry.register(_findings_tool(state, self.name))
+            registry.register(_findings_tool(state, self.name, self.fictitious_data))
 
         messages = [
             {"role": "system", "content": self.system_prompt},

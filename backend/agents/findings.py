@@ -12,6 +12,14 @@ from dataclasses import dataclass
 FINDING_TYPES: tuple[str, ...] = ("bon", "mauvais", "action")
 _ALLOWED_CONTROL_CHARS = frozenset("\n\t")
 
+# Added by the code to the source of every finding of an agent flagged donnees_fictives
+FICTITIOUS_MARKER = "DONNÉES FICTIVES"
+FICTITIOUS_SOURCE_PREFIX = f"{FICTITIOUS_MARKER} (démo, pas l'entreprise analysée) — "
+
+
+def is_fictitious(finding: Finding) -> bool:
+    return FICTITIOUS_MARKER in finding.source
+
 _FINDING_ITEM_SCHEMA: dict = {
     "type": "object",
     "properties": {
