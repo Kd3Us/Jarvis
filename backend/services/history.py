@@ -1,6 +1,3 @@
-import copy
-
-
 class MessageBuilder:
     @staticmethod
     def text_block(text):
@@ -12,6 +9,8 @@ class MessageBuilder:
 
     @staticmethod
     def build_message(role, text=None, image_url=None):
+        if not text and not image_url:
+            raise ValueError("Un message doit contenir du texte ou une image.")
         content = []
         if text:
             content.append(MessageBuilder.text_block(text))
@@ -31,22 +30,28 @@ class ConversationHistory:
         self.messages.append(message)
 
     def get_display_messages(self):
-        return self.messages[1:] 
+        return self.messages[1:]
 
     def reset(self):
         self.messages = [{"role": "system", "content": self.system_prompt}]
 
     def messages_for_model(self):
-        messages = copy.deepcopy(self.messages)  
+        messages = list(self.messages)
         image_already_seen = False
 
-        for message in reversed(messages): 
-            if isinstance(message["content"], str): 
+        for index in reversed(range(len(messages))):
+            message = messages[index]
+            if isinstance(message["content"], str):
                 continue
-            for i, block in enumerate(message["content"]):
-                if block["type"] == "image_url":
-                    if image_already_seen: 
-                        message["content"][i] = MessageBuilder.text_block(self.IMAGE_PLACEHOLDER)
+            new_content = list(message["content"])
+            modified = False
+            for i in reversed(range(len(new_content))):
+                if new_content[i]["type"] == "image_url":
+                    if image_already_seen:
+                        new_content[i] = MessageBuilder.text_block(self.IMAGE_PLACEHOLDER)
+                        modified = True
                     image_already_seen = True
+            if modified:
+                messages[index] = {"role": message["role"], "content": new_content}
 
         return messages
