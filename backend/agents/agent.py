@@ -1,0 +1,135 @@
+"""Agent: a named system prompt + a tool registry, run on a shared RunState."""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from providers.base import LLMProvider
+
+from agents.errors import ApprovalNotPendingError
+from agents.findings import FINDINGS_SCHEMA, Finding
+from agents.loop import (
+    INCOMPLETE_MESSAGE,
+    STATUS_APPROVED,
+    STATUS_PENDING,
+    STATUS_REJECTED,
+    AgentLoop,
+    PendingAction,
+    TraceStep,
+)
+from agents.tools import Tool, ToolRegistry
+
+log = logging.getLogger(__name__)
+
+FINDINGS_TOOL_NAME = "enregistrer_constats"
+FINDINGS_TOOL_DESCRIPTION = (
+    "Enregistre tes constats (bon, mauvais, action), chacun avec sa source. "
+    "Tous les constats d'un appel sont refusés si un seul est invalide."
+)
+
+__all__ = [
+    "FINDINGS_TOOL_NAME",
+    "INCOMPLETE_MESSAGE",
+    "Agent",
+    "RunState",
+    "approve",
+    "reject",
+]
+
+
+@dataclass
+class RunState:
+    """Shared by all agents of one analysis. ``pending`` is never emptied."""
+
+    findings: list[Finding] = field(default_factory=list)
+    trace: list[TraceStep] = field(default_factory=list)
+    pending: list[PendingAction] = field(default_factory=list)
+
+
+def _findings_tool(state: RunState, agent_name: str) -> Tool:
+    def record(constats: list[dict]) -> dict:
+        # Build every finding first: one invalid finding records none (all or nothing)
+        new = [Finding(**item, agent=agent_name) for item in constats]
+        state.findings.extend(new)
+        return {"enregistres": len(new)}
+
+    return Tool(
+        name=FINDINGS_TOOL_NAME,
+        description=FINDINGS_TOOL_DESCRIPTION,
+        parameters=FINDINGS_SCHEMA,
+        func=record,
+    )
+
+
+class Agent:
+    def __init__(
+        self,
+        name: str,
+        system_prompt: str,
+        registry: ToolRegistry,
+        llm: LLMProvider,
+        max_turns: int = 6,
+    ) -> None:
+        if FINDINGS_TOOL_NAME in registry.names():
+            raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
+        self.name = name
+        self.system_prompt = system_prompt
+        self.registry = registry
+        self.llm = llm
+        self.max_turns = max_turns
+
+    def run(self, task: str, state: RunState) -> str:
+        """Run the agent on ``task``; findings, trace and pending go into ``state``."""
+        registry = ToolRegistry()
+        for tool_name in self.registry.names():
+            registry.register(self.registry.get(tool_name))
+        registry.register(_findings_tool(state, self.name))
+
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": task},
+        ]
+        result = AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name).run(messages)
+        state.trace.extend(result.trace)
+        state.pending.extend(result.pending)
+        return result.text
+
+
+def _pending_action(state: RunState, i: int) -> PendingAction:
+    if not 0 <= i < len(state.pending) or state.pending[i].status != STATUS_PENDING:
+        raise ApprovalNotPendingError()
+    return state.pending[i]
+
+
+def approve(state: RunState, i: int) -> Any:
+    """Run pending action ``i`` and return its result. Does not restart the agent.
+
+    The action is marked approved before running, so it can never run twice,
+    even if it raises (the exception then reaches the caller).
+    """
+    action = _pending_action(state, i)
+    action.status = STATUS_APPROVED
+    start = time.perf_counter()
+    try:
+        action.result = action.tool.execute(action.arguments)
+    except Exception:
+        _trace_decision(state, action, "erreur", start)
+        raise
+    _trace_decision(state, action, STATUS_APPROVED, start)
+    return action.result
+
+
+def reject(state: RunState, i: int) -> None:
+    """Drop pending action ``i`` without running it."""
+    action = _pending_action(state, i)
+    action.status = STATUS_REJECTED
+    _trace_decision(state, action, STATUS_REJECTED, time.perf_counter())
+
+
+def _trace_decision(state: RunState, action: PendingAction, event: str, start: float) -> None:
+    duration_ms = round((time.perf_counter() - start) * 1000)
+    state.trace.append(TraceStep(action.agent, event, action.tool.name, dict(action.arguments), duration_ms))
+    log.info("agent_decision agent=%s tool=%s event=%s", action.agent, action.tool.name, event)

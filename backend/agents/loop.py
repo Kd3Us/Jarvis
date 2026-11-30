@@ -1,0 +1,162 @@
+"""Agent loop: call the model with tools, run the requested tools, repeat.
+
+Every problem with a tool call (unknown tool, bad arguments, exception,
+repeated call) is sent back to the model as the tool result: the loop
+never crashes because of the model. Only provider errors reach the caller.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any
+
+from providers.base import LLMProvider, ToolCall
+
+from agents.tools import Tool, ToolRegistry, validate_arguments
+
+log = logging.getLogger(__name__)
+
+MAX_TOOL_RESULT_CHARS = 4000
+MAX_IDENTICAL_CALLS = 2
+PENDING_MESSAGE = "en attente de validation humaine"
+INCOMPLETE_MESSAGE = (
+    "Analyse incomplète : nombre maximal de tours atteint avant une réponse finale."
+)
+
+# Trace events and pending statuses (read by the interface)
+EVENT_OK, EVENT_ERROR, EVENT_BLOCKED = "ok", "erreur", "bloqué"
+STATUS_PENDING, STATUS_APPROVED, STATUS_REJECTED = "en attente", "approuvée", "rejetée"
+
+
+@dataclass
+class TraceStep:
+    agent: str
+    event: str
+    tool: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+    duration_ms: int = 0
+
+
+@dataclass
+class PendingAction:
+    agent: str
+    tool: Tool
+    arguments: dict[str, Any]
+    tool_call_id: str = ""
+    status: str = STATUS_PENDING
+    result: Any = None
+
+
+@dataclass
+class AgentResult:
+    text: str
+    stop_reason: str
+    trace: list[TraceStep] = field(default_factory=list)
+    pending: list[PendingAction] = field(default_factory=list)
+
+
+def serialize_result(result: Any) -> str:
+    """JSON text of a tool result, cut to MAX_TOOL_RESULT_CHARS with a notice."""
+    text = json.dumps(result, ensure_ascii=False, default=str)
+    if len(text) <= MAX_TOOL_RESULT_CHARS:
+        return text
+    return (
+        text[:MAX_TOOL_RESULT_CHARS]
+        + f" … [résultat tronqué : {len(text)} caractères, "
+        f"seuls les {MAX_TOOL_RESULT_CHARS} premiers sont affichés]"
+    )
+
+
+def _error(message: str) -> str:
+    return json.dumps({"erreur": message}, ensure_ascii=False)
+
+
+def _call_key(call: ToolCall) -> tuple[str, str]:
+    return call.name, json.dumps(call.arguments, sort_keys=True, ensure_ascii=False, default=str)
+
+
+class AgentLoop:
+    def __init__(
+        self,
+        llm: LLMProvider,
+        registry: ToolRegistry,
+        max_turns: int = 6,
+        agent_name: str = "agent",
+    ) -> None:
+        self.llm = llm
+        self.registry = registry
+        self.max_turns = max_turns
+        self.agent_name = agent_name
+
+    def run(self, messages: list[dict]) -> AgentResult:
+        history = list(messages)
+        result = AgentResult(text="", stop_reason="")
+        seen: Counter[tuple[str, str]] = Counter()
+        tools = self.registry.schemas() or None
+
+        for turn in range(1, self.max_turns + 1):
+            response = self.llm.complete(history, tools=tools)
+            log.info("agent_turn agent=%s turn=%d tool_calls=%d",
+                     self.agent_name, turn, len(response.tool_calls))
+            if not response.tool_calls:
+                result.text, result.stop_reason = response.text, "final"
+                return result
+
+            history.append({"role": "assistant", "content": response.text,
+                            "tool_calls": list(response.tool_calls)})
+            for call in response.tool_calls:
+                content = self._handle(call, seen, result)
+                history.append({"role": "tool", "tool_call_id": call.id,
+                                "name": call.name, "content": content})
+
+        log.warning("agent_max_turns agent=%s max_turns=%d", self.agent_name, self.max_turns)
+        result.text, result.stop_reason = INCOMPLETE_MESSAGE, "max_turns"
+        return result
+
+    def _handle(self, call: ToolCall, seen: Counter, result: AgentResult) -> str:
+        """Run one tool call and return the content sent back to the model."""
+        start = time.perf_counter()
+        event, content = self._outcome(call, seen, result)
+        duration_ms = round((time.perf_counter() - start) * 1000)
+        result.trace.append(TraceStep(self.agent_name, event, call.name, dict(call.arguments), duration_ms))
+        log.info("agent_tool agent=%s tool=%s event=%s duration_ms=%d",
+                 self.agent_name, call.name, event, duration_ms)
+        return content
+
+    def _outcome(self, call: ToolCall, seen: Counter, result: AgentResult) -> tuple[str, str]:
+        if call.name not in self.registry.names():
+            available = ", ".join(self.registry.names()) or "aucun"
+            return EVENT_ERROR, _error(f"outil inconnu « {call.name} ». Outils disponibles : {available}")
+        if call.arguments_error:
+            return EVENT_ERROR, _error(f"arguments illisibles : {call.arguments_error}")
+
+        tool = self.registry.get(call.name)
+        problems = validate_arguments(tool.schema()["parameters"], call.arguments)
+        if problems:
+            return EVENT_ERROR, _error("arguments invalides : " + " ; ".join(problems))
+
+        key = _call_key(call)
+        seen[key] += 1
+        if seen[key] > MAX_IDENTICAL_CALLS:
+            return EVENT_BLOCKED, _error(
+                f"appel identique déjà fait {MAX_IDENTICAL_CALLS} fois, non exécuté. "
+                "Utilise les résultats précédents ou change d'approche."
+            )
+
+        if tool.requires_confirmation:
+            result.pending.append(PendingAction(self.agent_name, tool, dict(call.arguments), call.id))
+            return STATUS_PENDING, json.dumps(
+                {"statut": f"Action non exécutée, {PENDING_MESSAGE}."}, ensure_ascii=False
+            )
+
+        try:
+            output = tool.execute(call.arguments)
+        except Exception as exc:  # noqa: BLE001 - any tool failure goes back to the model
+            log.warning("agent_tool_exception agent=%s tool=%s error=%s",
+                        self.agent_name, call.name, type(exc).__name__)
+            return EVENT_ERROR, _error(f"l'outil a échoué ({type(exc).__name__}) : {exc}")
+        return EVENT_OK, serialize_result(output)
