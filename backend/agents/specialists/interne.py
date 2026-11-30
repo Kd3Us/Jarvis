@@ -64,4 +64,5 @@ SPEC: dict = {
             func=read_client_split,
         ),
     ],
+    "donnees_fictives": True,  # PROVISIONAL data: marked as fictitious on screen
 }

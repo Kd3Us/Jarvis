@@ -51,4 +51,5 @@ SPEC: dict = {
             func=read_sector_reference,
         )
     ],
+    "donnees_fictives": True,  # PROVISIONAL data: marked as fictitious on screen
 }

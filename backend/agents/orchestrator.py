@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,6 +21,15 @@ from providers.base import LLMProvider, Usage
 from services.error_translator import translate
 
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
+from agents.documents import (
+    DOCUMENT_ERROR_CODE,
+    Document,
+    DocumentError,
+    DocumentInfo,
+    describe_documents,
+    documents_available,
+    load_document,
+)
 from agents.findings import Finding
 from agents.loop import MAX_TOOL_RESULT_CHARS, PENDING_MESSAGE, PendingAction, TraceStep
 from agents.specialists import ACTIVE_SPECIALISTS
@@ -33,6 +43,8 @@ SPEC_KEYS: tuple[str, ...] = ("name", "description", "system_prompt", "tools")
 # Optional SPEC key: True keeps the specialist running after enregistrer_constats
 # (e.g. synthese, which asks for the export afterwards). By default it ends there.
 CONTINUE_AFTER_FINDINGS_KEY = "continuer_apres_constats"
+# Optional SPEC key: True when the specialist still uses fictitious data (shown on screen)
+FICTITIOUS_DATA_KEY = "donnees_fictives"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
 DEFAULT_SPECIALIST_MAX_TURNS = 6
 ORCHESTRATOR_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "orchestrator.md"
@@ -91,8 +103,9 @@ def validate_spec(spec: dict) -> None:
         raise ValueError(f"specialist name {spec['name']!r} must be snake_case")
     if not isinstance(spec["tools"], (list, tuple)):
         raise ValueError("specialist spec 'tools' must be a list of Tool")  # noqa: TRY004
-    if not isinstance(spec.get(CONTINUE_AFTER_FINDINGS_KEY, False), bool):
-        raise ValueError(f"specialist spec {CONTINUE_AFTER_FINDINGS_KEY!r} must be True or False")  # noqa: TRY004
+    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY):
+        if key in spec and not isinstance(spec[key], bool):
+            raise ValueError(f"specialist spec {key!r} must be True or False")
 
     names: set[str] = set()
     for tool in spec["tools"]:
@@ -275,6 +288,8 @@ class AnalysisResult:
     llm_calls: int = 0
     error_code: str = ""
     state: RunState = field(default_factory=RunState)
+    documents: list[DocumentInfo] = field(default_factory=list)   # metadata only, never the text
+    fictitious_agents: list[str] = field(default_factory=list)    # called agents with donnees_fictives
 
 
 def run_analysis(
@@ -283,6 +298,7 @@ def run_analysis(
     specialists: list[dict] | None = None,
     max_turns: int = DEFAULT_ORCHESTRATOR_MAX_TURNS,
     specialist_max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
+    documents: Mapping[str, bytes] | None = None,
 ) -> AnalysisResult:
     """Single entry point for the interface.
 
@@ -290,23 +306,62 @@ def run_analysis(
     of ``error_translator``, ``error_code`` is set and everything found so far
     (findings, trace, pending, tokens) is kept. An invalid specialist
     configuration (programming error) raises ValueError.
+
+    ``documents``: uploaded files ``{name: bytes}`` (PDF), kept in memory and
+    readable by the specialists that have ``DOCUMENT_TOOLS``, during this
+    analysis only. A refused file (size, pages, unreadable) stops the analysis
+    before any model call: ``error_code == DOCUMENT_ERROR_CODE`` and the answer
+    is the readable reason.
     """
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
     state = RunState()
     orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns)
 
+    try:
+        loaded = _load_documents(documents or {})
+    except DocumentError as exc:
+        log.warning("analysis_document_refused")
+        state.incomplete = True
+        return _result(str(exc), DOCUMENT_ERROR_CODE, state, [], specialists)
+    infos = [document.info for document in loaded]
+    if infos:
+        request = f"{request}\n\n{describe_documents(infos)}"
+
     error_code = ""
     try:
-        answer = orchestrator.run(request, state)
+        with documents_available(loaded):
+            answer = orchestrator.run(request, state)
     except Exception as exc:  # noqa: BLE001 - rule: any failure becomes a readable message
         error = translate(exc)
         log.error("analysis_failed error=%s code=%s", type(exc).__name__, error.code.value)
         answer, error_code = error.user_message, error.code.value
         state.incomplete = True
 
-    log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d",
+    log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
-             len(state.findings), len(state.pending))
+             len(state.findings), len(state.pending), len(infos))
+    return _result(answer, error_code, state, infos, specialists)
+
+
+def _load_documents(documents: Mapping[str, bytes]) -> list[Document]:
+    loaded: list[Document] = []
+    for name, data in documents.items():
+        document = load_document(name, data)
+        if any(other.info.name == document.info.name for other in loaded):
+            raise DocumentError(f"Deux fichiers portent le même nom « {document.info.name} » : renommez-en un.")
+        loaded.append(document)
+    return loaded
+
+
+def _fictitious_agents(state: RunState, specialists: list[dict]) -> list[str]:
+    """Specialists flagged ``donnees_fictives`` that the orchestrator really called."""
+    called = {step.tool for step in state.trace if step.agent == ORCHESTRATOR_NAME}
+    return [spec["name"] for spec in specialists
+            if spec.get(FICTITIOUS_DATA_KEY, False) and AGENT_TOOL_PREFIX + spec["name"] in called]
+
+
+def _result(answer: str, error_code: str, state: RunState, infos: list[DocumentInfo],
+            specialists: list[dict]) -> AnalysisResult:
     return AnalysisResult(
         answer=answer,
         findings=state.findings,
@@ -317,12 +372,15 @@ def run_analysis(
         llm_calls=state.llm_calls,
         error_code=error_code,
         state=state,
+        documents=list(infos),
+        fictitious_agents=_fictitious_agents(state, specialists),
     )
 
 
 __all__: list[str] = [
     "AGENT_TOOL_PREFIX",
     "CONTINUE_AFTER_FINDINGS_KEY",
+    "FICTITIOUS_DATA_KEY",
     "ORCHESTRATOR_NAME",
     "AgentTool",
     "AnalysisResult",

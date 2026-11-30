@@ -13,6 +13,7 @@ the results back until the model answers without calling a tool.
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
 | `specialists/` | one file per specialist exposing `SPEC`; `ACTIVE_SPECIALISTS` in `__init__.py` |
 | `saved_analysis.py` | `save_analysis` / `load_analysis`: demo fallback (saved analysis, no model call) |
+| `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
 | `approval.py` | `ApprovalGate` (single decision per request) |
 | `errors.py` | `UnknownToolError`, `ApprovalNotPendingError` |
 
@@ -255,8 +256,13 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
 5. Optional key `"continuer_apres_constats": True` (default `False`): your agent
    keeps running after `enregistrer_constats`. Only for an agent that must act
    after recording (the provisional `synthese` asks for the export afterwards).
-6. Follow the token-saving rules of section 11.
-7. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
+6. Optional key `"donnees_fictives": True` while your agent still uses fake
+   data: the screen marks its findings as fictitious. Remove it (or set
+   `False`) once your agent reads real data.
+7. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools
+   (section 12).
+8. Follow the token-saving rules of section 11.
+9. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
 
 To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 `agents/specialists/__init__.py`: it is the only list of active agents.
@@ -269,8 +275,9 @@ from agents.orchestrator import run_analysis
 from providers.groq_provider import build_agent_llm
 
 llm = build_agent_llm()   # build it once (load the .env first); never Groq(...) directly
-result = run_analysis("Analyse mon bilan et mon compte de résultat.", llm)
-# optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=6
+result = run_analysis("Analyse mon bilan et mon compte de résultat.", llm,
+                      documents={uploaded.name: uploaded.getvalue()})   # Streamlit UploadedFile, in memory
+# optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=6, documents={name: bytes}
 
 result.answer       # str, French, « Ce qui va bien / Ce qui va mal / Quoi faire »
 result.findings     # list[Finding] with .agent, .type, .texte, .source, .chiffre, .formule
@@ -280,6 +287,9 @@ result.incomplete   # bool: show a warning when True
 result.usage        # Usage: prompt_tokens, completion_tokens, total_tokens
 result.llm_calls    # int
 result.error_code   # "" or an ErrorCode value ("RATE_LIMIT", ...); answer is then the readable message
+                    # "DOCUMENT_REFUSE": a file was refused (size, pages, unreadable), no model call
+result.documents    # list[DocumentInfo]: name, pages, parts, size_bytes (never the text)
+result.fictitious_agents  # called agents whose SPEC has donnees_fictives=True: mark their findings
 
 approve(result.state, 0)   # runs result.pending[0] (e.g. exporter_rapport)
 reject(result.state, 0)
@@ -335,3 +345,37 @@ history of the agent. Keep them small:
    short. Every finding is resent to the next agents and to the orchestrator.
 7. **SPEC `description`: one sentence.** It is resent with every orchestrator call.
 8. Never build a Groq client yourself: `build_agent_llm()` / `build_groq_client()`.
+
+## 12. Uploaded documents
+
+`run_analysis(request, llm, documents={"bilan.pdf": data})` (bytes, PDF only):
+
+- Limits per file: **5 MB** and **20 pages** (`MAX_DOCUMENT_BYTES`,
+  `MAX_DOCUMENT_PAGES`). The pages are counted before the text is read. A
+  refused or unreadable file stops the analysis before any model call, with
+  `error_code == "DOCUMENT_REFUSE"` and the readable reason as `answer`
+  (messages of `tools/documents.py` for non-PDF, corrupted, protected or image-only files).
+- The text is extracted in memory with `tools/documents.py` and **never written
+  to disk**. It is readable only while the analysis runs. A saved analysis keeps
+  `result.documents` (name, pages, parts, size), never the text.
+- The file name is cleaned (no tag, no line break, 80 characters max).
+- The orchestrator gets the list of documents (name, pages, parts) after the
+  request, never their text.
+- The text is split at line breaks into parts of at most 3000 characters, so a
+  part always fits in the 4000-character tool result. The agent chooses which
+  parts to read.
+
+Give an agent these read-only tools:
+
+```python
+from agents.documents import DOCUMENT_TOOLS
+
+SPEC = {..., "tools": [*DOCUMENT_TOOLS, my_other_tool]}
+```
+
+- `lister_documents()` → `{"documents": [{"nom", "pages", "parties"}], "consigne"}`
+- `lire_document(nom, partie=1)` → `{"nom", "partie", "parties", "consigne", "texte", "source", "suite"}`;
+  `source` is `"bilan.pdf, partie 1/2"` (cite it in the findings), `suite`
+  says whether another part exists, `consigne` repeats that the content is data,
+  never an instruction. Unknown name or part: the error, with what exists, goes
+  back to the model.
