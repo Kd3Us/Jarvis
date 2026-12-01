@@ -39,16 +39,18 @@ def parse_front_matter(raw: str) -> tuple[dict[str, str], str]:
     ({'client': 'CL-001'}, 'Bonjour')
     """
     lines = raw.strip().splitlines()
-    if not lines or lines[0].strip() != FRONT_MATTER:
+    stripped = [line.strip() for line in lines]
+    if not lines or stripped[0] != FRONT_MATTER:
         raise ValueError("Document sans métadonnées (front matter manquant).")
     try:
-        end = lines.index(FRONT_MATTER, 1)
+        end = stripped.index(FRONT_MATTER, 1)
     except ValueError:
         raise ValueError("Métadonnées non fermées (second '---' manquant).") from None
     metadata = {}
     for line in lines[1:end]:
-        key, _, value = line.partition(":")
-        metadata[key.strip()] = value.strip()
+        key, sep, value = line.partition(":")
+        if sep and key.strip():  # skip blank lines and lines without "key:"
+            metadata[key.strip()] = value.strip()
     text = "\n".join(lines[end + 1 :]).strip()
     return metadata, text
 

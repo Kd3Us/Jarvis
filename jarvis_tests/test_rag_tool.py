@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
+from agents.loop import MAX_TOOL_RESULT_CHARS
 from agents.tools import Tool
 from rag_fakes import fake_embed
 from tools.rag import RagIndex, load_documents, make_rechercher_rag_tool
 
 INTERNAL = Path(__file__).resolve().parents[1] / "data" / "internal"
-TOOL_RESULT_LIMIT = 4000  # the agent loop cuts tool results at 4000 characters
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +42,7 @@ def test_tool_reminds_that_retrieved_text_is_data(tool):
 @pytest.mark.unit
 def test_tool_result_fits_in_the_loop_limit(tool):
     result = tool.execute({"requete": "remise marge paiement client", "nombre": 5})
-    assert len(json.dumps(result, ensure_ascii=False)) < TOOL_RESULT_LIMIT
+    assert len(json.dumps(result, ensure_ascii=False)) <= MAX_TOOL_RESULT_CHARS
 
 
 @pytest.mark.unit
