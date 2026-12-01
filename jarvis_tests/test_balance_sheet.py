@@ -103,11 +103,15 @@ def test_calculer_gives_the_hand_checked_values():
 
 
 @pytest.mark.unit
-def test_calculer_returns_the_formula_and_a_source():
-    result = CALCULATOR_TOOL.execute({"formule": "300000 / 642750"})
-    assert result == {"formule": "300000 / 642750", "resultat": 0.47, "source": "outil calculer"}
+def test_calculer_rounds_the_result_to_2_decimals():
+    result = CALCULATOR_TOOL.execute({"formule": "1 / 3"})
+    assert result == {"formule": "1 / 3", "resultat": 0.33, "source": "outil calculer"}
+
+    result = CALCULATOR_TOOL.execute({"formule": "192750 / 642750 * 100"})
+    assert result["resultat"] == 29.99
 
 
+@pytest.mark.unit
 @pytest.mark.unit
 def test_calculer_refuses_numbers_written_with_spaces():
     # Le PDF écrit « 1 850 000 » : la calculatrice doit refuser les espaces
