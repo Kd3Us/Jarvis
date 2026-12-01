@@ -166,6 +166,20 @@ UNKNOWN_CLIENT = (
 )
 
 
+TOOL_NAME = "rechercher_rag"
+
+PARAMETERS = {
+    "type": "object",
+    "properties": {
+        "requete": {"type": "string"},
+        "nombre": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
+        "client": {"type": "string", "description": CLIENT_HELP},
+    },
+    "required": ["requete"],
+    "additionalProperties": False,
+}
+
+
 def make_rechercher_rag_tool(index: RagIndex) -> Tool:
     """Build the ``rechercher_rag`` tool on top of an index."""
     from agents.tools import Tool
@@ -182,18 +196,9 @@ def make_rechercher_rag_tool(index: RagIndex) -> Tool:
         return result
 
     return Tool(
-        name="rechercher_rag",
+        name=TOOL_NAME,
         description=DESCRIPTION,
-        parameters={
-            "type": "object",
-            "properties": {
-                "requete": {"type": "string"},
-                "nombre": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
-                "client": {"type": "string", "description": CLIENT_HELP},
-            },
-            "required": ["requete"],
-            "additionalProperties": False,
-        },
+        parameters=PARAMETERS,
         func=rechercher_rag,
     )
 
@@ -229,3 +234,22 @@ def build_rechercher_rag_tool(
 def get_rechercher_rag_tool() -> Tool:
     """Build the tool once per process: the model and the index are reused."""
     return build_rechercher_rag_tool()
+
+
+def make_lazy_rechercher_rag_tool() -> Tool:
+    """Same tool, but the model and the index are built on the first search.
+
+    Agents declare their tools at import time: this keeps that import light
+    (no model download, no ChromaDB) for the tests, the CI and the app start.
+    """
+    from agents.tools import Tool
+
+    def rechercher_rag(**arguments) -> dict:
+        return get_rechercher_rag_tool().execute(arguments)
+
+    return Tool(
+        name=TOOL_NAME,
+        description=DESCRIPTION,
+        parameters=PARAMETERS,
+        func=rechercher_rag,
+    )

@@ -53,3 +53,19 @@ def test_ready_tool_is_built_once(monkeypatch):
         assert rag.get_rechercher_rag_tool() is rag.get_rechercher_rag_tool()
     finally:
         rag.get_rechercher_rag_tool.cache_clear()
+
+
+@pytest.mark.unit
+def test_lazy_tool_builds_nothing_until_the_first_search(monkeypatch):
+    built = []
+
+    def build_once():
+        built.append(1)
+        return build_rechercher_rag_tool(embed=fake_embed)
+
+    monkeypatch.setattr(rag, "get_rechercher_rag_tool", build_once)
+    lazy = rag.make_lazy_rechercher_rag_tool()
+    assert built == []
+    assert lazy.schema() == build_rechercher_rag_tool(embed=fake_embed).schema()
+    assert lazy.execute({"requete": "relance paiement"})["resultats"]
+    assert built == [1]
