@@ -1,30 +1,12 @@
-"""MVP-07, step 2: index the documents in ChromaDB and search them.
+"""MVP-07, step 2: index the documents in ChromaDB and search them."""
 
-The tests use a fake embedder (bag of words): no model download, no network.
-"""
-
-import hashlib
-import math
-import re
 from pathlib import Path
 
 import pytest
+from rag_fakes import fake_embed
 from tools.rag import MAX_EXCERPT_CHARS, RagIndex, load_documents
 
 INTERNAL = Path(__file__).resolve().parents[1] / "data" / "internal"
-DIM = 256
-
-
-def fake_embed(texts: list[str]) -> list[list[float]]:
-    """Bag of words hashed into a fixed-size vector, then normalised."""
-    vectors = []
-    for text in texts:
-        vector = [0.0] * DIM
-        for word in re.findall(r"\w+", text.lower()):
-            vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % DIM] += 1.0
-        norm = math.sqrt(sum(v * v for v in vector)) or 1.0
-        vectors.append([v / norm for v in vector])
-    return vectors
 
 
 @pytest.fixture(scope="module")
@@ -71,3 +53,11 @@ def test_search_can_filter_by_client(index):
 def test_empty_query_is_rejected(index):
     with pytest.raises(ValueError):
         index.search("   ")
+
+
+@pytest.mark.unit
+def test_two_indexes_do_not_share_documents():
+    first = RagIndex(embed=fake_embed)
+    first.add(load_documents(INTERNAL)[:2])
+    second = RagIndex(embed=fake_embed)
+    assert second.count() == 0

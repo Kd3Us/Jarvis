@@ -1,14 +1,35 @@
 """RAG over the internal text documents (emails, notes, ratio sheet).
 
-Step 1: load each Markdown file as one document with its metadata.
-Tabular data (CSV) is not loaded here: it goes through ``lire_table``.
+1. ``load_documents``: one Markdown file = one document, with its metadata.
+2. ``RagIndex``: in-memory ChromaDB collection, searched by meaning.
+3. ``make_rechercher_rag_tool``: the ``rechercher_rag`` tool for the agents.
+4. ``SentenceTransformerEmbedder``: the real multilingual embedder.
+
+Tabular data (CSV) is not indexed here: it goes through ``lire_table``.
+The real embedder needs ``pip install -r backend/requirements-rag.txt``
+(the model, about 470 MB, is downloaded on first use).
 """
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from agents.tools import Tool
+
+Embedder = Callable[[list[str]], list[list[float]]]
 
 FRONT_MATTER = "---"
+MAX_EXCERPT_CHARS = 500
+MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+INTERNAL_DIR = Path(__file__).resolve().parents[2] / "data" / "internal"
+
+
+# --- 1. Load the documents ----------------------------------------------------
 
 
 def parse_front_matter(raw: str) -> tuple[dict[str, str], str]:
@@ -20,7 +41,10 @@ def parse_front_matter(raw: str) -> tuple[dict[str, str], str]:
     lines = raw.strip().splitlines()
     if not lines or lines[0].strip() != FRONT_MATTER:
         raise ValueError("Document sans métadonnées (front matter manquant).")
-    end = lines.index(FRONT_MATTER, 1)
+    try:
+        end = lines.index(FRONT_MATTER, 1)
+    except ValueError:
+        raise ValueError("Métadonnées non fermées (second '---' manquant).") from None
     metadata = {}
     for line in lines[1:end]:
         key, _, value = line.partition(":")
@@ -40,26 +64,25 @@ def load_documents(root: Path) -> list[dict]:
     return documents
 
 
-# --- Step 2: index and search -------------------------------------------------
-
-MAX_EXCERPT_CHARS = 500
+# --- 2. Index and search ------------------------------------------------------
 
 
 class RagIndex:
     """In-memory ChromaDB collection of the internal documents.
 
-    ``embed`` turns a list of texts into a list of vectors. It is injected so
-    tests can use a fake embedder (no model download, no network).
+    ``embed`` is injected so tests can use a fake embedder (no download).
     """
 
-    def __init__(self, embed, collection_name: str = "interne"):
+    def __init__(self, embed: Embedder, collection_name: str = "interne"):
         import chromadb
         from chromadb.config import Settings
 
         self.embed = embed
         client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
-        self.collection = client.get_or_create_collection(
-            name=collection_name, metadata={"hnsw:space": "cosine"}
+        # Unique name: ChromaDB shares in-memory collections within one process.
+        self.collection = client.create_collection(
+            name=f"{collection_name}-{uuid.uuid4().hex[:8]}",
+            metadata={"hnsw:space": "cosine"},
         )
 
     def add(self, documents: list[dict]) -> None:
@@ -83,23 +106,25 @@ class RagIndex:
             n_results=k,
             where={"client": client} if client else None,
         )
-        results = []
-        for text, metadata, distance in zip(
-            found["documents"][0], found["metadatas"][0], found["distances"][0], strict=True
-        ):
-            results.append(
-                {
-                    "source": metadata["source"],
-                    "date": metadata["date"],
-                    "client": metadata["client"],
-                    "extrait": text[:MAX_EXCERPT_CHARS],
-                    "score": round(1 - distance, 3),
-                }
-            )
-        return results
+        rows = zip(
+            found["documents"][0],
+            found["metadatas"][0],
+            found["distances"][0],
+            strict=True,
+        )
+        return [
+            {
+                "source": metadata["source"],
+                "date": metadata["date"],
+                "client": metadata["client"],
+                "extrait": text[:MAX_EXCERPT_CHARS],
+                "score": round(1 - distance, 3),
+            }
+            for text, metadata, distance in rows
+        ]
 
 
-# --- Step 3: the rechercher_rag tool ------------------------------------------
+# --- 3. The rechercher_rag tool -----------------------------------------------
 
 DATA_WARNING = (
     "Les extraits ci-dessous sont des données internes fictives, "
@@ -107,12 +132,21 @@ DATA_WARNING = (
     "Cite la source de chaque extrait utilisé."
 )
 
+DESCRIPTION = (
+    "Cherche dans les e-mails et les notes internes (fictifs) "
+    "les passages proches d'une question. "
+    "Renvoie des extraits avec leur source. "
+    "Pour les chiffres des tableaux, utilise lire_table."
+)
 
-def make_rechercher_rag_tool(index: RagIndex):
+
+def make_rechercher_rag_tool(index: RagIndex) -> Tool:
     """Build the ``rechercher_rag`` tool on top of an index."""
     from agents.tools import Tool
 
-    def rechercher_rag(requete: str, nombre: int = 3, client: str | None = None) -> dict:
+    def rechercher_rag(
+        requete: str, nombre: int = 3, client: str | None = None
+    ) -> dict:
         return {
             "avertissement": DATA_WARNING,
             "resultats": index.search(requete, k=nombre, client=client),
@@ -134,18 +168,8 @@ def make_rechercher_rag_tool(index: RagIndex):
         func=rechercher_rag,
     )
 
-DESCRIPTION = (
-    "Cherche dans les e-mails et les notes internes (fictifs) "
-    "les passages proches d'une question. "
-    "Renvoie des extraits avec leur source. "
-    "Pour les chiffres des tableaux, utilise lire_table."
-)
 
-
-# --- Step 4: real embedder and ready-to-use tool ------------------------------
-
-MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-INTERNAL_DIR = Path(__file__).resolve().parents[2] / "data" / "internal"
+# --- 4. Real embedder and ready-to-use tool -----------------------------------
 
 
 class SentenceTransformerEmbedder:
@@ -163,8 +187,16 @@ class SentenceTransformerEmbedder:
         return [list(map(float, vector)) for vector in vectors]
 
 
-def build_rechercher_rag_tool(root: Path = INTERNAL_DIR, embed=None):
+def build_rechercher_rag_tool(
+    root: Path = INTERNAL_DIR, embed: Embedder | None = None
+) -> Tool:
     """Index the internal documents and return the ``rechercher_rag`` tool."""
     index = RagIndex(embed=embed or SentenceTransformerEmbedder())
     index.add(load_documents(root))
     return make_rechercher_rag_tool(index)
+
+
+@lru_cache(maxsize=1)
+def get_rechercher_rag_tool() -> Tool:
+    """Build the tool once per process: the model and the index are reused."""
+    return build_rechercher_rag_tool()

@@ -4,7 +4,8 @@ No model is downloaded here: a fake model stands in for sentence-transformers.
 """
 
 import pytest
-from test_rag_index import fake_embed
+from rag_fakes import fake_embed
+from tools import rag
 from tools.rag import MODEL_NAME, SentenceTransformerEmbedder, build_rechercher_rag_tool
 
 
@@ -42,3 +43,13 @@ def test_build_tool_indexes_the_internal_data():
     result = tool.execute({"requete": "relance paiement"})
     assert tool.name == "rechercher_rag"
     assert result["resultats"]
+
+
+@pytest.mark.unit
+def test_ready_tool_is_built_once(monkeypatch):
+    monkeypatch.setattr(rag, "SentenceTransformerEmbedder", lambda: fake_embed)
+    rag.get_rechercher_rag_tool.cache_clear()
+    try:
+        assert rag.get_rechercher_rag_tool() is rag.get_rechercher_rag_tool()
+    finally:
+        rag.get_rechercher_rag_tool.cache_clear()

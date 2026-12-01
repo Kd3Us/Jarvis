@@ -12,7 +12,11 @@ INTERNAL = Path(__file__).resolve().parents[1] / "data" / "internal"
 def test_parse_front_matter_splits_metadata_and_text():
     raw = "---\nsource: emails/a.md\ndate: 2025-01-01\nclient: CL-001\n---\nBonjour\n"
     metadata, text = parse_front_matter(raw)
-    assert metadata == {"source": "emails/a.md", "date": "2025-01-01", "client": "CL-001"}
+    assert metadata == {
+        "source": "emails/a.md",
+        "date": "2025-01-01",
+        "client": "CL-001",
+    }
     assert text == "Bonjour"
 
 
@@ -40,3 +44,9 @@ def test_each_document_has_id_text_and_metadata():
 def test_csv_files_are_not_loaded():
     sources = [doc["id"] for doc in load_documents(INTERNAL)]
     assert not any(source.endswith(".csv") for source in sources)
+
+
+@pytest.mark.unit
+def test_parse_front_matter_rejects_unclosed_metadata():
+    with pytest.raises(ValueError, match="non fermées"):
+        parse_front_matter("---\nclient: CL-001\nBonjour")

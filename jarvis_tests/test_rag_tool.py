@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from agents.tools import Tool
-from test_rag_index import fake_embed
+from rag_fakes import fake_embed
 from tools.rag import RagIndex, load_documents, make_rechercher_rag_tool
 
 INTERNAL = Path(__file__).resolve().parents[1] / "data" / "internal"
