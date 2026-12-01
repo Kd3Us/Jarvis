@@ -6,3 +6,4 @@ pypdf
 cryptography
 fastapi
 uvicorn
+chromadb

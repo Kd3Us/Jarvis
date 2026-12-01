@@ -32,6 +32,7 @@ Python 3.11+ and Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10). Fr
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-rag.txt
 Copy-Item .env.example .env      # then fill in GROQ_KEY in .env
 cd frontend
 npm ci
@@ -40,6 +41,12 @@ cd ..
 
 The analysis needs `GROQ_KEY` in `.env`. The fictitious example and saved analyses
 work without any key.
+
+`backend\requirements-rag.txt` adds `sentence-transformers` (with PyTorch) for
+the agents' internal search (`rechercher_rag`).
+The multilingual model (about 470 MB) is downloaded on the first search:
+run one search before the demo so it is cached. The tests do not need it
+(they use a fake embedder).
 
 ## Run the React analysis screen (Windows PowerShell)
 
