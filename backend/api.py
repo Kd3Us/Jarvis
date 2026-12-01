@@ -1,0 +1,361 @@
+"""Jarvis React screen API (FastAPI): a thin layer over the existing analysis code.
+
+Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only)
+
+- Business logic stays in ``agents`` and ``analysis_view``: this file only checks the
+  request, calls them and turns their result into JSON. Contract: docs/API_CONTRACT.md.
+- Local only: unknown Host refused (DNS rebinding), any Origin other than the local
+  frontend refused, every POST needs ``X-Jarvis: 1`` (forces a CORS preflight).
+- The PDF is read from the raw body into memory (multipart would spool it to disk).
+- Human validation is enforced here: no report until the export is approved.
+- Text from the model, the PDF or a saved file goes out as plain JSON strings.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+BACKEND = Path(__file__).resolve().parent
+if str(BACKEND) not in sys.path:  # `python backend/api.py` from the repo root
+    sys.path.insert(0, str(BACKEND))
+
+from agents.agent import approve, reject
+from agents.documents import MAX_DOCUMENT_BYTES, safe_name
+from agents.errors import ApprovalNotPendingError
+from agents.findings import FICTITIOUS_SOURCE_PREFIX
+from agents.orchestrator import AnalysisResult
+from agents.report import REPORT_FILE_NAME, build_report_markdown
+from agents.saved_analysis import dumps_analysis, loads_analysis
+from analysis_view import (
+    FICTITIOUS_LABEL,
+    FINDING_GROUPS,
+    GENERIC_ERROR_MESSAGE,
+    answer_text,
+    check_upload,
+    error_message,
+    fictitious_notice,
+    grouped_findings,
+    is_saved,
+    pending_rows,
+    report_available,
+    setup_error_message,
+    trace_problems,
+    trace_rows,
+)
+from api_session import AnalysisSession, Busy
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from providers.base import LLMProvider
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+log = logging.getLogger("jarvis.api")
+
+HOST = "127.0.0.1"
+PORT = 8000
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+FRONTEND_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
+JARVIS_HEADER = "x-jarvis"
+FILENAME_HEADER = "x-jarvis-filename"
+MAX_SAVED_BYTES = 2 * 1024 * 1024
+_MIB = 1024 * 1024
+
+REPO_ROOT = BACKEND.parent
+EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
+SAVED_FILE_NAME = "analyse_jarvis.json"
+DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def error_response(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+def build_default_llm() -> LLMProvider:
+    """The real Groq provider: reads the .env only when the first analysis starts."""
+    from dotenv import load_dotenv
+    from providers.groq_provider import build_agent_llm
+
+    load_dotenv(REPO_ROOT / ".env")
+    return build_agent_llm()
+
+
+# --- JSON views -------------------------------------------------------------------------------
+
+
+def _finding_json(row: dict) -> dict[str, Any]:
+    source = row["Source"]
+    return {
+        "texte": row["Constat"],
+        "source": source,
+        "source_affichee": source.removeprefix(FICTITIOUS_SOURCE_PREFIX),
+        "chiffre": row["Chiffre"] or None,
+        "formule": row["Formule"] or None,
+        "agent": row["Agent"],
+        "fictive": row["Données"] == FICTITIOUS_LABEL,
+    }
+
+
+def _saved_notice(result: AnalysisResult) -> str | None:
+    if not is_saved(result):
+        return None
+    first = result.answer.split("\n\n", 1)[0]
+    return first.removeprefix(">").replace("**", "").strip()
+
+
+def result_json(result: AnalysisResult) -> dict[str, Any]:
+    message = error_message(result)
+    return {
+        "saved": is_saved(result),
+        "saved_notice": _saved_notice(result),
+        "error": {"code": result.error_code, "message": message} if message else None,
+        "incomplete": result.incomplete,
+        "fictitious_agents": list(result.fictitious_agents),
+        "fictitious_notice": fictitious_notice(result),
+        "answer": answer_text(result),
+        "groups": [
+            {"type": finding_type, "title": title, "findings": [_finding_json(row) for row in rows]}
+            for (finding_type, _), (title, rows) in zip(FINDING_GROUPS, grouped_findings(result), strict=True)
+        ],
+        "pending": [
+            {"index": row["N°"], "agent": row["Agent"], "tool": row["Outil"], "arguments": row["Arguments"],
+             "status": row["Statut"]}
+            for row in pending_rows(result)
+        ],
+        "report_available": report_available(result),
+        "can_save": not result.error_code and not result.incomplete,
+        "trace": [
+            {"number": row["N°"], "agent": row["Agent"], "event": row["Événement"], "tool": row["Outil"],
+             "arguments": row["Arguments"], "duration_ms": row["Durée (ms)"]}
+            for row in trace_rows(result)
+        ],
+        "trace_problems": trace_problems(result),
+        "llm_calls": result.llm_calls,
+        "total_tokens": result.usage.total_tokens,
+        "documents": [{"name": d.name, "pages": d.pages} for d in result.documents],
+    }
+
+
+def view_json(session: AnalysisSession) -> dict[str, Any]:
+    snap = session.snapshot()
+    result = snap["result"]
+    return {
+        "status": snap["status"],
+        "elapsed_s": snap["elapsed_s"],
+        "document": {"name": snap["document_name"]} if snap["document_name"] else None,
+        "progress": snap["progress"],
+        "result": result_json(result) if result is not None else None,
+    }
+
+
+# --- request checks ---------------------------------------------------------------------------
+
+
+def _media_type(request: Request) -> str:
+    return request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+
+
+async def read_body(request: Request, limit: int, too_large_message: str) -> bytes:
+    """The raw body, in memory, refused as soon as it exceeds ``limit`` bytes."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise ApiError(413, "payload_too_large", too_large_message)
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise ApiError(413, "payload_too_large", too_large_message)
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def file_name(request: Request) -> str:
+    """``X-Jarvis-Filename``, percent-encoded UTF-8 (encodeURIComponent), then cleaned."""
+    raw = request.headers.get(FILENAME_HEADER, "").strip()
+    if not raw:
+        raise ApiError(400, "invalid_request", "Nom du fichier manquant : redéposez le PDF.")
+    try:
+        decoded = unquote(raw, encoding="utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ApiError(400, "invalid_request", "Nom du fichier illisible : renommez le PDF puis redéposez-le.") from exc
+    return safe_name(decoded)
+
+
+async def guard(request: Request, call_next):
+    """Local frontend only: Origin allow-list, ``X-Jarvis: 1`` on POST, no sniffing."""
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in FRONTEND_ORIGINS:
+        log.warning("origin_refused")
+        response = error_response(403, "origin_refused", "Requête refusée : elle ne vient pas de l'écran Jarvis local.")
+    elif request.method == "POST" and request.headers.get(JARVIS_HEADER) != "1":
+        response = error_response(403, "missing_header", "Requête refusée : en-tête X-Jarvis manquant.")
+    else:
+        response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+# --- app --------------------------------------------------------------------------------------
+
+
+def create_app(llm_factory: Callable[[], LLMProvider] | None = None) -> FastAPI:
+    """``llm_factory`` builds the provider on the first analysis (tests inject a fake one)."""
+    app = FastAPI(title="Jarvis API", docs_url=None, redoc_url=None, openapi_url=None)
+    session = AnalysisSession(llm_factory or (lambda: build_default_llm()))
+    app.state.session = session
+
+    # The last one added runs first: Host, then Origin / X-Jarvis, then CORS
+    app.add_middleware(CORSMiddleware, allow_origins=FRONTEND_ORIGINS, allow_methods=["GET", "POST"],
+                       allow_headers=["Content-Type", "X-Jarvis", "X-Jarvis-Filename"], allow_credentials=False)
+    app.add_middleware(BaseHTTPMiddleware, dispatch=guard)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+    @app.exception_handler(ApiError)
+    async def on_api_error(_request: Request, exc: ApiError) -> JSONResponse:
+        return error_response(exc.status, exc.code, exc.message)
+
+    @app.exception_handler(Busy)
+    async def on_busy(_request: Request, _exc: Busy) -> JSONResponse:
+        return error_response(409, "analysis_running", "Une analyse est en cours : attendez qu'elle se termine.")
+
+    @app.exception_handler(RequestValidationError)
+    async def on_invalid(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return error_response(400, "invalid_request", "Requête invalide.")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def on_http(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "invalid_request")
+        return error_response(exc.status_code, code, "Adresse inconnue." if exc.status_code == 404 else "Requête invalide.")
+
+    @app.exception_handler(Exception)
+    async def on_crash(_request: Request, exc: Exception) -> JSONResponse:
+        log.error("api_crashed error=%s", type(exc).__name__)
+        return error_response(500, "internal_error", GENERIC_ERROR_MESSAGE)
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/analysis")
+    def current() -> dict[str, Any]:
+        return view_json(session)
+
+    @app.post("/api/analysis", status_code=202)
+    async def start(request: Request) -> dict[str, Any]:
+        if session.running:
+            raise Busy()
+        if _media_type(request) != "application/pdf":
+            raise ApiError(415, "unsupported_media_type", "Envoyez un seul fichier PDF.")
+        name = file_name(request)
+        limit_mb = MAX_DOCUMENT_BYTES // _MIB
+        data = await read_body(request, MAX_DOCUMENT_BYTES,
+                               f"Le fichier « {name} » dépasse {limit_mb} Mo : la limite est de {limit_mb} Mo.")
+        if not data:
+            raise ApiError(400, "document_refuse", f"Le fichier « {name} » est vide.")
+        documents, problem = check_upload(name, data)
+        if problem:
+            raise ApiError(400, "document_refuse", problem)
+        try:
+            llm = session.get_llm()
+        except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
+            log.warning("llm_setup_failed error=%s", type(exc).__name__)
+            raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+        session.start(name, documents[name], llm)
+        return view_json(session)
+
+    def show_saved(result: AnalysisResult) -> dict[str, Any]:
+        session.load(result, result.documents[0].name if result.documents else None)
+        return view_json(session)
+
+    @app.post("/api/analysis/example")
+    def example() -> dict[str, Any]:
+        if session.running:
+            raise Busy()
+        try:
+            result = loads_analysis(EXAMPLE_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            log.warning("example_unreadable error=%s", type(exc).__name__)
+            raise ApiError(500, "internal_error", "Exemple fictif introuvable ou illisible.") from None
+        return show_saved(result)
+
+    @app.post("/api/analysis/saved")
+    async def saved(request: Request) -> dict[str, Any]:
+        if session.running:
+            raise Busy()
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", "Envoyez le fichier JSON d'une analyse enregistrée.")
+        data = await read_body(request, MAX_SAVED_BYTES, "Analyse enregistrée trop lourde : 2 Mo au plus.")
+        try:
+            result = loads_analysis(data.decode("utf-8"))
+        except UnicodeDecodeError:
+            raise ApiError(400, "invalid_saved",
+                           "Analyse enregistrée illisible : le fichier n'est pas un texte UTF-8.") from None
+        except ValueError as exc:
+            message = str(exc)
+            raise ApiError(400, "invalid_saved", message[:1].upper() + message[1:]) from None
+        return show_saved(result)
+
+    def decide(decision, index: int) -> dict[str, Any]:
+        try:
+            result = session.decide(decision, index)
+        except ApprovalNotPendingError:
+            raise ApiError(409, "not_pending", "Cette demande de validation n'est plus en attente.") from None
+        except Busy:
+            raise
+        except Exception as exc:  # noqa: BLE001 - shown to the user, never crashes the screen
+            log.warning("decision_failed error=%s", type(exc).__name__)
+            raise ApiError(500, "decision_failed", DECISION_ERROR_MESSAGE) from None
+        if result is None:
+            raise ApiError(409, "no_analysis", "Aucune analyse à valider.")
+        return view_json(session)
+
+    @app.post("/api/analysis/pending/{index}/approve")
+    def approve_action(index: int) -> dict[str, Any]:
+        return decide(approve, index)
+
+    @app.post("/api/analysis/pending/{index}/reject")
+    def reject_action(index: int) -> dict[str, Any]:
+        return decide(reject, index)
+
+    @app.get("/api/analysis/report")
+    def report() -> Response:
+        result = session.snapshot()["result"]
+        if result is None or not report_available(result):
+            raise ApiError(403, "approval_required", "Le rapport se télécharge une fois l'export approuvé.")
+        return Response(build_report_markdown(result), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{REPORT_FILE_NAME}"'})
+
+    @app.get("/api/analysis/saved-file")
+    def saved_file() -> Response:
+        result = session.snapshot()["result"]
+        if result is None or result.error_code or result.incomplete:
+            raise ApiError(409, "nothing_to_save", "Seule une analyse réussie peut être enregistrée.")
+        return Response(dumps_analysis(result), media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{SAVED_FILE_NAME}"'})
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    logging.basicConfig(level=logging.INFO)
+    uvicorn.run(app, host=HOST, port=PORT)
