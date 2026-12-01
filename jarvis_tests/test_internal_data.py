@@ -37,7 +37,7 @@ def test_rag_documents_have_metadata_and_are_fictitious(path):
     header = read_header(path)
     assert {"source", "date", "client", "type", "fictif"} <= header.keys()
     assert header["fictif"] == "true"
-    assert header["source"] == str(path.relative_to(DATA_DIR))
+    assert header["source"] == path.relative_to(DATA_DIR).as_posix()
     assert "FICTIF" in path.read_text(encoding="utf-8")
 
 
