@@ -140,3 +140,31 @@ DESCRIPTION = (
     "Renvoie des extraits avec leur source. "
     "Pour les chiffres des tableaux, utilise lire_table."
 )
+
+
+# --- Step 4: real embedder and ready-to-use tool ------------------------------
+
+MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+INTERNAL_DIR = Path(__file__).resolve().parents[2] / "data" / "internal"
+
+
+class SentenceTransformerEmbedder:
+    """Multilingual embedder, loaded only on first use (heavy model)."""
+
+    def __init__(self, model=None):
+        self.model = model
+
+    def __call__(self, texts: list[str]) -> list[list[float]]:
+        if self.model is None:
+            from sentence_transformers import SentenceTransformer
+
+            self.model = SentenceTransformer(MODEL_NAME)
+        vectors = self.model.encode(texts, normalize_embeddings=True)
+        return [list(map(float, vector)) for vector in vectors]
+
+
+def build_rechercher_rag_tool(root: Path = INTERNAL_DIR, embed=None):
+    """Index the internal documents and return the ``rechercher_rag`` tool."""
+    index = RagIndex(embed=embed or SentenceTransformerEmbedder())
+    index.add(load_documents(root))
+    return make_rechercher_rag_tool(index)
