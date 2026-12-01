@@ -260,7 +260,7 @@ def test_a_readable_pdf_is_accepted_in_memory():
     ("gros.pdf", b"%PDF-" + b"0" * (5 * 1024 * 1024), "5 Mo"),
     ("long.pdf", make_blank_pdf(21), "20 pages"),
     ("vide.pdf", make_blank_pdf(1), "pas de texte lisible"),
-])
+], ids=["non-pdf", "trop-gros", "trop-de-pages", "sans-texte"])
 def test_a_refused_pdf_gives_a_readable_reason(name, data, expected):
     documents, error = check_upload(name, data)
     assert documents is None
