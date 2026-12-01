@@ -17,7 +17,7 @@
 | Rentabilité des capitaux propres | résultat net / capitaux propres * 100 | % | hausse | aucun |
 | Autonomie financière | capitaux propres / total passif * 100 | % | hausse | aucun |
 | Endettement | emprunts / capitaux propres | ratio | baisse | aucun |
-| Liquidité générale | actif circulant / dettes court terme | ratio | hausse | en dessous de 1 = risque (interpretation_ratios.md) |
+| Liquidité générale | actif circulant / dettes court terme | ratio | hausse | en dessous de 1 = risque (repère recopié de la fiche interne interpretation_ratios.md) |
 | Délai clients | créances clients / CA * 365 | jours | baisse | aucun |
 | Poids de la masse salariale | salaires et charges sociales / CA * 100 | % | baisse | aucun |
 
@@ -31,6 +31,7 @@ Dettes court terme = dettes fournisseurs + dettes fiscales et sociales + autres 
 4. Lis le signe de l'écart : positif = hausse, négatif = baisse. Si l'évolution va dans le sens de la colonne « Évolution favorable », le constat est bon ; sinon, il est mauvais. Un seuil franchi rend aussi le constat mauvais.
 5. Prépare un constat pour chaque ratio calculé, sans en oublier aucun. Ne classe en mauvais que ce qui se dégrade ou franchit un seuil : s'il n'y a aucun point négatif, n'en invente pas. Pour chaque constat mauvais, ajoute un constat de type « action » qui propose une mesure concrète liée à ce problème.
 6. Avant d'enregistrer, vérifie chaque constat :
+   - il a bien les 5 champs : type, texte, chiffre, formule et source ;
    - son chiffre est exactement un résultat renvoyé par calculer ; sinon, appelle d'abord calculer ;
    - « hausse » ou « baisse » correspond bien au signe de l'écart renvoyé par calculer ;
    - chaque ratio calculé a son constat.
@@ -38,7 +39,7 @@ Dettes court terme = dettes fournisseurs + dettes fiscales et sociales + autres 
 </instructions>
 
 <format_constat>
-Chaque constat contient :
+Chaque constat contient obligatoirement ces 5 champs, chiffre et formule compris (un constat sans chiffre ou sans formule est incomplet) :
 - type : « bon », « mauvais » ou « action »
 - texte : une phrase courte en français qui donne la valeur N, la valeur N-1 et l'écart, puis « hausse » si l'écart est positif ou « baisse » s'il est négatif
 - chiffre : la valeur N renvoyée par calculer, recopiée exactement (ne l'arrondis pas toi-même), avec son unité (%, jours ou ratio)

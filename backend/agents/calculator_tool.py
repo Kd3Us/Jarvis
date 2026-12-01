@@ -31,9 +31,11 @@ class CalculatorTool(Tool):
 
         resultat = self.calculator.calculate(formule)
 
+        resultat = round(resultat, 2)
+
         return {
             "formule": formule,
-            "resultat": resultat, 
+            "resultat": resultat,
             "source": "outil calculer",
         }
 
