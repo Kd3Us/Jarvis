@@ -1,0 +1,131 @@
+/* Page frame: masthead, fixed « dossier » rail on the left, reading column on the right. */
+
+/* Desktop: the frame fills the screen, the rail and the reading column scroll on their own,
+   so the validation stays in view while the findings scroll. */
+.app {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem var(--gutter);
+  border-bottom: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.brand__name {
+  font-size: var(--step-2);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.brand__product {
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+}
+
+.masthead__state {
+  white-space: nowrap;
+  font-weight: 600;
+  padding: 0.2rem 0.7rem;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.masthead__state--saved {
+  background: repeating-linear-gradient(135deg, var(--specimen) 0 8px, var(--specimen-dark) 8px 16px);
+  border-color: var(--specimen-edge);
+}
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
+}
+
+.rail {
+  overflow-y: auto;
+  align-content: start;
+  padding: 1.5rem 1.4rem 2.5rem;
+  border-right: 1px solid var(--rule-strong);
+  background: var(--sheet);
+  display: grid;
+  gap: 2rem;
+}
+
+.rail__section {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.rail__title {
+  font-size: var(--step-1);
+  font-weight: 700;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.main {
+  padding: 2rem var(--gutter) 4rem;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.main > * {
+  max-width: 62rem;
+}
+
+.main > * + * {
+  margin-top: 1.5rem;
+}
+
+.page-title {
+  font-size: var(--step-3);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.lead {
+  font-size: var(--step-1);
+  line-height: 1.45;
+  max-width: 38em;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 900px) {
+  .app {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail,
+  .main {
+    overflow: visible;
+  }
+
+  .rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+}

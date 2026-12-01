@@ -1,0 +1,605 @@
+/* --- Drop zone and refusal ---------------------------------------------------------------- */
+
+.drop {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 1.1rem 1rem;
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.drop.is-over {
+  border-color: var(--ink);
+  border-style: solid;
+  background: var(--sheet);
+}
+
+.drop.has-file {
+  border-style: solid;
+  border-color: var(--ink);
+}
+
+.drop__hint,
+.drop__file {
+  display: grid;
+  gap: 0.2rem;
+  font-weight: 700;
+  font-size: var(--step-1);
+}
+
+.drop__limits,
+.drop__size {
+  font-weight: 400;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.drop__name {
+  overflow-wrap: anywhere;
+}
+
+.refusal {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.8rem 0.9rem;
+  border-left: 4px solid var(--bad);
+  background: var(--bad-wash);
+}
+
+.refusal__title {
+  font-weight: 700;
+  color: var(--bad);
+}
+
+.refusal__name {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+/* --- Notices ------------------------------------------------------------------------------- */
+
+.notice {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem 1.2rem;
+  border-left: 5px solid var(--ink);
+  background: var(--sheet);
+}
+
+.notice ul {
+  padding-left: 1.2rem;
+}
+
+.notice__title {
+  font-size: var(--step-1);
+  font-weight: 700;
+}
+
+.notice--error {
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
+
+.notice--error .notice__title {
+  color: var(--bad);
+}
+
+.notice--warning {
+  border-color: var(--todo);
+  background: var(--todo-wash);
+}
+
+.notice--saved {
+  border-color: var(--ink);
+}
+
+.notice--quota {
+  border-color: var(--todo);
+  background: var(--todo-wash);
+  gap: 0.7rem;
+}
+
+.notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+/* Fictitious data: hatched like a specimen cheque */
+.specimen {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem 1.2rem;
+  border: 1.5px solid var(--specimen-edge);
+  background: repeating-linear-gradient(135deg, var(--specimen) 0 12px, var(--specimen-dark) 12px 24px);
+}
+
+.specimen__title {
+  font-size: var(--step-1);
+  font-weight: 800;
+}
+
+.badge-fictive {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--specimen-edge);
+  border-radius: var(--radius);
+  background: repeating-linear-gradient(135deg, var(--specimen) 0 5px, var(--specimen-dark) 5px 10px);
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: 0.08em;
+}
+
+/* --- Results ------------------------------------------------------------------------------- */
+
+.results {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.results__head {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.results__source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.7rem;
+  align-items: baseline;
+}
+
+.results__source-label {
+  color: var(--ink-soft);
+}
+
+.results__source-name {
+  font-weight: 700;
+  font-size: var(--step-1);
+  overflow-wrap: anywhere;
+}
+
+.block {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.block__title {
+  font-size: var(--step-2);
+  font-weight: 800;
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.answer {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 42em;
+}
+
+.answer h3 {
+  font-size: var(--step-1);
+  font-weight: 700;
+  margin-top: 0.4rem;
+}
+
+.answer ul {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.answer p,
+.answer li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- Ledger of findings -------------------------------------------------------------------- */
+
+.ledger {
+  display: grid;
+  gap: 2rem;
+}
+
+.ledger__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.ledger__head h3 {
+  font-size: var(--step-2);
+  font-weight: 800;
+}
+
+.ledger__count {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+
+.ledger__empty {
+  padding: 0.8rem 0 0 3.05rem;
+  color: var(--ink-soft);
+}
+
+.ledger__rows {
+  list-style: none;
+  padding: 0;
+}
+
+.sign {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border: 2px solid currentColor;
+  border-radius: var(--radius);
+}
+
+.sign svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: square;
+}
+
+.sign--bon {
+  color: var(--good);
+  background: var(--good-wash);
+}
+
+.sign--mauvais {
+  color: var(--bad);
+  background: var(--bad-wash);
+}
+
+.sign--action {
+  color: var(--todo);
+  background: var(--todo-wash);
+}
+
+.finding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem);
+  gap: 0.6rem 2rem;
+  padding: 1.1rem 0 1.1rem 3.05rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.finding__body {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.finding__text {
+  font-size: var(--step-1);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 36em;
+}
+
+.finding__meta {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.finding__meta > div {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.finding__meta dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.finding__source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The amount column of the ledger */
+.finding__figure {
+  display: grid;
+  align-content: start;
+  justify-items: end;
+  gap: 0.25rem;
+  text-align: right;
+  padding-left: 1.2rem;
+  border-left: 1px solid var(--rule);
+}
+
+.figure {
+  font-size: var(--step-3);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.ledger__group--bon .figure {
+  color: var(--good);
+}
+
+.ledger__group--mauvais .figure {
+  color: var(--bad);
+}
+
+.ledger__group--action .figure {
+  color: var(--todo);
+}
+
+.figure--none {
+  color: var(--rule-strong) !important;
+  font-weight: 400;
+}
+
+.formula {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .finding {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+  }
+
+  .finding__figure {
+    justify-items: start;
+    text-align: left;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .ledger__empty {
+    padding-left: 0;
+  }
+}
+
+/* --- Trace --------------------------------------------------------------------------------- */
+
+.trace {
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.trace summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+  padding: 0.9rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.trace summary::-webkit-details-marker {
+  display: none;
+}
+
+.trace summary::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+  transform: rotate(-45deg);
+  transition: transform 150ms ease;
+  align-self: center;
+}
+
+.trace[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.trace__title {
+  font-size: var(--step-1);
+  font-weight: 700;
+}
+
+.trace__summary {
+  color: var(--ink-soft);
+}
+
+.trace__note {
+  margin-bottom: 0.8rem;
+}
+
+.trace__scroll {
+  overflow-x: auto;
+  padding-bottom: 1rem;
+}
+
+.trace__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.trace__table th,
+.trace__table td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.trace__table th {
+  border-bottom: 1.5px solid var(--ink);
+  white-space: nowrap;
+}
+
+.trace__table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.trace__args {
+  min-width: 14rem;
+}
+
+.trace__table tr.is-problem td {
+  background: var(--bad-wash);
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* --- Running ------------------------------------------------------------------------------- */
+
+.running {
+  display: grid;
+  gap: 1rem;
+}
+
+.running__clock {
+  font-size: var(--step-4);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.running__now {
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.running__agents {
+  list-style: none;
+  padding: 0;
+  max-width: 30rem;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.running__agents li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0 0.55rem 0.9rem;
+  border-bottom: 1px solid var(--rule);
+  border-left: 4px solid transparent;
+}
+
+.running__agents li.is-current {
+  border-left-color: var(--ink);
+  background: var(--sheet);
+  font-weight: 700;
+}
+
+.running__calls {
+  color: var(--ink-soft);
+  padding-right: 0.6rem;
+}
+
+/* --- Empty state --------------------------------------------------------------------------- */
+
+.empty {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: var(--step-1);
+}
+
+.empty__try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule-strong);
+}
+
+/* --- Human validation ---------------------------------------------------------------------- */
+
+.pending {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.pending__item {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pending__what {
+  font-weight: 700;
+  font-size: var(--step-1);
+}
+
+.pending__detail {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.pending__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+/* The approval mark: the one animated moment of the screen */
+.visa {
+  justify-self: start;
+  padding: 0.25rem 0.8rem;
+  border: 2.5px solid currentColor;
+  border-radius: var(--radius);
+  font-weight: 800;
+  font-size: var(--step-1);
+  transform: rotate(-2deg);
+  animation: visa 260ms ease-out;
+}
+
+.visa--ok {
+  color: var(--good);
+}
+
+.visa--no {
+  color: var(--bad);
+}
+
+.visa__time {
+  font-weight: 600;
+  font-size: var(--step-0);
+}
+
+@keyframes visa {
+  from {
+    opacity: 0;
+    transform: rotate(-2deg) scale(1.25);
+  }
+
+  to {
+    opacity: 1;
+    transform: rotate(-2deg) scale(1);
+  }
+}
