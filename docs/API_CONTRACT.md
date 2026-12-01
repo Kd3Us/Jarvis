@@ -145,3 +145,119 @@ The same `code` values are used in the SSE `error` event. The frontend maps each
 ## Out of scope for v0.1
 
 Authentication, persistence of conversations, TTS, tool calling and agents (part 2).
+
+---
+
+# Balance sheet analysis API (React screen)
+
+Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_session.py`
+(the one analysis kept in memory), tested in `jarvis_tests/test_api.py` and
+`jarvis_tests/test_api_security.py`. It reuses `run_analysis`, `approve` / `reject`,
+`build_report_markdown`, `dumps_analysis` / `loads_analysis` and the functions of
+`backend/analysis_view.py`: no business logic of its own. The Streamlit screen
+(`backend/app.py`) stays available as a fallback.
+
+## Rules
+
+- Listens on `127.0.0.1:8000` only (`python backend/api.py`). The Vite dev server
+  proxies `/api` to `http://127.0.0.1:8000`.
+- `Host` must be `127.0.0.1` or `localhost` (any port), else `400` (DNS rebinding).
+- A request with an `Origin` header other than `http://127.0.0.1:5173` or
+  `http://localhost:5173` gets `403 origin_refused`. CORS allows only these two origins.
+- Every `POST` needs the header `X-Jarvis: 1`, else `403 missing_header`
+  (it forces a CORS preflight, which another site cannot pass).
+- Every response has `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- One analysis at a time. While it runs, any `POST` that changes the state gets
+  `409 analysis_running`. No automatic retry, ever.
+- The Groq key stays in the backend `.env`; it is read when the first analysis starts.
+- Text from the model, the PDF or a saved file is returned as plain JSON strings.
+  The frontend shows it as text only (no HTML, no Markdown link or image).
+- Errors use the body of the first part: `{"error": {"code": "...", "message": "..."}}`,
+  with a French message that can be shown as is. Never a stack trace.
+
+## Routes
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/health` | | `200 {"status": "ok"}` | |
+| GET | `/api/analysis` | | `200 View` | |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Jarvis-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `503 setup_error` |
+| POST | `/api/analysis/example` | | `200 View` (saved mode, no model call) | `409 analysis_running` |
+| POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running` |
+| GET | `/api/analysis/saved-file` | | `200` attachment `analyse_jarvis.json` | `409 nothing_to_save` (no result, error or incomplete) |
+| POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `500 decision_failed` |
+| POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
+| GET | `/api/analysis/report` | | `200` attachment `rapport_jarvis.md` (`text/markdown`) | `403 approval_required` |
+
+- `X-Jarvis-Filename`: the file name encoded with `encodeURIComponent` (UTF-8,
+  e.g. `bilan%20soci%C3%A9t%C3%A9%202025.pdf`). The server decodes it and cleans it
+  (`safe_name`: no tag, no slash, no line break, 80 characters max). Missing or not
+  valid UTF-8: `400 invalid_request`.
+- The PDF is read from the raw body into memory (never multipart, never written to
+  disk), 5 MB and 20 pages max, checked with `check_upload` before any model call.
+- A new analysis clears the previous result and its decisions. A refused file
+  leaves the current state unchanged.
+- The report exists only once the `exporter_rapport` action is approved, whatever
+  the client does. A loaded saved analysis always has its actions back « en attente »
+  (`agents/saved_analysis.py`): a human must approve again.
+
+## View
+
+```json
+{
+  "status": "vide | en_cours | terminee",
+  "elapsed_s": 72.4,
+  "document": {"name": "bilan société 2025.pdf"},
+  "progress": [{"agent": "orchestrateur", "call_number": 1}, {"agent": "bilan", "call_number": 2}],
+  "result": null
+}
+```
+
+`progress` lists the model calls as they happen (agent recognised by its system
+prompt, `non identifié` otherwise). Tools appear only in `result.trace`, at the end.
+The frontend polls `GET /api/analysis` while `status` is `en_cours`.
+
+`result` (null while running or before any analysis):
+
+```json
+{
+  "saved": false,
+  "saved_notice": null,
+  "error": null,
+  "incomplete": false,
+  "fictitious_agents": ["bilan", "interne"],
+  "fictitious_notice": "Données FICTIVES (démo) : les constats des agents bilan, interne ne portent pas sur …",
+  "answer": "## Ce qui va bien\n…\nLimites : …",
+  "groups": [
+    {"type": "bon", "title": "Bon", "findings": [
+      {"texte": "…", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — bilan, trésorerie",
+       "source_affichee": "bilan, trésorerie", "chiffre": "85 000 €", "formule": "poste trésorerie",
+       "agent": "bilan", "fictive": true}
+    ]},
+    {"type": "mauvais", "title": "Mauvais", "findings": []},
+    {"type": "action", "title": "À faire", "findings": []}
+  ],
+  "pending": [{"index": 0, "agent": "synthese", "tool": "exporter_rapport",
+               "arguments": "{\"format\": \"markdown\"}", "status": "en attente"}],
+  "report_available": false,
+  "can_save": true,
+  "trace": [{"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_poste_bilan",
+             "arguments": "{\"poste\": \"tresorerie\"}", "duration_ms": 1}],
+  "trace_problems": [],
+  "llm_calls": 13,
+  "total_tokens": 27500,
+  "documents": [{"name": "bilan.pdf", "pages": 2}]
+}
+```
+
+- `groups` is always the three groups, in this order. `texte` and `source` are never cut.
+- `fictive` marks a finding of an agent on demo data. `source` keeps the full
+  `DONNÉES FICTIVES …` prefix; `source_affichee` is the same source without it, for a
+  screen that shows a badge instead. The report keeps the prefix.
+- `error.code` is an `ErrorCode` value (`RATE_LIMIT`, `AUTH_INVALID`, `DOCUMENT_REFUSE`, …)
+  and `error.message` the readable message (quota message for `RATE_LIMIT`).
+- `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
+  never contains it.
+- `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
+- `pending[].status`: `en attente`, `approuvée`, `rejetée`. `trace[].event`: `ok`,
+  `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
