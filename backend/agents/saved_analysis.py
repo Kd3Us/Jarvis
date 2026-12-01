@@ -2,8 +2,9 @@
 
 A loaded result always starts with « Analyse enregistrée » (added at load time,
 so it cannot be removed by editing the file): the audience must know it is not
-a fresh analysis. Pending actions stay pending and can still be approved: their
-tool is found again by name among the specialists.
+a fresh analysis. Every action comes back pending, even if the file says it was
+approved or rejected: a human must decide again. Its tool is found again by name
+among the specialists.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from providers.base import Usage
 from agents.agent import RunState
 from agents.documents import DocumentInfo
 from agents.findings import Finding
-from agents.loop import PendingAction, TraceStep
+from agents.loop import STATUS_PENDING, PendingAction, TraceStep
 from agents.orchestrator import AnalysisResult
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool
@@ -119,9 +120,11 @@ def loads_analysis(text: str, specialists: list[dict] | None = None) -> Analysis
         state = RunState(
             findings=[Finding(**item) for item in data["findings"]],
             trace=[TraceStep(**item) for item in data["trace"]],
+            # A human decision is never loaded: approved or rejected, the action is pending again
+            # (the file is plain JSON, anyone can write « approuvée » in it)
             pending=[
                 PendingAction(item["agent"], _find_tool(item["tool"], specialists), dict(item["arguments"]),
-                              item.get("tool_call_id", ""), item["status"], item.get("result"))
+                              item.get("tool_call_id", ""), STATUS_PENDING, None)
                 for item in data["pending"]
             ],
             usage=Usage(**data["usage"]),

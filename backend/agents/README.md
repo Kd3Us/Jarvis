@@ -329,6 +329,13 @@ approve(saved.state, 0)                         # pending actions can still be a
 
 A saved analysis keeps the metadata of the documents, never their text.
 
+**A human decision is never loaded.** The file records the status of each pending
+action, but `load_analysis` / `loads_analysis` put every action back
+« en attente », with no result, even if the file says « approuvée » or
+« rejetée ». The file is plain JSON and anyone can edit it: a human must decide
+again after loading, so the report is never offered from a file alone. The trace
+keeps the old decision steps (history only).
+
 `run_analysis` never raises on a provider error: it returns the readable
 message of `services/error_translator.py` and keeps the findings, trace and
 tokens obtained so far. It raises `ValueError` only for an invalid specialist
