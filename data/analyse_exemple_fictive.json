@@ -1,0 +1,42 @@
+{
+  "format": "jarvis-analyse-enregistree",
+  "version": 1,
+  "saved_at": "01/12/2026 10:00",
+  "answer": "EXEMPLE FICTIF pour essayer l'écran sans quota : aucun de ces constats ne décrit une entreprise réelle, aucun modèle n'a été appelé.\n\n## Ce qui va bien\nAucun constat sourcé.\n## Ce qui va mal\nAucun constat sourcé.\n## Quoi faire\nAucun constat sourcé.\n\nLimites : tous les constats viennent de données fictives (exemple de démonstration) ; l'export du rapport attend votre validation.",
+  "findings": [
+    {"type": "bon", "texte": "(exemple fictif) La trésorerie couvre deux mois de charges.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, bilan, trésorerie", "chiffre": "2 mois", "formule": "trésorerie / charges mensuelles", "agent": "bilan"},
+    {"type": "mauvais", "texte": "(exemple fictif) Les clients paient en 96 jours en moyenne.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, bilan, créances clients", "chiffre": "96 j", "formule": "créances clients / CA × 365", "agent": "bilan"},
+    {"type": "bon", "texte": "(exemple fictif) Le chiffre d'affaires progresse de 13,6 %.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, compte de résultat N et N-1", "chiffre": "+13,6 %", "formule": "(CA N - CA N-1) / CA N-1", "agent": "interne"},
+    {"type": "mauvais", "texte": "(exemple fictif) Un seul client pèse 45 % du chiffre d'affaires.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, répartition du CA par client", "chiffre": "45 %", "formule": "CA client principal / CA total", "agent": "interne"},
+    {"type": "mauvais", "texte": "(exemple fictif) Le délai clients dépasse la référence du secteur de 36 jours.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, référentiel sectoriel", "chiffre": "96 j contre 60 j", "formule": "délai clients - délai de référence", "agent": "benchmark"},
+    {"type": "action", "texte": "(exemple fictif) Relancer les factures de plus de 60 jours.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, constats bilan et benchmark", "chiffre": "", "formule": "", "agent": "synthese"},
+    {"type": "action", "texte": "(exemple fictif) Chercher deux nouveaux clients pour réduire la dépendance.", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — exemple, constat interne", "chiffre": "", "formule": "", "agent": "synthese"}
+  ],
+  "trace": [
+    {"agent": "bilan", "event": "ok", "tool": "lire_poste_bilan", "arguments": {"poste": "tresorerie"}, "duration_ms": 1},
+    {"agent": "bilan", "event": "ok", "tool": "lire_poste_bilan", "arguments": {"poste": "creances_clients"}, "duration_ms": 1},
+    {"agent": "bilan", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(2 constats, exemple fictif)"}, "duration_ms": 1},
+    {"agent": "interne", "event": "ok", "tool": "lire_compte_resultat", "arguments": {"exercice": "N"}, "duration_ms": 1},
+    {"agent": "interne", "event": "ok", "tool": "lire_compte_resultat", "arguments": {"exercice": "N-1"}, "duration_ms": 1},
+    {"agent": "interne", "event": "ok", "tool": "lire_repartition_clients", "arguments": {}, "duration_ms": 1},
+    {"agent": "interne", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(2 constats, exemple fictif)"}, "duration_ms": 1},
+    {"agent": "orchestrateur", "event": "ok", "tool": "agent_bilan", "arguments": {"mission": "Analyse le bilan (exemple fictif)."}, "duration_ms": 9000},
+    {"agent": "orchestrateur", "event": "ok", "tool": "agent_interne", "arguments": {"mission": "Analyse la performance interne (exemple fictif)."}, "duration_ms": 12000},
+    {"agent": "benchmark", "event": "erreur", "tool": "lire_reference_secteur", "arguments": {"indicateur": "inconnu"}, "duration_ms": 0},
+    {"agent": "benchmark", "event": "ok", "tool": "lire_reference_secteur", "arguments": {"indicateur": "delai_clients"}, "duration_ms": 1},
+    {"agent": "benchmark", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(1 constat, exemple fictif)"}, "duration_ms": 1},
+    {"agent": "orchestrateur", "event": "ok", "tool": "agent_benchmark", "arguments": {"mission": "Compare au secteur (exemple fictif)."}, "duration_ms": 15000},
+    {"agent": "synthese", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(2 actions, exemple fictif)"}, "duration_ms": 1},
+    {"agent": "synthese", "event": "en attente", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Jarvis (exemple fictif)"}, "duration_ms": 0},
+    {"agent": "orchestrateur", "event": "ok", "tool": "agent_synthese", "arguments": {"mission": "Actions et export (exemple fictif)."}, "duration_ms": 14000}
+  ],
+  "pending": [
+    {"agent": "synthese", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Jarvis (exemple fictif)"}, "tool_call_id": "exemple-e1", "status": "en attente", "result": null}
+  ],
+  "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+  "llm_calls": 0,
+  "usage_by_agent": {},
+  "calls_by_agent": {},
+  "documents": [],
+  "fictitious_agents": ["bilan", "interne", "benchmark", "synthese"]
+}
