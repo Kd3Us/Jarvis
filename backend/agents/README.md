@@ -259,10 +259,14 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
    after recording (the provisional `synthese` asks for the export afterwards).
 6. Optional key `"donnees_fictives": True` while your agent still uses fake
    data (section 13). Remove it (or set `False`) once your agent reads real data.
-7. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools
+7. Optional key `"necessite_constats": True` (default `False`) for an agent
+   that only works from the existing findings (today: `synthese`). When no
+   non-fictitious finding exists, the code removes its `enregistrer_constats`
+   tool (section 13). Its other tools, e.g. `exporter_rapport`, stay available.
+8. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools
    (section 12).
-8. Follow the token-saving rules of section 11.
-9. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
+9. Follow the token-saving rules of section 11.
+10. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
 
 To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 `agents/specialists/__init__.py`: it is the only list of active agents.
@@ -419,6 +423,18 @@ whatever the model writes:
   included): they do not receive them in `<constats_existants>`, and a finding
   of theirs carrying the `DONNÉES FICTIVES` mark is refused (whole batch, the
   model gets the reason and can resend). The synthese prompt says it too.
+- **Nothing to synthesize** (SPEC key `"necessite_constats": True`, today
+  `synthese`): if no non-fictitious finding exists when the agent is called,
+  it gets no `enregistrer_constats` tool (a forced call is refused as an
+  unknown tool, nothing is recorded) and its task ends with « Aucun constat
+  sur l'entreprise analysée : n'enregistre aucun constat, demande seulement
+  l'export du rapport. ». The export request and its human validation still
+  work. No extra model call: the findings tool schema is simply not sent. If
+  such an agent was called and, at the end of the analysis, there is still no
+  non-fictitious finding (and no error), the answer gets the line « Synthèse
+  non réalisée : aucune donnée sur l'entreprise analysée. », just before the
+  fictitious data line. A real finding recorded later (agent called too
+  early) means no line.
 - `result.fictitious_agents` lists the flagged agents really called: the
   screen must mark their findings (column, badge) and show a warning.
 
