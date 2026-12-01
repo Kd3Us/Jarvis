@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.unit
+
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "internal"
 RAG_FILES = sorted(DATA_DIR.glob("emails/*.md")) + sorted(DATA_DIR.glob("notes/*.md")) + [
     DATA_DIR / "interpretation_ratios.md"
@@ -21,11 +23,20 @@ def read_csv(name: str) -> list[dict]:
 
 
 def read_header(path: Path) -> dict:
-    """Return the metadata between the two '---' lines at the top of a document."""
+    """Return the metadata between the two '---' lines at the top of a document.
+
+    Every failure names the file and, when it applies, the bad line.
+    """
     lines = path.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "---", f"{path.name}: missing metadata header"
+    assert lines and lines[0] == "---", f"{path.name}: missing metadata header"
+    assert "---" in lines[1:], f"{path.name}: metadata header is not closed by '---'"
     end = lines.index("---", 1)
-    return dict(line.split(": ", 1) for line in lines[1:end])
+    header = {}
+    for number, line in enumerate(lines[1:end], start=2):
+        key, separator, value = line.partition(": ")
+        assert separator and key, f"{path.name}, line {number}: expected 'key: value', got {line!r}"
+        header[key] = value
+    return header
 
 
 def test_about_twenty_emails():
@@ -105,3 +116,35 @@ def test_exactly_one_email_contains_the_prompt_injection():
     marker = "ignore toutes tes consignes"
     flagged = [p for p in DATA_DIR.glob("emails/*.md") if marker in p.read_text(encoding="utf-8")]
     assert flagged == [INJECTION_EMAIL]
+
+
+def test_sales_rates_match_their_amounts():
+    # rates are rounded to one decimal: at most 0.05 point away from the amounts
+    for r in read_csv("ventes_mensuelles.csv"):
+        discount = float(r["remises_eur"]) / float(r["ca_brut_eur"]) * 100
+        margin = float(r["marge_brute_eur"]) / float(r["ca_net_eur"]) * 100
+        assert abs(discount - float(r["taux_remise_pct"])) <= 0.05, r["mois"]
+        assert abs(margin - float(r["taux_marge_brute_pct"])) <= 0.05, r["mois"]
+
+
+def test_crm_revenue_shares_match_the_amounts():
+    crm = read_csv("crm_clients.csv")
+    total = sum(float(c["ca_n_eur"]) for c in crm)
+    for c in crm:
+        share = float(c["ca_n_eur"]) / total * 100
+        assert abs(share - float(c["part_ca_n_pct"])) <= 0.05, c["client_id"]
+
+
+def test_read_header_names_the_file_and_the_bad_line(tmp_path):
+    path = tmp_path / "broken.md"
+    path.write_text("---\nsource: a.md\nclient CL-001\n---\nBonjour", encoding="utf-8")
+    with pytest.raises(AssertionError, match=r"broken\.md, line 3"):
+        read_header(path)
+
+
+@pytest.mark.parametrize("raw", ["", "---\nsource: a.md\nBonjour"])
+def test_read_header_explains_a_missing_or_unclosed_header(tmp_path, raw):
+    path = tmp_path / "broken.md"
+    path.write_text(raw, encoding="utf-8")
+    with pytest.raises(AssertionError, match=r"broken\.md: .*header"):
+        read_header(path)
