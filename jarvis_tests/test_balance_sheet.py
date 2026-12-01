@@ -4,9 +4,10 @@ from pathlib import Path
 
 import pytest
 from agents.agent import Agent, RunState
-from agents.balance_sheet import CALCULATOR_TOOL, SPEC
+from agents.calculator_tool import CALCULATOR_TOOL
 from agents.documents import documents_available, load_document
 from agents.orchestrator import validate_spec
+from agents.specialists.bilan import SPEC
 from agents.tools import ToolRegistry
 from fakes import FakeLLMProvider
 from providers.base import LLMResponse, ToolCall

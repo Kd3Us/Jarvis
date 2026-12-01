@@ -30,7 +30,7 @@ def test_a_non_boolean_donnees_fictives_is_refused(value):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("name", ["bilan", "interne", "benchmark"])
+@pytest.mark.parametrize("name", ["interne", "benchmark"])
 def test_provisional_specialists_with_fake_data_say_so(name):
     assert importlib.import_module(f"agents.specialists.{name}").SPEC["donnees_fictives"] is True
 
