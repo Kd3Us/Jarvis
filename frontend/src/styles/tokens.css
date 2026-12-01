@@ -1,0 +1,38 @@
+/* « Grand livre »: ledger paper, Prussian blue ink, accounting red and green.
+   Light only: the screen is shown on a video projector. Contrasts checked on --paper. */
+
+:root {
+  --paper: #eef1ec;       /* ledger paper, pale grey-green */
+  --sheet: #fbfcfa;       /* reading areas */
+  --ink: #14233b;         /* Prussian blue ink, ~14:1 */
+  --ink-soft: #46566a;    /* secondary text, ~6.4:1 */
+  --rule: #c5cec4;        /* ledger rules */
+  --rule-strong: #97a596;
+
+  --good: #1d6b45;        /* ledger green, ~6:1 */
+  --bad: #a8261f;         /* red of negative amounts, ~6:1 */
+  --todo: #7a5300;        /* amber, ~6.5:1 */
+  --good-wash: #dfeee5;
+  --bad-wash: #f6e1df;
+  --todo-wash: #f3ead6;
+
+  --specimen: #f4e7b0;    /* hatching of fictitious data */
+  --specimen-dark: #e6d48a;
+  --specimen-edge: #8c7420;
+
+  --focus: #1f5fbf;
+
+  --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+
+  /* Scale 1.25 on an 18px base (projector) */
+  --step--1: 0.8rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 1.953rem;
+  --step-4: 2.441rem;
+
+  --gutter: clamp(1rem, 3vw, 3rem);
+  --radius: 3px;
+}

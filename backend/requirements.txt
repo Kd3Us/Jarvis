@@ -4,4 +4,6 @@ streamlit
 pybase64
 pypdf
 cryptography
+fastapi
+uvicorn
 chromadb
