@@ -65,3 +65,10 @@ def test_parse_front_matter_ignores_blank_lines_in_metadata():
         "---\nclient: CL-001\n\ndate: 2025-01-01\n---\nBonjour"
     )
     assert metadata == {"client": "CL-001", "date": "2025-01-01"}
+
+
+@pytest.mark.unit
+def test_load_documents_accepts_a_utf8_bom(tmp_path):
+    raw = "---\nsource: notes/a.md\ndate: 2025-01-01\nclient: interne\n---\nBonjour"
+    (tmp_path / "a.md").write_text(raw, encoding="utf-8-sig")
+    assert [doc["id"] for doc in load_documents(tmp_path)] == ["notes/a.md"]

@@ -69,12 +69,19 @@ def read_table(
             f"Table inconnue : {name!r}. Tables disponibles : {', '.join(TABLES)}."
         )
     path = Path(root) / TABLES[name]
-    with path.open(encoding="utf-8", newline="") as file:
+    # utf-8-sig: a CSV saved by Excel starts with a BOM that would stick to the key
+    with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.reader(file)
         header = next(reader, None)
-        rows = list(reader)
+        rows = [row for row in reader if row]  # skip blank lines
     if not header:
         raise ValueError(f"La table {name!r} est vide.")
+    for row in rows:
+        if len(row) != len(header):
+            raise ValueError(
+                f"Table {name!r} mal formée : la ligne {row[0]!r} a {len(row)} "
+                f"cellules au lieu de {len(header)}."
+            )
 
     available = [column for column in header if column not in DROPPED_COLUMNS]
     key = header[0]  # client_id or mois: identifies the row, never a number

@@ -19,7 +19,11 @@ CONTRIBUTING.md       Workflow and conventions
 
 1. Python 3.11+ and a virtual environment.
 2. `pip install -r backend/requirements.txt`
-3. Copy `.env.example` to `.env` and fill in `GROQ_KEY`.
+3. For the agents' internal search (`rechercher_rag`): `pip install -r backend/requirements-rag.txt`.
+   It adds `sentence-transformers` (with PyTorch). The multilingual model (about 470 MB) is
+   downloaded on the first search: run one search before the demo so it is cached.
+   The tests do not need it (they use a fake embedder).
+4. Copy `.env.example` to `.env` and fill in `GROQ_KEY`.
 
 ## Run
 

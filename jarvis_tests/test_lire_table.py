@@ -136,3 +136,32 @@ def test_empty_table_gives_a_readable_error(tmp_path):
     (tmp_path / "crm_clients.csv").write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="vide"):
         read_table("crm_clients", root=tmp_path)
+
+
+@pytest.mark.unit
+def test_blank_lines_are_skipped(tmp_path):
+    (tmp_path / "crm_clients.csv").write_text(
+        "client_id,a\nCL-1,2\n\nCL-2,3\n\n", encoding="utf-8"
+    )
+    assert read_table("crm_clients", root=tmp_path)["lignes"] == [
+        ["CL-1", 2],
+        ["CL-2", 3],
+    ]
+
+
+@pytest.mark.unit
+def test_a_row_with_missing_cells_gives_a_readable_error(tmp_path):
+    (tmp_path / "crm_clients.csv").write_text(
+        "client_id,a,b\nCL-1,2\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="CL-1"):
+        read_table("crm_clients", root=tmp_path)
+
+
+@pytest.mark.unit
+def test_a_utf8_bom_does_not_change_the_key_name(tmp_path):
+    (tmp_path / "crm_clients.csv").write_text(
+        "client_id,a\nCL-1,2\n", encoding="utf-8-sig"
+    )
+    result = read_table("crm_clients", colonnes=["a"], root=tmp_path)
+    assert result["colonnes"] == ["client_id", "a"]

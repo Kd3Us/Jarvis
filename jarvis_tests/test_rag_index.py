@@ -44,9 +44,17 @@ def test_excerpts_are_short(index):
 
 @pytest.mark.unit
 def test_search_can_filter_by_client(index):
-    results = index.search("commande", k=5, client="CL-001")
-    assert results
-    assert all(result["client"] == "CL-001" for result in results)
+    results = index.search("Restauval remise", k=5, client="CL-001")
+    clients = {result["client"] for result in results}
+    assert clients <= {"CL-001", "interne"}
+    assert "CL-001" in clients
+
+
+@pytest.mark.unit
+def test_client_filter_keeps_internal_notes_about_that_client(index):
+    results = index.search("validation remise Restauval", k=5, client="CL-001")
+    sources = [result["source"] for result in results]
+    assert "emails/2025-02-27_validation_remise_restauval.md" in sources
 
 
 @pytest.mark.unit
@@ -61,3 +69,8 @@ def test_two_indexes_do_not_share_documents():
     first.add(load_documents(INTERNAL)[:2])
     second = RagIndex(embed=fake_embed)
     assert second.count() == 0
+
+
+@pytest.mark.unit
+def test_index_knows_its_clients(index):
+    assert {"CL-001", "interne"} <= index.clients

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 Embedder = Callable[[list[str]], list[list[float]]]
 
 FRONT_MATTER = "---"
+INTERNAL_CLIENT = "interne"  # ``client`` of internal emails and notes
 MAX_EXCERPT_CHARS = 500
 MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 INTERNAL_DIR = Path(__file__).resolve().parents[2] / "data" / "internal"
@@ -61,7 +62,8 @@ def load_documents(root: Path) -> list[dict]:
     for path in sorted(Path(root).rglob("*.md")):
         if path.name == "README.md":
             continue
-        metadata, text = parse_front_matter(path.read_text(encoding="utf-8"))
+        # utf-8-sig: a BOM (Windows editors) would hide the opening '---'
+        metadata, text = parse_front_matter(path.read_text(encoding="utf-8-sig"))
         documents.append({"id": metadata["source"], "text": text, "metadata": metadata})
     return documents
 
@@ -80,6 +82,7 @@ class RagIndex:
         from chromadb.config import Settings
 
         self.embed = embed
+        self.clients: set[str] = set()  # client ids seen, to spot an unknown one
         client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
         # Unique name: ChromaDB shares in-memory collections within one process.
         self.collection = client.create_collection(
@@ -95,18 +98,27 @@ class RagIndex:
             embeddings=self.embed([doc["text"] for doc in documents]),
             metadatas=[doc["metadata"] for doc in documents],
         )
+        self.clients.update(doc["metadata"]["client"] for doc in documents)
 
     def count(self) -> int:
         return self.collection.count()
 
     def search(self, query: str, k: int = 3, client: str | None = None) -> list[dict]:
-        """Return the ``k`` closest excerpts, each with its source."""
+        """Return the ``k`` closest excerpts, each with its source.
+
+        ``client`` keeps that client's documents plus the internal ones
+        (``client: interne``): internal emails and notes about a client are
+        tagged ``interne`` and must not be lost when filtering.
+        """
         if not query.strip():
             raise ValueError("La requête de recherche est vide.")
+        where = None
+        if client:
+            where = {"client": {"$in": sorted({client, INTERNAL_CLIENT})}}
         found = self.collection.query(
             query_embeddings=self.embed([query]),
             n_results=k,
-            where={"client": client} if client else None,
+            where=where,
         )
         rows = zip(
             found["documents"][0],
@@ -141,6 +153,18 @@ DESCRIPTION = (
     "Pour les chiffres des tableaux, utilise lire_table."
 )
 
+CLIENT_HELP = (
+    "Identifiant client du CRM, par exemple CL-001 (pas le nom). "
+    "Garde les documents de ce client et les notes internes. "
+    "Omettre pour chercher partout."
+)
+
+UNKNOWN_CLIENT = (
+    "Client inconnu : seules les notes internes sont renvoyées. "
+    "Utilise un identifiant comme CL-001 (voir lire_table crm_clients), "
+    "ou cherche sans filtre client."
+)
+
 
 def make_rechercher_rag_tool(index: RagIndex) -> Tool:
     """Build the ``rechercher_rag`` tool on top of an index."""
@@ -149,10 +173,13 @@ def make_rechercher_rag_tool(index: RagIndex) -> Tool:
     def rechercher_rag(
         requete: str, nombre: int = 3, client: str | None = None
     ) -> dict:
-        return {
+        result = {
             "avertissement": DATA_WARNING,
             "resultats": index.search(requete, k=nombre, client=client),
         }
+        if client and client not in index.clients:
+            result["remarque"] = UNKNOWN_CLIENT
+        return result
 
     return Tool(
         name="rechercher_rag",
@@ -162,7 +189,7 @@ def make_rechercher_rag_tool(index: RagIndex) -> Tool:
             "properties": {
                 "requete": {"type": "string"},
                 "nombre": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
-                "client": {"type": "string"},
+                "client": {"type": "string", "description": CLIENT_HELP},
             },
             "required": ["requete"],
             "additionalProperties": False,

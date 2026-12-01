@@ -48,4 +48,23 @@ def test_tool_result_fits_in_the_loop_limit(tool):
 @pytest.mark.unit
 def test_tool_can_filter_by_client(tool):
     result = tool.execute({"requete": "commande", "client": "CL-001"})
-    assert all(r["client"] == "CL-001" for r in result["resultats"])
+    assert result["resultats"]
+    assert all(r["client"] in {"CL-001", "interne"} for r in result["resultats"])
+
+
+@pytest.mark.unit
+def test_client_parameter_explains_the_expected_id(tool):
+    client = tool.schema()["parameters"]["properties"]["client"]
+    assert "CL-001" in client["description"]
+
+
+@pytest.mark.unit
+def test_unknown_client_gets_a_hint_instead_of_silence(tool):
+    result = tool.execute({"requete": "retards", "client": "Restauval Groupe"})
+    assert "CL-001" in result["remarque"]
+    assert all(r["client"] == "interne" for r in result["resultats"])
+
+
+@pytest.mark.unit
+def test_known_client_gets_no_hint(tool):
+    assert "remarque" not in tool.execute({"requete": "retards", "client": "CL-001"})
