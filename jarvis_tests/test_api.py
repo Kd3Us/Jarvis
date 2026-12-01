@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from agents import orchestrator
 from agents.findings import FICTITIOUS_SOURCE_PREFIX
 from agents.report import REPORT_FILE_NAME
 from agents.saved_analysis import dumps_analysis, loads_analysis
@@ -26,6 +27,7 @@ from test_agents_orchestrator import (
     RoutedFakeLLM,
     rate_limit_error,
     record,
+    spec,
     text,
     tool_call,
 )
@@ -204,31 +206,58 @@ def test_each_finding_carries_text_source_figure_formula_and_agent():
 
 
 @pytest.mark.contract
-def test_finding_text_and_source_are_never_cut():
-    long_text = "Les créances clients pèsent lourd. " * 30
-    long_source = "bilan.pdf, partie 1/1, actif circulant, créances clients et comptes rattachés " * 5
-    llm = RoutedFakeLLM(ACTIVE_SPECIALISTS, orchestrator=[
-        tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan."),
+def test_finding_text_and_source_are_never_cut(monkeypatch):
+    """Test specs, not the real specialists: one agent on real data, one on demo data."""
+    specs = [spec("reel"), {**spec("demo"), "donnees_fictives": True}]
+    monkeypatch.setattr(orchestrator, "ACTIVE_SPECIALISTS", specs)   # what the API runs by default
+    real_text = "Les créances clients pèsent lourd. " * 30
+    real_source = "bilan.pdf, partie 1/1, actif circulant, créances clients et comptes rattachés " * 5
+    demo_text = "La trésorerie couvre deux mois de charges, selon l'exemple. " * 20
+    demo_source = "exemple, bilan de démonstration, trésorerie et charges mensuelles " * 6
+    llm = RoutedFakeLLM(specs, orchestrator=[
+        tool_call("agent_reel", call_id="o1", mission="Analyse le bilan."),
+        tool_call("agent_demo", call_id="o2", mission="Montre un exemple."),
         text("Synthèse."),
-    ], bilan=[record({"type": "mauvais", "texte": long_text, "source": long_source})])
+    ], reel=[record({"type": "mauvais", "texte": real_text, "source": real_source})],
+        demo=[record({"type": "bon", "texte": demo_text, "source": demo_source})])
     _, view = analysed(llm)
-    finding = all_findings(view)[0]
-    assert finding["texte"] == long_text
-    assert finding["source"] == FICTITIOUS_SOURCE_PREFIX + long_source
-    assert finding["source_affichee"] == long_source
+    findings = {f["agent"]: f for f in all_findings(view)}
+    real, demo = findings["reel"], findings["demo"]
+    assert real["texte"] == real_text
+    assert real["source"] == real_source
+    assert real["source_affichee"] == real_source
+    assert demo["texte"] == demo_text
+    assert demo["source"] == FICTITIOUS_SOURCE_PREFIX + demo_source
+    assert demo["source_affichee"] == demo_source
 
 
 @pytest.mark.contract
-def test_fictitious_findings_are_flagged_without_repeating_the_prefix():
-    _, view = analysed()
+def test_fictitious_findings_are_flagged_without_repeating_the_prefix(monkeypatch):
+    """Test specs, not the real specialists: one agent on real data, one on demo data."""
+    specs = [spec("reel"), {**spec("demo"), "donnees_fictives": True}]
+    monkeypatch.setattr(orchestrator, "ACTIVE_SPECIALISTS", specs)   # what the API runs by default
+    llm = RoutedFakeLLM(specs, orchestrator=[
+        tool_call("agent_reel", call_id="o1", mission="Analyse le bilan."),
+        tool_call("agent_demo", call_id="o2", mission="Montre un exemple."),
+        text("Synthèse."),
+    ], reel=[record({"type": "mauvais", "texte": "Délai clients de 96 jours.", "source": "bilan.pdf, partie 1/1",
+                     "chiffre": "96 j", "formule": "créances clients / CA * 365"})],
+        demo=[record({"type": "bon", "texte": "Trésorerie de deux mois.", "source": "exemple, trésorerie",
+                      "chiffre": "2 mois", "formule": "trésorerie / charges mensuelles"})])
+    _, view = analysed(llm)
     result = view["result"]
-    assert "bilan" in result["fictitious_agents"]
+    assert result["fictitious_agents"] == ["demo"]
     assert result["fictitious_notice"] and "FICTIVES" in result["fictitious_notice"]
-    finding = next(f for f in all_findings(view) if f["agent"] == "bilan")
-    assert finding["fictive"] is True
-    assert finding["source"].startswith(FICTITIOUS_SOURCE_PREFIX)   # the information is never lost
-    assert not finding["source_affichee"].startswith(FICTITIOUS_SOURCE_PREFIX.strip())
-    assert finding["source_affichee"] == finding["source"][len(FICTITIOUS_SOURCE_PREFIX):]
+    assert "demo" in result["fictitious_notice"]
+    findings = {f["agent"]: f for f in all_findings(view)}
+    demo = findings["demo"]
+    assert demo["fictive"] is True
+    assert demo["source"].startswith(FICTITIOUS_SOURCE_PREFIX)   # the information is never lost
+    assert not demo["source_affichee"].startswith(FICTITIOUS_SOURCE_PREFIX.strip())
+    assert demo["source_affichee"] == demo["source"][len(FICTITIOUS_SOURCE_PREFIX):] == "exemple, trésorerie"
+    real = findings["reel"]
+    assert real["fictive"] is False
+    assert real["source_affichee"] == real["source"] == "bilan.pdf, partie 1/1"
 
 
 @pytest.mark.contract
