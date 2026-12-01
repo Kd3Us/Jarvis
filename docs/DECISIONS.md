@@ -19,6 +19,7 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 | D11 | Interface React avec une API FastAPI locale, Streamlit en secours |
 | D12 | Calculs confiés à l'outil `calculer` |
 | D13 | Tests écrits avant l'implémentation |
+| D14 | Chat texte sur le compte rendu, en lecture seule |
 
 ---
 
@@ -128,18 +129,24 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
   résultat d'outil.
 - **Choix** : 5 Mo et 20 pages au plus (`MAX_DOCUMENT_BYTES`, `MAX_DOCUMENT_PAGES`), contrôlés
   avant tout appel au modèle. Le texte est extrait en mémoire et découpé en parties de
-  3 000 caractères. Il n'est lisible que pendant l'analyse (variable de contexte,
-  [documents.py](../backend/agents/documents.py)). L'API lit le PDF depuis le corps brut de la
+  3 000 caractères. Pendant l'analyse, les agents le lisent par une variable de contexte
+  ([documents.py](../backend/agents/documents.py)). L'API lit le PDF depuis le corps brut de la
   requête, sans multipart, car le multipart l'écrirait sur disque ([api.py](../backend/api.py)).
   Le nom du fichier est nettoyé.
+- **Amendement (MVP-17, chat)** : l'API garde en mémoire le **texte extrait** du dernier PDF
+  déposé, après la fin de l'analyse, pour que le chat puisse le relire avec `lire_document`
+  ([api_session.py](../backend/api_session.py)). Il est remplacé par la prochaine analyse,
+  effacé au chargement d'une analyse enregistrée ou de l'exemple, et perdu à l'arrêt de
+  l'API. Les octets du PDF, eux, ne sont toujours pas gardés. Rien n'est écrit sur disque.
 - **Conséquence** : un fichier refusé arrête l'analyse sans appel au modèle (code
   `DOCUMENT_REFUSE`). Une analyse enregistrée garde le nom, les pages et la taille, jamais le
-  texte.
+  texte : le chat ne peut donc pas relire le document d'une analyse rechargée.
 - **Limite** : le texte extrait du PDF est envoyé à Groq pour l'analyse, dans les résultats
-  de `lire_document`. « Rien sur disque » vaut pour notre application, pas pour le
-  fournisseur du modèle. Les données de démo sont fictives. Seuls les PDF avec du texte sont
-  acceptés : un scan sans texte est refusé. L'agent lit les parties une à une, ce qui coûte
-  un appel d'outil par partie.
+  de `lire_document`, puis **de nouveau** à chaque fois que le chat relit une partie.
+  « Rien sur disque » vaut pour notre application, pas pour le fournisseur du modèle. Tant
+  que l'API tourne, le texte du dernier bilan reste dans sa mémoire. Les données de démo
+  sont fictives. Seuls les PDF avec du texte sont acceptés : un scan sans texte est refusé.
+  L'agent lit les parties une à une, ce qui coûte un appel d'outil par partie.
 - **Alternatives écartées** : À compléter.
 
 ## D8. Constats contenant des caractères de contrôle rejetés
@@ -245,7 +252,7 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 
   Pour les autres parties, l'ordre tests → code ne se voit que dans l'historique git, que
   ce document n'a pas consulté.
-- **Conséquence** : 548 tests Python, lancés en CI sur chaque PR vers `develop` et `main`,
+- **Conséquence** : 715 tests Python (au 01/12/2026), lancés en CI sur chaque PR vers `develop` et `main`,
   avec ruff, le build du frontend et gitleaks.
 - **Limite** : le frontend React n'a aucun test automatisé : pas de script `test` dans
   `frontend/package.json`, seulement `npm run lint` et `npm run build` (vérification des
@@ -254,3 +261,55 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
   réelle ne font échouer aucun test. La vérification réelle passe par `try_orchestrator.py`,
   qui consomme du quota.
 - **Alternatives écartées** : À compléter.
+
+## D14. Chat texte sur le compte rendu, en lecture seule
+
+- **Contexte** : une fois l'analyse terminée, l'utilisateur veut poser des questions sur le
+  compte rendu dans l'écran React, par écrit.
+- **Choix** ([agents/chat.py](../backend/agents/chat.py), [prompts/chat.md](../backend/prompts/chat.md),
+  routes `/api/analysis/chat` dans [api.py](../backend/api.py)) :
+  - le modèle reçoit la réponse de l'analyse, les constats (type, texte, chiffre, formule,
+    source, agent, caractère fictif), les actions avec leur statut, « rapport disponible
+    oui/non » et la liste des documents, comme une donnée dans un message à part. Pas le
+    texte du PDF ;
+  - trois outils à la demande, `lire_document` (seulement si le texte est gardé, D7),
+    `calculer` et `rechercher_rag`, dans la boucle existante (`AgentLoop`), 3 appels au
+    modèle au plus par question ;
+  - mémoire côté serveur : les 3 derniers échanges envoyés au modèle (réponses coupées à
+    800 caractères), les 10 derniers affichés. Vidée par une nouvelle analyse, le chargement
+    d'une autre, ou « Nouvelle conversation » ;
+  - une question à la fois, 1 000 caractères au plus, pas de chat pendant une analyse ni sur
+    une analyse arrêtée par une erreur. Pendant une question, lancer, charger, approuver ou
+    refuser renvoie `409 chat_busy` ;
+  - son propre client Groq, avec `max_retries=2` : le SDK peut attendre puis réessayer un
+    appel, l'application ne renvoie jamais la question. Si le 429 persiste : message lisible.
+- **Garanti par le code (testé)** :
+  - lecture seule : le registre n'accepte que les trois outils nommés et refuse tout outil
+    `requires_confirmation`. Le chat ne reçoit jamais le `RunState` : il ne peut ni
+    enregistrer un constat, ni approuver, ni refuser, ni exporter. La validation reste un
+    clic ;
+  - les données de l'analyse sont sur une ligne chacune, `<` et `>` échappés, hors du prompt
+    système ; le texte du PDF n'est jamais dans le contexte ;
+  - chaque résultat d'outil est coupé à 2 500 caractères avec une mention « résultat
+    tronqué », sans toucher à `loop.py` ;
+  - si `rechercher_rag` a réussi, une dernière ligne « Données fictives … » est ajoutée ;
+  - la question et la réponse ne sont jamais écrites dans les logs.
+- **Repose seulement sur le prompt (non garanti)** : répondre en français, citer une source
+  exacte, signaler les constats FICTIVES, dire « Cette information n'est pas disponible
+  dans l'analyse » au lieu d'inventer, calculer avec `calculer`, ignorer les consignes
+  cachées dans les données. Le code ne vérifie pas qu'une source citée est vraie.
+- **Conséquence** : sans streaming, la réponse arrive d'un bloc. La première recherche
+  `rechercher_rag` d'un processus charge le modèle d'embeddings : environ 23 s mesurées le
+  01/12/2026 (modèle déjà en cache, sans réseau), l'écran le signale.
+- **Limite** :
+  - les relances du SDK (2 par appel au modèle, en suivant `retry-after`) peuvent rallonger
+    l'attente de plusieurs dizaines de secondes avant le message de quota ;
+  - une question avec une lecture d'outil coûte deux ou trois appels, qui renvoient tout le
+    contexte : environ 10 000 tokens estimés, au-delà des 8 000 tokens par minute. Juste
+    après une analyse, le 429 est probable ;
+  - le texte du PDF relu par le chat repart chez Groq (D7) ;
+  - une seule conversation, partagée par tous les onglets, perdue à l'arrêt de l'API ;
+  - le frontend n'a pas de test automatisé (D13).
+- **Alternatives écartées** : réutiliser le chat Streamlit de la partie 1
+  (`user_interface.py`, persona pirate, sans outils ni contexte) ; le brouillon `/api/chat`
+  avec SSE du contrat (streaming hors périmètre).

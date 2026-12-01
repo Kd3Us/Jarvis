@@ -129,3 +129,20 @@
     border-bottom: 1px solid var(--rule-strong);
   }
 }
+
+/* Chat panel: on a wide screen it is a third column, so the report narrows instead of being
+   covered. Below 1100px it is a full-screen panel (components.css). */
+:root {
+  --chat-width: clamp(22rem, 30vw, 30rem);
+}
+
+@media (min-width: 1100px) {
+  .layout--chat-open {
+    grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr) var(--chat-width);
+  }
+}
+
+/* The tab never covers the last lines of the report */
+.layout--with-chat .main {
+  padding-bottom: 6.5rem;
+}

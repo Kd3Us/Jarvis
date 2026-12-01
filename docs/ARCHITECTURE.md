@@ -2,7 +2,8 @@
 
 L'utilisateur dépose le bilan d'une entreprise (PDF). Des agents disent ce qui va bien, ce
 qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une
-validation humaine, appliquée par le code.
+validation humaine, appliquée par le code. Une fois l'analyse terminée, l'utilisateur peut
+poser des questions écrites sur le compte rendu à un assistant en lecture seule (section 3).
 
 Voir aussi : [DECISIONS.md](DECISIONS.md) (choix et limites), [DEMO.md](DEMO.md) (script de
 démo), [API_CONTRACT.md](API_CONTRACT.md) (routes de l'API).
@@ -20,7 +21,7 @@ flowchart LR
   subgraph AG["backend/agents"]
     RA["run_analysis"] --> O{{"Orchestrateur (modèle Groq)<br/>outils = les 4 agents"}}
     O -->|"agent_bilan"| B["Bilan<br/>lister_documents · lire_document · calculer"]
-    O -->|"agent_interne"| I["Interne · FICTIF<br/>lire_compte_resultat · lire_repartition_clients"]
+    O -->|"agent_interne"| I["Interne · FICTIF<br/>lire_table · rechercher_rag · calculer"]
     O -->|"agent_benchmark"| BM["Benchmark · FICTIF<br/>lire_reference_secteur"]
     O -->|"agent_synthese"| SY["Synthèse<br/>exporter_rapport"]
     B & I & BM & SY -->|"enregistrer_constats"| ST[("RunState<br/>constats · trace · actions en attente")]
@@ -29,6 +30,8 @@ flowchart LR
   SY -->|"exporter_rapport<br/>jamais exécuté par la boucle"| P[/"Action en attente"/]
   P --> H(["Validation humaine<br/>Approuver / Refuser"])
   H -->|"approuvée"| RP["Rapport Markdown<br/>GET /api/analysis/report"]
+  A -->|"/api/analysis/chat"| CH["Chat · lecture seule<br/>agents/chat.py<br/>lire_document · calculer · rechercher_rag"]
+  ST -. "lu comme une donnée" .-> CH
 ```
 
 - Les deux écrans appellent le même point d'entrée, `run_analysis`
@@ -78,12 +81,34 @@ Le code n'impose aucun ordre (section 4).
 |---|---|---|---|---|
 | Orchestrateur | Choisit les agents et leurs missions, rédige la réponse en 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Résultats des agents | 8 |
 | Bilan | Lit le bilan déposé, choisit ses ratios, les calcule | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | Le PDF déposé, réellement lu (pour la démo, `data/bilan.pdf` : Orion Logistique SAS, entreprise fictive) | 6 |
-| Interne | Évolution du CA, marge nette, dépendance client | `lire_compte_resultat`, `lire_repartition_clients`, `enregistrer_constats` | **Fictives**, écrites en dur dans [interne.py](../backend/agents/specialists/interne.py) (`donnees_fictives: True`) | 6 |
+| Interne | Explique les chiffres par les données internes : ventes, remises, clients, délais de paiement, e-mails et notes | `lire_table`, `rechercher_rag`, `calculer`, `enregistrer_constats` | **Fictives** : tables et documents de `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | 6 |
 | Benchmark | Compare l'entreprise aux références du secteur | `lire_reference_secteur`, `enregistrer_constats` | **Fictives**, écrites en dur dans [benchmark.py](../backend/agents/specialists/benchmark.py) (`donnees_fictives: True`) | 6 |
 | Synthèse | Transforme les constats en actions, demande l'export | `enregistrer_constats` (retiré sans constat non fictif), `exporter_rapport` (validation humaine) | Constats non fictifs déjà enregistrés | 6 |
 
 La seule liste des agents actifs est `ACTIVE_SPECIALISTS`
 ([specialists/\_\_init\_\_.py](../backend/agents/specialists/__init__.py)).
+
+### Chat sur le compte rendu (lecture seule)
+
+Après une analyse terminée, le bouton « Interroger Jarvis » (en bas à droite de l'écran React)
+ouvre un panneau latéral non modal ([Chat.tsx](../frontend/src/components/Chat.tsx)). Sur grand
+écran (1 100 px et plus), le panneau devient une troisième colonne et le rapport se resserre ;
+sur écran étroit, il prend tout l'écran. Fermer le panneau garde la conversation, le texte en
+cours et la question en attente. Le panneau envoie la question écrite à
+`POST /api/analysis/chat` ([api.py](../backend/api.py)). L'assistant
+([agents/chat.py](../backend/agents/chat.py), prompt [chat.md](../backend/prompts/chat.md))
+n'est pas un spécialiste : l'orchestrateur ne l'appelle pas et il ne reçoit pas le `RunState`.
+
+| Élément | Valeur |
+|---|---|
+| Ce que le modèle reçoit | La réponse de l'analyse, les constats (type, texte, chiffre, formule, source, agent, fictif), les actions et leur statut, « rapport disponible », les noms des documents. Comme une donnée, dans un message à part. Jamais le texte du PDF |
+| Outils | `lire_document` (seulement après une analyse lancée par l'API : son texte est gardé en mémoire, [D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages)), `calculer`, `rechercher_rag` |
+| Tours | 3 appels au modèle au plus par question, boucle `AgentLoop` existante |
+| Mémoire | 3 derniers échanges envoyés au modèle, 10 affichés ; vidée par une autre analyse ou « Nouvelle conversation » |
+| Concurrence | Une question à la fois ; pendant une question, lancer, charger et valider renvoient `409 chat_busy` |
+| Groq | Client à part, `max_retries=2` (relances du SDK). L'application ne renvoie jamais une question |
+
+Décision et limites : [DECISIONS.md D14](DECISIONS.md#d14-chat-texte-sur-le-compte-rendu-en-lecture-seule).
 
 ## 4. Pourquoi c'est agentique
 
@@ -118,13 +143,16 @@ Conséquence : deux analyses du même PDF peuvent suivre des chemins différents
 | Un agent sur données réelles (Bilan, Synthèse) ne reçoit pas les constats fictifs, et un constat marqué fictif qu'il enverrait est refusé. | [orchestrator.py](../backend/agents/orchestrator.py), [agent.py](../backend/agents/agent.py) | `test_fictitious_guard.py` |
 | La Synthèse n'a pas l'outil `enregistrer_constats` s'il n'existe aucun constat non fictif. | [orchestrator.py](../backend/agents/orchestrator.py) | `test_synthesis_without_findings.py` |
 | La réponse finit par la ligne « Données fictives : … », ajoutée par le code. | [orchestrator.py](../backend/agents/orchestrator.py) `fictitious_line` | `test_fictitious_guard.py` |
-| PDF de 5 Mo et 20 pages au plus, lu en mémoire, jamais écrit sur disque, découpé en parties de 3 000 caractères. | [documents.py](../backend/agents/documents.py), [api.py](../backend/api.py) | `test_documents.py`, `test_uploaded_documents.py` |
+| PDF de 5 Mo et 20 pages au plus, lu en mémoire, jamais écrit sur disque, découpé en parties de 3 000 caractères. Seul le texte extrait du dernier PDF reste en mémoire de l'API, pour le chat. | [documents.py](../backend/agents/documents.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_documents.py`, `test_uploaded_documents.py`, `test_api_chat.py` |
 | Le même outil avec les mêmes arguments est exécuté 2 fois au plus par agent. Nombre de tours limité (8 et 6). | [loop.py](../backend/agents/loop.py) | `test_agents_loop.py` |
 | Un résultat d'outil est coupé à 4 000 caractères. | [loop.py](../backend/agents/loop.py) | `test_agents_loop.py` |
 | Un spécialiste ne peut pas appeler un autre agent. | [orchestrator.py](../backend/agents/orchestrator.py) `validate_spec` | `test_agents_orchestrator.py` |
 | `calculer` n'accepte que des nombres, `+ - * /` et des parenthèses, 200 caractères au plus. | [calculator_tool.py](../backend/agents/calculator_tool.py), [tools/calculator.py](../backend/tools/calculator.py) | `test_calculator.py`, `test_balance_sheet.py` |
 | API locale : Host limité à 127.0.0.1 / localhost, Origin limitée à l'écran local, en-tête `X-Jarvis: 1` sur chaque POST, une analyse à la fois. | [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_api_security.py` |
 | Aucune relance automatique d'une analyse. Seul le SDK Groq retente (429, 5xx, timeouts, 5 fois). | [groq_provider.py](../backend/providers/groq_provider.py), [api_session.py](../backend/api_session.py) | `test_cost_reduction.py` |
+| Chat en lecture seule : son registre n'accepte que `lire_document`, `calculer` et `rechercher_rag`, refuse tout outil à validation humaine, et le chat ne reçoit pas le `RunState`. Il ne peut ni enregistrer un constat, ni valider, ni exporter. | [agents/chat.py](../backend/agents/chat.py) `build_chat_registry` | `test_chat.py`, `test_api_chat.py` |
+| Chat : données de l'analyse hors du prompt système, une ligne par élément, `<` et `>` échappés ; texte du PDF jamais dans le contexte ; résultat d'outil coupé à 2 500 caractères avec mention ; ligne « Données fictives » ajoutée après `rechercher_rag` ; 3 appels au modèle au plus ; une question à la fois (`409 chat_busy`) ; question et réponse absentes des logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
+| Chat : aucune relance de la question par l'application. Seul son client Groq retente, 2 fois par appel. | [agents/chat.py](../backend/agents/chat.py) `build_chat_llm` | `test_chat.py`, `test_api_chat.py` |
 
 ### Reposent seulement sur un prompt (non garantis)
 
@@ -136,6 +164,7 @@ Conséquence : deux analyses du même PDF peuvent suivre des chemins différents
 | Synthèse appelée seule et en dernier, pas deux fois le même agent. | [orchestrator.md](../backend/prompts/orchestrator.md) | Synthèse appelée trop tôt : elle n'a rien à synthétiser. Le code ajoute alors « Synthèse non réalisée … » s'il n'existe toujours aucun constat non fictif à la fin. |
 | La source citée est la vraie source. | Prompts des agents | Le code exige une source non vide, mais il ne vérifie pas qu'elle correspond au document. |
 | Une action « en attente » n'est jamais présentée comme faite. | [orchestrator.md](../backend/prompts/orchestrator.md), [synthese.py](../backend/agents/specialists/synthese.py) | Le texte peut mal le dire, mais l'export, lui, n'a pas lieu sans approbation (garanti par le code). |
+| Le chat répond en français, cite ses sources, signale les données fictives et dit quand l'information n'est pas disponible au lieu de l'inventer. | [chat.md](../backend/prompts/chat.md) | Le modèle peut citer une source fausse, oublier la mention « fictif » dans son texte ou inventer un chiffre. Le code n'ajoute que la ligne finale après `rechercher_rag`, et rien de ce qu'il dit ne change l'analyse. |
 
 ## 6. Limites actuelles
 
@@ -143,9 +172,9 @@ Liste à mettre à jour à chaque correction.
 
 - **Agents Interne et Benchmark : données fictives**, écrites en dur dans leur fichier.
   Leurs constats sont marqués « DONNÉES FICTIVES » et portent le badge « Fictif ».
-- **RAG non intégré.** `data/internal/` existe, mais aucun outil ne le lit : `lire_table` et
-  `rechercher_rag`, cités dans [data/internal/README.md](../data/internal/README.md),
-  n'existent pas dans le code.
+- **RAG sur données fictives.** `rechercher_rag` (agent Interne et chat) cherche dans les
+  e-mails et notes fictifs de `data/internal/`. La première recherche d'un processus charge
+  le modèle d'embeddings : environ 23 s mesurées le 01/12/2026, modèle déjà en cache.
 - **Deux entreprises différentes** : les données internes décrivent *Mirabel Équipements SAS*
   et le bilan de démo décrit *Orion Logistique SAS*.
 - **Agent Bilan, défauts observés en exécution réelle le 1er décembre 2026** :
@@ -156,9 +185,15 @@ Liste à mettre à jour à chaque correction.
   - le délai clients a été calculé mais n'apparaît pas dans les constats, et la réponse
     finale a affirmé à tort que le bilan ne contenait pas de délais clients ;
   - les constats de Bilan n'avaient ni chiffre ni formule, alors que son prompt les demande.
-- **Le texte extrait du PDF est envoyé à Groq** pour l'analyse (résultats de `lire_document`).
-  Rien n'est écrit sur disque par l'application, mais le contenu du bilan sort du poste. Les
+- **Le texte extrait du PDF est envoyé à Groq** pour l'analyse (résultats de `lire_document`),
+  puis de nouveau chaque fois que le chat relit une partie. Ce texte reste dans la mémoire de
+  l'API jusqu'à la prochaine analyse, au chargement d'une autre ou à l'arrêt de l'API. Rien
+  n'est écrit sur disque par l'application, mais le contenu du bilan sort du poste. Les
   données de démo sont fictives.
+- **Chat** : réponse sans streaming ; une question avec un outil peut dépasser à elle seule
+  le quota de 8 000 tokens par minute (estimation), et les 2 relances du SDK rallongent
+  alors l'attente avant le message de quota. Une seule conversation, partagée par les
+  onglets. Sources et mentions « fictif » dans le texte de l'assistant : prompt seulement.
 - **L'exclusion des constats fictifs de la réponse finale repose sur le prompt** (section 5).
 - **L'exemple fictif** (`data/analyse_exemple_fictive.json`) montre dans sa trace l'outil
   `lire_poste_bilan`, qui n'existe plus depuis que l'agent Bilan lit le PDF.

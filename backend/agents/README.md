@@ -387,7 +387,9 @@ history of the agent. Keep them small:
   `error_code == "DOCUMENT_REFUSE"` and the readable reason as `answer`
   (messages of `tools/documents.py` for non-PDF, corrupted, protected or image-only files).
 - The text is extracted in memory with `tools/documents.py` and **never written
-  to disk**. It is readable only while the analysis runs. A saved analysis keeps
+  to disk**. The agents can read it only while the analysis runs. The React API keeps
+  the text of the last uploaded PDF in memory afterwards, for the report chat
+  (`agents/chat.py`, docs/DECISIONS.md D7 and D14). A saved analysis keeps
   `result.documents` (name, pages, parts, size), never the text.
 - The file name is cleaned (no tag, no line break, 80 characters max).
 - The orchestrator gets the list of documents (name, pages, parts) after the

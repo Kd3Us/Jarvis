@@ -1,7 +1,7 @@
 // Calls to the local Jarvis API (proxied by Vite to 127.0.0.1:8000).
 // Every POST sends X-Jarvis: 1, which the server requires.
 
-import type { View } from './types'
+import type { ChatReply, ChatState, View } from './types'
 
 export const REPORT_URL = '/api/analysis/report'
 export const SAVED_FILE_URL = '/api/analysis/saved-file'
@@ -20,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call(path: string, init?: RequestInit): Promise<View> {
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await fetch(path, init)
@@ -38,26 +38,35 @@ async function call(path: string, init?: RequestInit): Promise<View> {
     if (!error?.message) throw new ApiError(response.status, 'api_down', API_DOWN_MESSAGE)
     throw new ApiError(response.status, error.code ?? 'unknown', error.message)
   }
-  return body as View
+  return body as T
 }
 
-function post(path: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<View> {
-  return call(path, { method: 'POST', headers: { 'X-Jarvis': '1', ...headers }, body })
+function post<T>(path: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<T> {
+  return call<T>(path, { method: 'POST', headers: { 'X-Jarvis': '1', ...headers }, body })
 }
 
-export const getView = (): Promise<View> => call('/api/analysis')
+export const getView = (): Promise<View> => call<View>('/api/analysis')
 
 export const startAnalysis = (file: File): Promise<View> =>
-  post(
+  post<View>(
     '/api/analysis',
     { 'Content-Type': 'application/pdf', 'X-Jarvis-Filename': encodeURIComponent(file.name) },
     file,
   )
 
-export const loadExample = (): Promise<View> => post('/api/analysis/example')
+export const loadExample = (): Promise<View> => post<View>('/api/analysis/example')
 
 export const loadSaved = async (file: File): Promise<View> =>
-  post('/api/analysis/saved', { 'Content-Type': 'application/json' }, await file.text())
+  post<View>('/api/analysis/saved', { 'Content-Type': 'application/json' }, await file.text())
 
 export const decide = (index: number, decision: 'approve' | 'reject'): Promise<View> =>
-  post(`/api/analysis/pending/${index}/${decision}`)
+  post<View>(`/api/analysis/pending/${index}/${decision}`)
+
+// --- chat about the finished analysis ---
+
+export const getChat = (): Promise<ChatState> => call<ChatState>('/api/analysis/chat')
+
+export const askChat = (question: string): Promise<ChatReply> =>
+  post<ChatReply>('/api/analysis/chat', { 'Content-Type': 'application/json' }, JSON.stringify({ question }))
+
+export const resetChat = (): Promise<{ messages: [] }> => post<{ messages: [] }>('/api/analysis/chat/reset')
