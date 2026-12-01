@@ -72,3 +72,39 @@ def test_load_documents_accepts_a_utf8_bom(tmp_path):
     raw = "---\nsource: notes/a.md\ndate: 2025-01-01\nclient: interne\n---\nBonjour"
     (tmp_path / "a.md").write_text(raw, encoding="utf-8-sig")
     assert [doc["id"] for doc in load_documents(tmp_path)] == ["notes/a.md"]
+
+
+def write(folder, name, header, text="Bonjour"):
+    (folder / name).write_text(f"---\n{header}\n---\n{text}", encoding="utf-8")
+
+
+@pytest.mark.unit
+def test_a_folder_without_documents_gives_a_clear_error(tmp_path):
+    with pytest.raises(ValueError, match="Aucun document"):
+        load_documents(tmp_path)
+
+
+@pytest.mark.unit
+def test_two_documents_with_the_same_source_are_refused(tmp_path):
+    header = "source: emails/a.md\ndate: 2025-01-01\nclient: CL-001"
+    write(tmp_path, "a.md", header)
+    write(tmp_path, "b.md", header)
+    with pytest.raises(ValueError, match=r"a\.md.*b\.md"):
+        load_documents(tmp_path)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("missing", ["source", "date", "client"])
+def test_a_document_missing_a_metadata_key_names_the_file(tmp_path, missing):
+    keys = {"source": "emails/a.md", "date": "2025-01-01", "client": "CL-001"}
+    del keys[missing]
+    write(tmp_path, "a.md", "\n".join(f"{k}: {v}" for k, v in keys.items()))
+    with pytest.raises(ValueError, match=rf"a\.md.*{missing}"):
+        load_documents(tmp_path)
+
+
+@pytest.mark.unit
+def test_a_malformed_document_names_the_file(tmp_path):
+    (tmp_path / "broken.md").write_text("pas de métadonnées", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"broken\.md"):
+        load_documents(tmp_path)

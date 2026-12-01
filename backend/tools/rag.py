@@ -25,6 +25,7 @@ Embedder = Callable[[list[str]], list[list[float]]]
 
 FRONT_MATTER = "---"
 INTERNAL_CLIENT = "interne"  # ``client`` of internal emails and notes
+REQUIRED_METADATA = ("source", "date", "client")  # read by search()
 MAX_EXCERPT_CHARS = 500
 MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 INTERNAL_DIR = Path(__file__).resolve().parents[2] / "data" / "internal"
@@ -57,14 +58,35 @@ def parse_front_matter(raw: str) -> tuple[dict[str, str], str]:
 
 
 def load_documents(root: Path) -> list[dict]:
-    """Load every Markdown file under ``root`` as one document."""
+    """Load every Markdown file under ``root`` as one document.
+
+    Every error names the file: a broken document must be easy to find.
+    """
     documents = []
+    seen: dict[str, Path] = {}  # source -> file, to refuse duplicates
     for path in sorted(Path(root).rglob("*.md")):
         if path.name == "README.md":
             continue
-        # utf-8-sig: a BOM (Windows editors) would hide the opening '---'
-        metadata, text = parse_front_matter(path.read_text(encoding="utf-8-sig"))
-        documents.append({"id": metadata["source"], "text": text, "metadata": metadata})
+        try:
+            # utf-8-sig: a BOM (Windows editors) would hide the opening '---'
+            raw = path.read_text(encoding="utf-8-sig")
+            metadata, text = parse_front_matter(raw)
+        except ValueError as exc:
+            raise ValueError(f"{path.name} : {exc}") from None
+        missing = [key for key in REQUIRED_METADATA if not metadata.get(key)]
+        if missing:
+            raise ValueError(
+                f"{path.name} : métadonnées manquantes : {', '.join(missing)}."
+            )
+        source = metadata["source"]
+        if source in seen:
+            raise ValueError(
+                f"Source {source!r} en double : {seen[source].name} et {path.name}."
+            )
+        seen[source] = path
+        documents.append({"id": source, "text": text, "metadata": metadata})
+    if not documents:
+        raise ValueError(f"Aucun document Markdown dans {root}.")
     return documents
 
 
