@@ -1,0 +1,256 @@
+# Journal des décisions
+
+Chaque décision suit le même format : contexte, choix, conséquence, limite. « À compléter »
+signale une information que l'équipe n'a pas encore fournie. Architecture d'ensemble :
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+| N° | Décision |
+|---|---|
+| D1 | Les spécialistes sont des outils de l'orchestrateur |
+| D2 | Appel d'outils via Groq, modèle configuré dans `config.py` |
+| D3 | Contrat des constats, source obligatoire |
+| D4 | Validation humaine avant export, appliquée par le code |
+| D5 | Données fictives marquées et tenues à l'écart par le code |
+| D6 | Pas de constat de Synthèse sans constat non fictif |
+| D7 | Documents gardés en mémoire, limites de taille et de pages |
+| D8 | Constats contenant des caractères de contrôle rejetés |
+| D9 | Moins d'appels et moins de tokens (quota de 8 000 tokens par minute) |
+| D10 | Analyses enregistrées comme secours, décisions remises « en attente » |
+| D11 | Interface React avec une API FastAPI locale, Streamlit en secours |
+| D12 | Calculs confiés à l'outil `calculer` |
+| D13 | Tests écrits avant l'implémentation |
+
+---
+
+## D1. Les spécialistes sont des outils de l'orchestrateur
+
+- **Contexte** : règle du projet, aucun pipeline figé. C'est le modèle qui doit décider
+  quels agents appeler et dans quel ordre.
+- **Choix** : chaque spécialiste devient un outil `agent_<nom>` avec un seul argument
+  `mission` (`AgentTool`, [orchestrator.py](../backend/agents/orchestrator.py)). Les seuls
+  outils de l'orchestrateur sont ces agents. Tous partagent le même `RunState`. Un
+  spécialiste ne peut pas appeler un autre agent (`validate_spec`).
+- **Conséquence** : ajouter ou retirer un agent revient à modifier `ACTIVE_SPECIALISTS`.
+  L'orchestrateur reçoit un résultat compact (4 000 caractères au plus) et les constats
+  complets restent dans le `RunState`. Un agent en échec n'arrête pas les autres : le
+  résultat est marqué incomplet.
+- **Limite** : l'ordre (Synthèse en dernier) n'est demandé que par le prompt. Les appels
+  demandés dans une même réponse du modèle sont exécutés l'un après l'autre, pas en
+  parallèle. Deux analyses peuvent suivre des chemins différents.
+- **Alternatives écartées** : À compléter.
+
+## D2. Appel d'outils via Groq, modèle configuré dans `config.py`
+
+- **Contexte** : le projet part du dépôt fourni par le professeur, déjà basé sur Groq.
+- **Choix** : adaptateur `GroqLLMProvider` ([groq_provider.py](../backend/providers/groq_provider.py))
+  derrière l'interface `LLMProvider` ([base.py](../backend/providers/base.py)). Modèle par
+  défaut : `qwen/qwen3.8-27b` (`LLM_MODEL`, [config.py](../backend/config.py)), dont l'équipe
+  a vérifié qu'il gère l'appel d'outils. `reasoning_effort` vaut `none` par défaut, et les
+  deux réglages se changent dans `.env`. Un seul moyen de créer le client :
+  `build_groq_client()` / `build_agent_llm()`.
+- **Conséquence** : `max_tokens=4096` par appel. Une seule relance sur l'erreur Groq
+  `tool_use_failed`. Le SDK retente lui-même les 429, 5xx et timeouts (5 fois).
+- **Limite** : un seul fournisseur implémenté. L'offre gratuite est limitée à 8 000 tokens
+  par minute et 1 000 requêtes par jour. Sur les modèles qwen3, les tokens de raisonnement
+  comptent dans les tokens de réponse.
+- **Alternatives écartées** : À compléter.
+
+## D3. Contrat des constats, source obligatoire
+
+- **Contexte** : chaque constat montré à l'utilisateur doit être sourcé.
+- **Choix** : outil réservé `enregistrer_constats`, ajouté par le code à chaque spécialiste,
+  avec le schéma `{"constats": [{type, texte, source, chiffre?, formule?}]}`
+  ([findings.py](../backend/agents/findings.py)). `type` vaut `bon`, `mauvais` ou `action`,
+  et `texte` et `source` ne peuvent pas être vides. Le code ajoute lui-même le nom de
+  l'agent. C'est tout ou rien : un constat invalide fait refuser tout le lot, et l'erreur
+  revient au modèle.
+- **Conséquence** : l'écran, le rapport et l'API affichent toujours une source. L'agent
+  s'arrête dès que ses constats sont enregistrés (D9).
+- **Limite** : le code vérifie qu'une source est présente, pas qu'elle est exacte.
+- **Alternatives écartées** : À compléter.
+
+## D4. Validation humaine avant export, appliquée par le code
+
+- **Contexte** : l'export du rapport est une action à effet de bord. Elle ne doit pas
+  dépendre de la bonne volonté du modèle.
+- **Choix** : `exporter_rapport` a `requires_confirmation=True`
+  ([synthese.py](../backend/agents/specialists/synthese.py)). La boucle ne l'exécute jamais et
+  la met dans `state.pending` ([loop.py](../backend/agents/loop.py)). `approve` / `reject` ne
+  décident qu'une fois ([agent.py](../backend/agents/agent.py)). L'API renvoie 403
+  `approval_required` sur `/api/analysis/report` tant que l'export n'est pas approuvé
+  ([api.py](../backend/api.py)).
+- **Conséquence** : le rapport Markdown est construit en mémoire après approbation
+  ([report.py](../backend/agents/report.py)). Une nouvelle analyse efface le résultat
+  précédent et ses décisions.
+- **Limite** : on ne sait pas qui a validé (usage local, sans compte). L'heure affichée à
+  côté de « Approuvé » n'existe que dans le navigateur. `ApprovalGate`
+  ([approval.py](../backend/agents/approval.py)) n'est pas utilisé dans le déroulé réel.
+- **Alternatives écartées** : À compléter.
+
+## D5. Données fictives marquées et tenues à l'écart par le code
+
+- **Contexte** : les agents Interne et Benchmark utilisent encore des données inventées.
+  Elles ne doivent pas passer pour l'entreprise analysée.
+- **Choix** : clé `donnees_fictives: True` dans la fiche de l'agent. Le code
+  ([agent.py](../backend/agents/agent.py), [orchestrator.py](../backend/agents/orchestrator.py)) :
+  - préfixe la source de chaque constat par « DONNÉES FICTIVES (démo, pas l'entreprise analysée) — » ;
+  - ne transmet pas les constats fictifs aux agents sur données réelles (Bilan, Synthèse) et
+    refuse un constat marqué fictif venant de ces agents ;
+  - termine la réponse par la ligne « Données fictives : … » ;
+  - remplit `fictitious_agents`, ce qui affiche un bandeau, le badge « Fictif » et une
+    mention dans le rapport.
+- **Conséquence** : la Synthèse ne reçoit pas les constats fictifs dans ses constats existants,
+  et un constat marqué « DONNÉES FICTIVES » qu'elle enverrait est refusé.
+- **Limite** : l'absence des constats fictifs dans les trois sections de la réponse finale
+  ne repose que sur le prompt de l'orchestrateur. Le code ne filtre pas son texte, ni les
+  missions qu'il écrit.
+- **Alternatives écartées** : À compléter.
+
+## D6. Pas de constat de Synthèse sans constat non fictif
+
+- **Contexte** : sans aucun constat sur l'entreprise analysée, la Synthèse n'a rien à
+  synthétiser et risque d'inventer.
+- **Choix** : clé `necessite_constats: True`. S'il n'existe aucun constat non fictif au
+  moment de l'appel, le code retire l'outil `enregistrer_constats` et ajoute à sa tâche
+  « Aucun constat sur l'entreprise analysée : n'enregistre aucun constat, demande seulement
+  l'export du rapport. ». Si c'est encore le cas à la fin, la réponse reçoit « Synthèse non
+  réalisée : aucune donnée sur l'entreprise analysée. »
+  ([orchestrator.py](../backend/agents/orchestrator.py)).
+- **Conséquence** : un appel forcé à l'outil retiré est refusé comme outil inconnu. La
+  demande d'export et sa validation restent possibles. Aucun appel au modèle en plus.
+- **Limite** : aujourd'hui, Bilan est le seul agent sur données réelles. S'il échoue, la
+  Synthèse n'enregistre rien.
+- **Alternatives écartées** : À compléter.
+
+## D7. Documents gardés en mémoire, limites de taille et de pages
+
+- **Contexte** : un bilan est une donnée sensible. Le modèle ne lit qu'un volume limité par
+  résultat d'outil.
+- **Choix** : 5 Mo et 20 pages au plus (`MAX_DOCUMENT_BYTES`, `MAX_DOCUMENT_PAGES`), contrôlés
+  avant tout appel au modèle. Le texte est extrait en mémoire et découpé en parties de
+  3 000 caractères. Il n'est lisible que pendant l'analyse (variable de contexte,
+  [documents.py](../backend/agents/documents.py)). L'API lit le PDF depuis le corps brut de la
+  requête, sans multipart, car le multipart l'écrirait sur disque ([api.py](../backend/api.py)).
+  Le nom du fichier est nettoyé.
+- **Conséquence** : un fichier refusé arrête l'analyse sans appel au modèle (code
+  `DOCUMENT_REFUSE`). Une analyse enregistrée garde le nom, les pages et la taille, jamais le
+  texte.
+- **Limite** : le texte extrait du PDF est envoyé à Groq pour l'analyse, dans les résultats
+  de `lire_document`. « Rien sur disque » vaut pour notre application, pas pour le
+  fournisseur du modèle. Les données de démo sont fictives. Seuls les PDF avec du texte sont
+  acceptés : un scan sans texte est refusé. L'agent lit les parties une à une, ce qui coûte
+  un appel d'outil par partie.
+- **Alternatives écartées** : À compléter.
+
+## D8. Constats contenant des caractères de contrôle rejetés
+
+- **Contexte** : observé en exécution réelle, le modèle a écrit `\u000e9` au lieu de `é` dans
+  ses arguments JSON, ce qui corrompait les accents.
+- **Choix** : tout caractère de contrôle (catégorie Unicode `Cc`, sauf saut de ligne et
+  tabulation) dans un champ du constat est refusé. Le message d'erreur nomme le champ et le
+  caractère, et demande d'écrire les accents directement ([findings.py](../backend/agents/findings.py)).
+- **Conséquence** : aucun texte corrompu n'arrive à l'écran ni dans le rapport.
+- **Limite** : tout le lot est refusé, et le modèle doit le renvoyer, ce qui coûte un appel
+  de plus. Les autres formes de corruption ne sont pas détectées.
+- **Alternatives écartées** : À compléter.
+
+## D9. Moins d'appels et moins de tokens (quota de 8 000 tokens par minute)
+
+- **Contexte** : sur l'offre gratuite de Groq, chaque tranche de 8 000 tokens au-delà de la
+  première minute ajoute environ une minute d'attente. Environ 85 % des tokens sont des
+  tokens de prompt : prompts système, schémas d'outils, historique.
+- **Choix** (testés dans `test_cost_reduction.py`) :
+  - `reasoning_effort` à `none` ;
+  - arrêt de l'agent dès que `enregistrer_constats` réussit ;
+  - prompt de l'orchestrateur court ;
+  - schéma des constats court ;
+  - constats existants transmis en une ligne chacun ;
+  - réponse compacte renvoyée à l'orchestrateur ;
+  - un seul client Groq.
+  Règles d'écriture pour chaque agent : [agents/README.md](../backend/agents/README.md), §11.
+- **Conséquence** :
+  - mesures du 30/11/2026, avec l'**ancien agent Bilan provisoire** (`qwen/qwen3.8-27b`) :
+    avant les réductions, 16 appels, 39 400 tokens, 226 s, 14 HTTP 429 ; après, 13 appels,
+    environ 27 500 à 28 000 tokens, 184 à 194 s, 7 à 9 HTTP 429 ;
+  - mesure réelle du 01/12/2026, avec le **nouvel agent Bilan** qui lit le PDF : 16 appels au
+    modèle, 39 003 tokens, 127 s cumulées pour les quatre agents.
+
+  Les chiffres du 30 novembre ne sont pas directement comparables à ceux du 1er décembre :
+  l'agent Bilan n'est plus le même.
+- **Limite** : les 127 s du 1er décembre sont la somme des durées des quatre agents. La durée
+  totale de l'analyse ce jour-là n'a pas été relevée. Une analyse n'est jamais relancée
+  automatiquement.
+- **Alternatives écartées** : À compléter.
+
+## D10. Analyses enregistrées comme secours, décisions remises « en attente »
+
+- **Contexte** : la démo ne doit pas dépendre du réseau ni du quota.
+- **Choix** : seule une analyse complète et sans erreur s'enregistre en JSON
+  ([saved_analysis.py](../backend/agents/saved_analysis.py)). Au chargement, le code ajoute
+  la mention « Analyse enregistrée le … », qui ne peut donc pas être retirée en modifiant le
+  fichier. Chaque action revient « en attente », même si le fichier dit « approuvée ».
+- **Conséquence** : aucun appel au modèle, aucune clé nécessaire. Un humain doit valider de
+  nouveau avant d'obtenir le rapport. Le fichier ne contient jamais le texte des documents.
+- **Limite** : le fichier est du JSON modifiable. Les constats qu'il contient sont affichés
+  tels quels, et seule la mention signale qu'il s'agit d'un résultat rechargé. Un outil
+  inconnu de la version actuelle reste en attente : l'approuver échoue (500
+  `decision_failed`).
+- **Alternatives écartées** : À compléter.
+
+## D11. Interface React avec une API FastAPI locale, Streamlit en secours
+
+- **Contexte** : obtenir une interface plus propre et plus lisible pour la démo.
+- **Choix** : écran React + TypeScript + Vite ([frontend/](../frontend)) au-dessus d'une API
+  FastAPI fine, sans logique métier ([api.py](../backend/api.py),
+  [api_session.py](../backend/api_session.py), contrat : [API_CONTRACT.md](API_CONTRACT.md)).
+  L'écran Streamlit ([app.py](../backend/app.py)) reste en secours. Les deux utilisent les
+  mêmes fonctions d'affichage ([analysis_view.py](../backend/analysis_view.py)).
+- **Conséquence** : l'API écoute sur 127.0.0.1:8000 uniquement. Elle contrôle le Host et
+  l'Origin et exige `X-Jarvis: 1` sur chaque POST. L'analyse tourne dans un fil et l'écran
+  interroge l'API toutes les secondes. Le texte du modèle est affiché comme du texte brut,
+  sans HTML.
+- **Limite** : une seule analyse à la fois, gardée en mémoire : redémarrer l'API l'efface.
+  Pendant l'analyse, l'écran ne montre que les appels au modèle. Les outils n'apparaissent
+  dans la trace qu'à la fin. Pas d'authentification.
+- **Alternatives écartées** : À compléter.
+
+## D12. Calculs confiés à l'outil `calculer`
+
+- **Contexte** : un modèle de langage calcule mal de tête.
+- **Choix** : outil `calculer(formule)` ([calculator_tool.py](../backend/agents/calculator_tool.py)),
+  qui analyse la formule avec `ast` : nombres, `+ - * /` et parenthèses seulement, 200
+  caractères au plus, résultat arrondi à 2 décimales ([tools/calculator.py](../backend/tools/calculator.py)).
+  Le prompt de Bilan demande de recopier la formule et le résultat dans le constat ; le code
+  ne le vérifie pas. En exécution réelle le 1er décembre 2026, les constats de Bilan n'avaient
+  ni chiffre ni formule ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles)).
+- **Conséquence** : aucun `eval`. Une formule invalide renvoie une erreur au modèle, qui peut
+  corriger.
+- **Limite** : l'usage de `calculer` n'est imposé que par le prompt. En exécution réelle le
+  1er décembre 2026, un ratio a été calculé sans l'outil
+  ([ARCHITECTURE.md](ARCHITECTURE.md#6-limites-actuelles)).
+- **Alternatives écartées** : À compléter.
+
+## D13. Tests écrits avant l'implémentation
+
+- **Contexte** : demandé par le professeur.
+- **Choix** : les commits `test(...)` précèdent les commits d'implémentation (à montrer dans
+  l'historique git). Les tests n'utilisent pas le réseau : un faux modèle remplace Groq
+  (`jarvis_tests/fakes.py`). Marqueurs `unit`, `integration`, `contract` et `security`
+  ([pytest.ini](../pytest.ini)).
+- **Ce qui est vérifiable sans l'historique git** : trois éléments disent, dans leur
+  docstring, venir de la suite écrite d'abord (« Taken from the TDD suite ») :
+  - le contrat `LLMProvider` ([base.py](../backend/providers/base.py)) ;
+  - le faux modèle `FakeLLMProvider` (`jarvis_tests/fakes.py`) ;
+  - `test_agents_approval.py`, qui couvre `ApprovalGate`, `ToolRegistry` et `AgentLoop`.
+
+  Pour les autres parties, l'ordre tests → code ne se voit que dans l'historique git, que
+  ce document n'a pas consulté.
+- **Conséquence** : 548 tests Python, lancés en CI sur chaque PR vers `develop` et `main`,
+  avec ruff, le build du frontend et gitleaks.
+- **Limite** : le frontend React n'a aucun test automatisé : pas de script `test` dans
+  `frontend/package.json`, seulement `npm run lint` et `npm run build` (vérification des
+  types). Son API est testée côté Python (`test_api.py`, `test_api_security.py`). Un faux
+  modèle ne teste pas le comportement du vrai : les défauts de Bilan observés en exécution
+  réelle ne font échouer aucun test. La vérification réelle passe par `try_orchestrator.py`,
+  qui consomme du quota.
+- **Alternatives écartées** : À compléter.

@@ -1,5 +1,9 @@
 # Jarvis API Contract
 
+> **Not implemented.** This first part (chat, conversations, transcription, speech) is a
+> v0.1 draft: `backend/api.py` implements none of these routes except `GET /api/health`.
+> The implemented API is the second part, « Balance sheet analysis API (React screen) ».
+
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
 
@@ -218,6 +222,11 @@ prompt, `non identifié` otherwise). Tools appear only in `result.trace`, at the
 The frontend polls `GET /api/analysis` while `status` is `en_cours`.
 
 `result` (null while running or before any analysis):
+
+> The example below dates from the old provisional Bilan agent: today Bilan reads the
+> uploaded PDF (`lister_documents`, `lire_document`, `calculer`), its findings are not
+> fictitious and its trace has no `lire_poste_bilan` step. The field names and types are
+> still those of `backend/api.py`.
 
 ```json
 {

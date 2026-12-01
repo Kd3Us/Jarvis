@@ -311,8 +311,8 @@ if any(p.tool.name == "exporter_rapport" and p.status == "approuvée" for p in r
                        file_name=REPORT_FILE_NAME, mime="text/markdown")
 ```
 
-The report contains the answer, every finding with its figure, formula and
-source, the documents analysed and the fictitious data warning.
+The report contains the answer, every finding with its source (and its figure and
+formula only when they exist), the documents analysed and the fictitious data warning.
 
 **Demo fallback** (no network, no key):
 

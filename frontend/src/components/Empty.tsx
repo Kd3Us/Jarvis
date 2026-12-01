@@ -12,8 +12,8 @@ export function Empty({ busy, onExample }: { busy: boolean; onExample: () => voi
     <section className="empty" aria-labelledby="empty-title">
       <h2 id="empty-title" className="page-title">Analyse du bilan d’une entreprise</h2>
       <p className="lead">
-        Déposez le bilan dans le dossier à gauche. Les agents rendent chaque constat avec son chiffre,
-        sa formule et sa source. L’export du rapport attend votre validation.
+        Déposez le bilan dans le dossier à gauche. Chaque constat est affiché avec sa source, et avec son
+        chiffre et sa formule quand l’agent les fournit. L’export du rapport attend votre validation.
       </p>
       <ul className="legend" aria-label="Lecture des constats">
         {LEGEND.map((item) => (
