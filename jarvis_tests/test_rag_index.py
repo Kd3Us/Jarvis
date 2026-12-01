@@ -18,7 +18,8 @@ def index():
 
 @pytest.mark.unit
 def test_all_documents_are_indexed(index):
-    assert index.count() == 24
+    # 23 emails and notes, plus the ratio sheet split into 9 sections
+    assert index.count() == 23 + 9
 
 
 @pytest.mark.unit
@@ -74,3 +75,30 @@ def test_two_indexes_do_not_share_documents():
 @pytest.mark.unit
 def test_index_knows_its_clients(index):
     assert {"CL-001", "interne"} <= index.clients
+
+
+@pytest.mark.unit
+def test_a_long_note_is_indexed_section_by_section():
+    index = RagIndex(embed=fake_embed)
+    documents = load_documents(INTERNAL)
+    index.add(documents)
+    assert index.count() > len(documents)  # the ratio sheet is split
+
+
+@pytest.mark.unit
+def test_search_finds_a_section_of_the_ratio_sheet_and_cites_it(index):
+    results = index.search("délai moyen de paiement des clients DSO créances", k=5)
+    ratio = [r for r in results if r["source"].startswith("interpretation_ratios.md")]
+    assert ratio, results
+    assert ratio[0]["source"] == (
+        "interpretation_ratios.md § Délai moyen de paiement des clients (DSO)"
+    )
+    assert "créances clients / CA TTC" in ratio[0]["extrait"]
+
+
+@pytest.mark.unit
+def test_emails_stay_whole(index):
+    results = index.search("relance paiement", k=5)
+    assert all(
+        "§" not in r["source"] for r in results if r["source"].startswith("emails/")
+    )

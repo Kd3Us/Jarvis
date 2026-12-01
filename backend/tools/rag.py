@@ -12,6 +12,7 @@ The real embedder needs ``pip install -r backend/requirements-rag.txt``
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from functools import lru_cache
@@ -92,6 +93,45 @@ def load_documents(root: Path) -> list[dict]:
 
 # --- 2. Index and search ------------------------------------------------------
 
+SECTION = re.compile(r"^## +(.+)$", re.MULTILINE)
+
+
+def split_sections(document: dict) -> list[dict]:
+    """Split a note with ``## `` headings into one chunk per section.
+
+    The embedding model reads only the first 128 tokens of a text: a long
+    note (the ratio sheet) would be invisible past its introduction. Emails
+    have no heading and stay whole. The intro before the first heading is
+    kept as its own chunk.
+    """
+    text = document["text"]
+    starts = [match.start() for match in SECTION.finditer(text)]
+    if not starts:
+        return [document]
+    chunks = []
+    for begin, end in zip([0, *starts], [*starts, len(text)], strict=True):
+        part = text[begin:end].strip()
+        if not part:
+            continue
+        metadata = dict(document["metadata"])
+        heading = SECTION.match(part)
+        if heading:
+            metadata["section"] = heading.group(1).strip()
+        chunks.append(
+            {
+                "id": f"{document['id']}#{len(chunks)}",
+                "text": part,
+                "metadata": metadata,
+            }
+        )
+    return chunks
+
+
+def _cited_source(metadata: dict) -> str:
+    """``file`` or ``file § section``: what the agent copies into its finding."""
+    section = metadata.get("section")
+    return f"{metadata['source']} § {section}" if section else metadata["source"]
+
 
 class RagIndex:
     """In-memory ChromaDB collection of the internal documents.
@@ -110,17 +150,20 @@ class RagIndex:
         self.collection = client.create_collection(
             name=f"{collection_name}-{uuid.uuid4().hex[:8]}",
             metadata={"hnsw:space": "cosine"},
+            # We always pass the vectors: no default ONNX model to download, ever
+            embedding_function=None,
         )
 
     def add(self, documents: list[dict]) -> None:
-        """Index the documents returned by ``load_documents``."""
+        """Index the documents returned by ``load_documents``, long notes by section."""
+        chunks = [chunk for doc in documents for chunk in split_sections(doc)]
         self.collection.upsert(
-            ids=[doc["id"] for doc in documents],
-            documents=[doc["text"] for doc in documents],
-            embeddings=self.embed([doc["text"] for doc in documents]),
-            metadatas=[doc["metadata"] for doc in documents],
+            ids=[chunk["id"] for chunk in chunks],
+            documents=[chunk["text"] for chunk in chunks],
+            embeddings=self.embed([chunk["text"] for chunk in chunks]),
+            metadatas=[chunk["metadata"] for chunk in chunks],
         )
-        self.clients.update(doc["metadata"]["client"] for doc in documents)
+        self.clients.update(chunk["metadata"]["client"] for chunk in chunks)
 
     def count(self) -> int:
         return self.collection.count()
@@ -150,7 +193,7 @@ class RagIndex:
         )
         return [
             {
-                "source": metadata["source"],
+                "source": _cited_source(metadata),
                 "date": metadata["date"],
                 "client": metadata["client"],
                 "extrait": text[:MAX_EXCERPT_CHARS],
