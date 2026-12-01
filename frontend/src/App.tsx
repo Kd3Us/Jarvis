@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, SAVED_FILE_URL, decide, getView, loadExample, loadSaved, startAnalysis } from './api'
+import { Chat } from './components/Chat'
 import { DropZone } from './components/DropZone'
 import { Empty } from './components/Empty'
 import { Results } from './components/Results'
@@ -28,6 +29,11 @@ export default function App() {
   const [visas, setVisas] = useState<Record<number, string>>({})
   const [pollTick, setPollTick] = useState(0)
   const [announce, setAnnounce] = useState('')
+  const [chatBusy, setChatBusy] = useState(false)
+  // A new analysis or a loaded one starts a new conversation: the chat is mounted again
+  const [chatKey, setChatKey] = useState(0)
+  // Kept here so loading another analysis from the rail leaves the panel open
+  const [chatOpen, setChatOpen] = useState(false)
   const savedInput = useRef<HTMLInputElement>(null)
   const previousStatus = useRef<View['status'] | null>(null)
 
@@ -75,8 +81,9 @@ export default function App() {
   }, [view])
 
   const running = view?.status === 'en_cours'
-  const locked = running || busy
+  const locked = running || busy || chatBusy
   const result = view?.result ?? null
+  const hasChat = view !== null && !running && result !== null
 
   async function act(work: () => Promise<View>, onSuccess?: () => void): Promise<boolean> {
     setBusy(true)
@@ -102,6 +109,8 @@ export default function App() {
     try {
       setView(await startAnalysis(file))
       setVisas({})
+      setChatKey((k) => k + 1)
+      setChatOpen(false)   // the chat comes back with the results, closed
     } catch (error) {
       if (error instanceof ApiError && ['document_refuse', 'payload_too_large', 'unsupported_media_type',
         'invalid_request'].includes(error.code)) {
@@ -118,7 +127,12 @@ export default function App() {
   const onDecide = (index: number, decision: 'approve' | 'reject') =>
     act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow() })))
 
-  const onExample = () => act(loadExample, () => setVisas({}))
+  const newConversation = () => {
+    setVisas({})
+    setChatKey((k) => k + 1)
+  }
+
+  const onExample = () => act(loadExample, newConversation)
 
   return (
     <div className="app">
@@ -131,7 +145,7 @@ export default function App() {
         {!running && result?.saved && <p className="masthead__state masthead__state--saved">Analyse enregistrée</p>}
       </header>
 
-      <div className="layout">
+      <div className={`layout${hasChat ? ' layout--with-chat' : ''}${hasChat && chatOpen ? ' layout--chat-open' : ''}`}>
         <aside className="rail" aria-label="Dossier et validation">
           <section className="rail__section" aria-labelledby="dossier-title">
             <h2 id="dossier-title" className="rail__title">Dossier</h2>
@@ -179,7 +193,7 @@ export default function App() {
                 onChange={(event) => {
                   const chosen = event.target.files?.[0]
                   event.target.value = ''
-                  if (chosen) void act(() => loadSaved(chosen), () => setVisas({}))
+                  if (chosen) void act(() => loadSaved(chosen), newConversation)
                 }} />
               {result?.can_save && !running && (
                 <a className="button button--block" href={SAVED_FILE_URL} download>
@@ -204,6 +218,11 @@ export default function App() {
           )}
           {view && !running && !result && <Empty busy={locked} onExample={onExample} />}
         </main>
+        {/* Third column on a wide screen (the report narrows, nothing is covered), full screen otherwise */}
+        {hasChat && (
+          <Chat key={chatKey} disabled={running || busy} onBusy={setChatBusy}
+            open={chatOpen} onOpenChange={setChatOpen} />
+        )}
       </div>
       <p className="visually-hidden" aria-live="polite">{announce}</p>
     </div>

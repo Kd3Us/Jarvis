@@ -56,6 +56,28 @@ export interface Result {
   documents: { name: string; pages: number }[]
 }
 
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+  tools?: string[]
+}
+
+export interface ChatState {
+  available: boolean
+  reason: string | null
+  busy: boolean
+  document_readable: boolean
+  max_chars: number
+  messages: ChatMessage[]
+}
+
+export interface ChatReply {
+  answer: ChatMessage
+  messages: ChatMessage[]
+  llm_calls: number
+  total_tokens: number
+}
+
 export interface View {
   status: Status
   elapsed_s: number

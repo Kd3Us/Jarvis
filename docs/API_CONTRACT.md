@@ -3,6 +3,8 @@
 > **Not implemented.** This first part (chat, conversations, transcription, speech) is a
 > v0.1 draft: `backend/api.py` implements none of these routes except `GET /api/health`.
 > The implemented API is the second part, « Balance sheet analysis API (React screen) ».
+> The text chat about an analysis that is implemented is not this draft: see « Chat about
+> the finished analysis » at the end (`/api/analysis/chat`, no SSE, no image, no voice).
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -172,8 +174,11 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
   (it forces a CORS preflight, which another site cannot pass).
 - Every response has `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 - One analysis at a time. While it runs, any `POST` that changes the state gets
-  `409 analysis_running`. No automatic retry, ever.
-- The Groq key stays in the backend `.env`; it is read when the first analysis starts.
+  `409 analysis_running`. No automatic retry of an analysis, ever.
+- One chat question at a time. While it runs, starting or loading an analysis, approving,
+  rejecting, asking again and « Nouvelle conversation » get `409 chat_busy`.
+- The Groq key stays in the backend `.env`; it is read when the first analysis starts or
+  when the first chat question is asked (the chat has its own Groq client).
 - Text from the model, the PDF or a saved file is returned as plain JSON strings.
   The frontend shows it as text only (no HTML, no Markdown link or image).
 - Errors use the body of the first part: `{"error": {"code": "...", "message": "..."}}`,
@@ -185,13 +190,16 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
-| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Jarvis-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `503 setup_error` |
-| POST | `/api/analysis/example` | | `200 View` (saved mode, no model call) | `409 analysis_running` |
-| POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running` |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Jarvis-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
+| POST | `/api/analysis/example` | | `200 View` (saved mode, no model call) | `409 analysis_running`, `409 chat_busy` |
+| POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_jarvis.json` | `409 nothing_to_save` (no result, error or incomplete) |
-| POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `500 decision_failed` |
+| POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `409 chat_busy`, `500 decision_failed` |
 | POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
 | GET | `/api/analysis/report` | | `200` attachment `rapport_jarvis.md` (`text/markdown`) | `403 approval_required` |
+| GET | `/api/analysis/chat` | | `200 ChatState` | |
+| POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
+| POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
 
 - `X-Jarvis-Filename`: the file name encoded with `encodeURIComponent` (UTF-8,
   e.g. `bilan%20soci%C3%A9t%C3%A9%202025.pdf`). The server decodes it and cleans it
@@ -199,8 +207,11 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
   valid UTF-8: `400 invalid_request`.
 - The PDF is read from the raw body into memory (never multipart, never written to
   disk), 5 MB and 20 pages max, checked with `check_upload` before any model call.
-- A new analysis clears the previous result and its decisions. A refused file
-  leaves the current state unchanged.
+- A new analysis clears the previous result, its decisions and the chat conversation.
+  A refused file leaves the current state unchanged.
+- The text extracted from the last uploaded PDF stays in the API memory (never on disk)
+  until the next analysis, a loaded analysis or the API stops, so the chat can read it
+  again. A saved analysis or the example has no document text.
 - The report exists only once the `exporter_rapport` action is approved, whatever
   the client does. A loaded saved analysis always has its actions back « en attente »
   (`agents/saved_analysis.py`): a human must approve again.
@@ -270,3 +281,84 @@ The frontend polls `GET /api/analysis` while `status` is `en_cours`.
 - `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
 - `pending[].status`: `en attente`, `approuvée`, `rejetée`. `trace[].event`: `ok`,
   `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
+
+## Chat about the finished analysis
+
+Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) and
+`backend/api_session.py` (memory, one question at a time). Tested in
+`jarvis_tests/test_chat.py` and `jarvis_tests/test_api_chat.py`. Text only, no streaming.
+
+### ChatState (`GET /api/analysis/chat`)
+
+```json
+{
+  "available": true,
+  "reason": null,
+  "busy": false,
+  "document_readable": true,
+  "max_chars": 1000,
+  "messages": [
+    {"role": "user", "text": "Quel est le point faible principal ?"},
+    {"role": "assistant", "text": "… (bilan.pdf, partie 1/1)", "tools": ["lire_document"]}
+  ]
+}
+```
+
+- `available`: `false` while an analysis runs, before any analysis, or when the analysis
+  stopped on an error (`result.error`); `reason` is then a French sentence to show. An
+  incomplete analysis can be discussed: the assistant is told it is incomplete.
+- `busy`: a question is running. The screen locks launching, loading and validating.
+- `document_readable`: `true` only after an analysis run by this API (its PDF text is
+  kept). `false` for a saved analysis or the example: `lire_document` is then not offered.
+- `messages`: the last 10 exchanges, oldest first. `tools` lists the tools that succeeded.
+
+### Ask (`POST /api/analysis/chat`)
+
+Request: `{"question": "..."}`, 1 to 1 000 characters once trimmed, no control character
+except line break and tab. Response `200`:
+
+```json
+{
+  "answer": {"role": "assistant", "text": "…", "tools": ["calculer"]},
+  "messages": [ … ],
+  "llm_calls": 2,
+  "total_tokens": 6100
+}
+```
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | Not JSON, no `question`, not a text, empty, over 1 000 characters, control character |
+| 413 | `payload_too_large` | Body over 8 KB |
+| 415 | `unsupported_media_type` | `Content-Type` is not `application/json` |
+| 409 | `analysis_running` | An analysis is running |
+| 409 | `no_analysis` | No analysis to discuss |
+| 409 | `analysis_failed` | The analysis stopped on an error |
+| 409 | `chat_busy` | A question is already running |
+| 429 | `rate_limited` | Groq quota still reached after the SDK retries; the question is not resent |
+| 502 | `provider_error` | Key refused, or the provider rejected the call |
+| 503 | `setup_error` | The chat model cannot be built (`.env`, missing key) |
+| 503 | `provider_unavailable` | Network failure or provider down |
+| 504 | `timeout` | The provider did not answer in time |
+| 500 | `internal_error` | Unexpected server error, no stack trace |
+
+A failed question is not stored: the screen keeps it in the input field.
+
+### Limits and guarantees
+
+| Item | Value |
+|---|---|
+| Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag`. Nothing else is registered: no tool records a finding, approves, rejects or exports |
+| Model calls per question | 3 at most (then a fixed message) |
+| Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
+| Memory sent to the model | last 3 exchanges, each answer cut to 800 characters |
+| Answer | `max_tokens` 1 024, `temperature` 0.2 |
+| Groq SDK retries | 2 per model call (own client). The application never resends a question |
+
+- The analysis (answer, findings with type, text, figure, formula, source, agent and the
+  fictitious flag, actions with their status, « rapport disponible », document names) goes
+  to the model as data, in its own message, one line per item. The PDF text is never put
+  in it: the model reads a part only through `lire_document`.
+- When `rechercher_rag` succeeded, the code adds a last line saying that the internal
+  extracts are fictitious demo data.
+- Neither the question nor the answer is logged (only lengths, tool names, tokens).

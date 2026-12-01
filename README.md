@@ -2,16 +2,17 @@
 
 Agentic analysis of a company balance sheet: the user uploads the balance sheet (PDF),
 agents say what is good, what is bad and what to do, each finding with its source, and
-the report export waits for a human approval. Built with Groq, FastAPI, React and
-Streamlit (fallback screen).
+the report export waits for a human approval. Once the analysis is done, the user can ask
+written questions about the report to a read-only assistant. Built with Groq, FastAPI, React
+and Streamlit (fallback screen).
 
 ## Project structure
 
 ```
 backend/
-  agents/             Agents, orchestrator, saved analyses, report (see agents/README.md)
+  agents/             Agents, orchestrator, saved analyses, report, report chat (see agents/README.md)
   api.py              API of the React screen (FastAPI, 127.0.0.1:8000)
-  api_session.py      The one analysis kept in memory by the API
+  api_session.py      The one analysis (and its chat conversation) kept in memory by the API
   app.py              Streamlit analysis screen (fallback)
   analysis_view.py    What the screens show, as pure functions
   llm_agent.py        LLM / VLM / STT calls
@@ -45,8 +46,9 @@ work without any key.
 `backend\requirements-rag.txt` adds `sentence-transformers` (with PyTorch) for
 the agents' internal search (`rechercher_rag`).
 The multilingual model (about 470 MB) is downloaded on the first search:
-run one search before the demo so it is cached. The tests do not need it
-(they use a fake embedder).
+run one search before the demo so it is cached. Even when it is cached, the first
+search of a process loads it: about 23 s measured on 2026-12-01 (no network). The
+tests do not need it (they use a fake embedder).
 
 ## Run the React analysis screen (Windows PowerShell)
 
@@ -81,10 +83,34 @@ Notes:
 - One analysis takes about 3 minutes on the free Groq tier (8 000 tokens per minute).
   It is never retried automatically. If the quota is reached, wait one minute and
   start it again yourself, or click « Essayer avec l'exemple fictif » (no model call).
-- The uploaded PDF stays in memory; nothing is written to disk. Its extracted text is sent
-  to Groq for the analysis: only upload fictitious data (the demo balance sheet is fictitious).
-- The API keeps the current analysis in memory: reloading the page resumes it,
-  restarting the API clears it.
+- The uploaded PDF is never written to disk. Its extracted text stays in the API memory
+  until the next analysis, until another analysis is loaded, or until the API stops, so the
+  chat can read it again. That text is sent to Groq for the analysis, and again each time
+  the chat reads a part of it: only upload fictitious data (the demo balance sheet is fictitious).
+- The API keeps the current analysis and its chat conversation in memory: reloading the
+  page resumes them, restarting the API clears them.
+
+## Chat about the report
+
+Once results are shown, the « Interroger Jarvis » button (bottom right) opens a side panel
+that answers written questions about the analysis (French, text only, no streaming). The panel
+is not modal: on a wide screen (1 100 px or more) it becomes a third column and the report
+narrows; on a narrow screen it takes the whole screen. Closing it (button or Escape) keeps the
+conversation, the draft and a pending question; an answer that arrives while it is closed is
+signalled on the button. Details: docs/API_CONTRACT.md (« Chat about the
+finished analysis ») and docs/DECISIONS.md (D14).
+
+- Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
+  run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
+  or change a finding, approve, reject or export: human approval stays a click.
+- Asked by its prompt only (not checked by the code): answer in French, cite sources, flag
+  fictitious data, say when the information is not available instead of making it up.
+- One question at a time (1 000 characters max). While it runs, launching, loading and
+  approving are locked. Not available while an analysis runs or after a failed analysis.
+- It uses its own Groq client: the Groq SDK may wait and retry a call twice, the application
+  never resends the question. If the quota is still reached, a readable message is shown
+  and the question stays in the input field. Right after an analysis, expect the quota to
+  slow the first answer down.
 
 ## Fallback: Streamlit screen
 
@@ -102,7 +128,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 548 tests, no network
+.\.venv\Scripts\python.exe -m pytest -q     # 715 tests, no network
 cd frontend
 npm run lint
 npm run build
