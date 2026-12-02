@@ -37,8 +37,8 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0)
   // Kept here so loading another analysis from the toolbar leaves the panel open
   const [chatOpen, setChatOpen] = useState(false)
-  // « Nouveau bilan » : on revient à l'accueil. Le serveur garde l'analyse précédente,
-  // on ne l'affiche simplement plus (un rechargement de la page la remontre).
+  // « Nouveau bilan »: back to the welcome screen. The server keeps the previous analysis,
+  // it is simply no longer shown (reloading the page shows it again).
   const [home, setHome] = useState(false)
   const savedInput = useRef<HTMLInputElement>(null)
   const previousStatus = useRef<View['status'] | null>(null)
@@ -88,7 +88,7 @@ export default function App() {
 
   const running = view?.status === 'en_cours'
   const locked = running || busy || chatBusy
-  // À l'accueil, on fait comme s'il n'y avait pas encore de résultat
+  // On the welcome screen, act as if there were no result yet
   const result = home ? null : (view?.result ?? null)
   const hasChat = view !== null && !running && result !== null
 
@@ -136,12 +136,12 @@ export default function App() {
     act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow() })))
 
   const newConversation = () => {
-    setHome(false)   // une analyse chargée s'affiche, même depuis l'accueil
+    setHome(false)   // a loaded analysis is shown, even from the welcome screen
     setVisas({})
     setChatKey((k) => k + 1)
   }
 
-  // Retour à l'accueil : PDF, messages et chat repartent de zéro
+  // Back to the welcome screen: PDF, messages and chat start from scratch
   const goHome = () => {
     setHome(true)
     setFile(null)
@@ -166,15 +166,15 @@ export default function App() {
   } else hero = <EmptyHero />
 
   return (
-    // Sur tous les écrans, la page défile en entier, comme la maquette
+    // On every screen, the whole page scrolls, like the mock-up
     <div className="app">
-      {/* 1. Halos décoratifs du fond */}
+      {/* 1. Decorative background halos */}
       <div className="ambient ambient--one" aria-hidden="true" />
       <div className="ambient ambient--two" aria-hidden="true" />
       <div className="workspace">
         <header className="band">
           <div className="bar">
-            {/* 2. Logo + nom du produit */}
+            {/* 2. Logo + product name */}
             <p className="brand">
               <span className="brand__mark" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24">
@@ -238,7 +238,7 @@ export default function App() {
             <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch} />
           )}
 
-          {/* 3. Pied de page */}
+          {/* 3. Footer */}
           <footer className="footer">
             <p>© {new Date().getFullYear()} Jarvis</p>
             <p>Rien n’est exporté sans votre accord.</p>
@@ -248,11 +248,11 @@ export default function App() {
         {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
       </div>
 
-      {/* 4. Chat : bulle flottante en bas à droite, panneau flottant au-dessus */}
-      {/* La bulle est toujours là, comme dans la maquette. Avant les résultats, le serveur répond
-          « Lancez une analyse… ». La clé change quand les résultats arrivent : le chat est recréé
-          et relit son état (il ne le lit qu'une fois, au montage). */}
-      {/* Après « Nouveau bilan », pas de chat sur l'analyse qu'on vient de quitter */}
+      {/* 4. Chat: floating bubble at the bottom right, floating panel above it */}
+      {/* The bubble is always there, like in the mock-up. Before the results, the server answers
+          « Lancez une analyse… ». The key changes when the results arrive: the chat is created again
+          and reads its state again (it reads it only once, on mount). */}
+      {/* After « Nouveau bilan », no chat about the analysis that was just left */}
       {view !== null && !home && (
         <Chat key={hasChat ? `pret-${chatKey}` : 'attente'} disabled={running || busy} onBusy={setChatBusy}
           open={chatOpen} onOpenChange={setChatOpen} />

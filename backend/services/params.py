@@ -5,10 +5,10 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ParamLimits:
-    """Bornes et valeurs par défaut des réglages de génération.
+    """Bounds and default values of the generation settings.
 
-    Ces valeurs viendront de Settings (JAR-09) ; elles ont ici des défauts
-    raisonnables pour que le module fonctionne seul.
+    These values will come from Settings (JAR-09); here they have sensible
+    defaults so that the module works on its own.
     """
     default_temperature: float = 0.7
     min_temperature: float = 0.0
@@ -19,48 +19,48 @@ class ParamLimits:
 
 
 def _clamp(value: float, low: float, high: float) -> float:
-    """Ramène ``value`` entre ``low`` et ``high``."""
+    """Bring ``value`` back between ``low`` and ``high``."""
     return max(low, min(value, high))
 
 
-# Bornes par défaut, créées une seule fois (et non dans la signature de fonction)
+# Default bounds, created only once (and not in the function signature)
 DEFAULT_LIMITS = ParamLimits()
 
 
 def _is_number(value: Any) -> bool:
-    """Vrai pour int et float finis, faux pour bool, inf, nan et entier géant."""
+    """True for finite int and float, false for bool, inf, nan and huge integers."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         return False
     try:
         return math.isfinite(value)
-    except OverflowError:  # entier trop grand pour un float, ex. 10**400
+    except OverflowError:  # integer too large for a float, e.g. 10**400
         return False
 
 
 @dataclass(frozen=True)
 class GenerationParams:
-    """Réglages d'une requête au LLM, toujours dans les bornes.
+    """Settings of one LLM request, always within the bounds.
 
-    Requête vide : valeurs par défaut.
+    Empty request: default values.
 
     >>> GenerationParams.from_request(None)
     GenerationParams(temperature=0.7, max_tokens=1024)
     >>> GenerationParams.from_request({})
     GenerationParams(temperature=0.7, max_tokens=1024)
 
-    Valeurs hors bornes : ramenées aux bornes.
+    Out-of-bounds values: brought back to the bounds.
 
     >>> GenerationParams.from_request({"temperature": 5, "max_tokens": 999999})
     GenerationParams(temperature=2.0, max_tokens=4096)
     >>> GenerationParams.from_request({"temperature": -1, "max_tokens": 0})
     GenerationParams(temperature=0.0, max_tokens=1)
 
-    Valeurs valides : gardées telles quelles.
+    Valid values: kept as they are.
 
     >>> GenerationParams.from_request({"temperature": 0.2, "max_tokens": 300})
     GenerationParams(temperature=0.2, max_tokens=300)
 
-    Valeurs invalides (texte, booléen) : valeur par défaut.
+    Invalid values (text, boolean): default value.
 
     >>> GenerationParams.from_request({"temperature": "chaud", "max_tokens": True})
     GenerationParams(temperature=0.7, max_tokens=1024)
@@ -69,7 +69,7 @@ class GenerationParams:
     >>> GenerationParams.from_request({"max_tokens": 10**400}).max_tokens
     1024
 
-    Bornes personnalisées (par exemple venues de Settings) :
+    Custom bounds (for example coming from Settings):
 
     >>> petites = ParamLimits(max_max_tokens=200)
     >>> GenerationParams.from_request({"max_tokens": 500}, petites).max_tokens
@@ -84,7 +84,7 @@ class GenerationParams:
         request: dict[str, Any] | None,
         limits: ParamLimits = DEFAULT_LIMITS,
     ) -> "GenerationParams":
-        """Construit les réglages à partir de la requête, bornés par ``limits``."""
+        """Build the settings from the request, bounded by ``limits``."""
         request = request or {}
 
         temperature = request.get("temperature")
@@ -106,7 +106,7 @@ class GenerationParams:
         return cls(temperature=temperature, max_tokens=max_tokens)
 
     def as_api_kwargs(self) -> dict[str, float | int]:
-        """Paramètres prêts à passer à client.chat.completions.create(...).
+        """Parameters ready to pass to client.chat.completions.create(...).
 
         >>> GenerationParams(temperature=0.2, max_tokens=300).as_api_kwargs()
         {'temperature': 0.2, 'max_tokens': 300}

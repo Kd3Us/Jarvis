@@ -99,7 +99,7 @@ export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
     )
   }
 
-  // Le bouton est dans la zone cliquable : on arrête le clic ici pour ne pas ouvrir la fenêtre deux fois
+  // The button is inside the clickable zone: the click stops here so the dialog does not open twice
   function openFromButton(event: MouseEvent) {
     event.stopPropagation()
     input.current?.click()
@@ -107,10 +107,10 @@ export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
 
   return (
     <>
-      {/* 1. Le champ fichier reste hors de la zone, pour que son clic ne remonte pas jusqu'à elle */}
+      {/* 1. The file input stays outside the zone, so that its click does not bubble up to it */}
       {picker}
 
-      {/* 2. Toute la zone est cliquable à la souris ; au clavier, on passe par le bouton */}
+      {/* 2. The whole zone is clickable with the mouse; with the keyboard, the button is used */}
       <div className={`drop${over ? ' is-over' : ''}${file ? ' has-file' : ''}${disabled ? ' is-disabled' : ''}`}
         {...dropHandlers}
         onClick={() => {

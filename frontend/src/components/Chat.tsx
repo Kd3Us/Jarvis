@@ -33,7 +33,7 @@ function problemOf(error: unknown): Problem {
   return { code: 'unknown', message: 'Une erreur inattendue est survenue. Rechargez la page.' }
 }
 
-// 1. Icônes (reprises de la maquette)
+// 1. Icons (taken from the mock-up)
 function ChatIcon() {
   // A speech bubble with three dots
   return (
@@ -185,7 +185,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
 
   return (
     <>
-      {/* 2. Bulle ronde en bas à droite : ouvre le panneau */}
+      {/* 2. Round bubble at the bottom right: opens the panel */}
       <button
         ref={tab}
         type="button"
@@ -223,7 +223,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
           }
         }}
       >
-        {/* 3. En-tête foncé du panneau */}
+        {/* 3. Dark header of the panel */}
         <header className="chat-panel__head">
           <div className="chat-panel__who">
             <span className="chat-panel__avatar" aria-hidden="true"><SparkIcon /></span>
@@ -289,7 +289,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
-                      {/* 4. Bulles : vous à droite, Jarvis à gauche */}
+                      {/* 4. Bubbles: you on the right, Jarvis on the left */}
                       <p className="visually-hidden">{message.role === 'user' ? 'Vous' : 'Jarvis'}</p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}
@@ -332,7 +332,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
               event.preventDefault()
               void send()
             }}>
-              {/* 5. Champ + bouton d'envoi dans la même boîte */}
+              {/* 5. Field + send button in the same box */}
               <label htmlFor="chat-question" className="visually-hidden">Votre question</label>
               <div className="chat__box">
                 <textarea

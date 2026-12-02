@@ -127,7 +127,7 @@ textarea {
   cursor: not-allowed;
 }
 
-/* --- Boutons « pilule » de l'en-tête ------------------------------------------------------ */
+/* --- Pill buttons of the header ----------------------------------------------------------- */
 
 .tool {
   display: inline-flex;

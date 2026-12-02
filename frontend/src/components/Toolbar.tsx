@@ -31,7 +31,7 @@ export function Toolbar(props: Props) {
   const { file, locked, showPdf, canSave, showHome } = props
   return (
     <nav className="toolbar" aria-label="Dossier">
-      {/* 1. Retour à l'accueil, après une analyse réussie ou arrêtée */}
+      {/* 1. Back to the welcome screen, after a successful or stopped analysis */}
       {showHome && (
         <>
           <button type="button" className="tool" disabled={locked} onClick={props.onHome}>

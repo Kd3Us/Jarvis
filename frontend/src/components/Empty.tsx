@@ -20,7 +20,7 @@ function ArrowIcon() {
 export function EmptyHero() {
   return (
     <div className="hero hero--welcome">
-      {/* 1. Titre et texte d'introduction */}
+      {/* 1. Title and introduction text */}
       <div>
         <p className="kicker">
           <span className="kicker__dot" aria-hidden="true" />
@@ -36,7 +36,7 @@ export function EmptyHero() {
         </p>
       </div>
 
-      {/* 2. Encadré « La méthode Jarvis » (écran large seulement) */}
+      {/* 2. « La méthode Jarvis » box (wide screen only) */}
       <aside className="method hero__aside">
         <p className="method__label">La méthode Jarvis</p>
         <p className="method__quote">« Pas de conclusion sans preuve. »</p>
@@ -63,7 +63,7 @@ export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
     <section className="welcome" aria-labelledby="welcome-title">
       <h2 id="welcome-title" className="visually-hidden">Déposer le bilan</h2>
 
-      {/* 1. La carte de dépôt */}
+      {/* 1. The upload card */}
       <div className="sheet">
         <div className="sheet__head">
           <p className="sheet__step">
@@ -79,7 +79,7 @@ export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
         </button>
       </div>
 
-      {/* 2. La légende : les trois types de constats */}
+      {/* 2. The legend: the three types of findings */}
       <div className="grammar">
         <p className="grammar__title">La grammaire Jarvis</p>
         <ul className="legend" aria-label="Lecture des constats">

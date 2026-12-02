@@ -19,7 +19,7 @@
 
 /* --- Band ---------------------------------------------------------------------------------- */
 
-/* 1. Halos du fond (derrière tout le reste) */
+/* 1. Background halos (behind everything else) */
 .ambient {
   position: fixed;
   z-index: -1;
@@ -45,7 +45,7 @@
   background: radial-gradient(circle, rgba(217, 232, 224, 0.56) 0%, rgba(248, 250, 249, 0) 68%);
 }
 
-/* 2. En-tête clair */
+/* 2. Light header */
 .band {
   flex: none;
   color: var(--ink);
@@ -172,7 +172,7 @@
   display: none;
 }
 
-/* 4. Pied de page, toujours en bas de la note */
+/* 4. Footer, always at the bottom of the note */
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -234,9 +234,9 @@
   }
 }
 
-/* --- Accueil (maquette Figma) ------------------------------------------------------------ */
+/* --- Welcome screen (Figma mock-up) ------------------------------------------------------ */
 
-/* 1. Titre à gauche, encadré « La méthode Jarvis » à droite */
+/* 1. Title on the left, « La méthode Jarvis » box on the right */
 .hero--welcome {
   grid-template-columns: minmax(0, 1fr) 17rem;
   align-items: end;
@@ -286,7 +286,7 @@
   letter-spacing: -0.045em;
 }
 
-/* « Jarvis vous l'explique. » en italique, souligné d'un trait à la main */
+/* « Jarvis vous l'explique. » in italics, underlined with a hand-drawn stroke */
 .hero__accent {
   position: relative;
   display: block;
@@ -311,7 +311,7 @@
   line-height: 1.75;
 }
 
-/* 2. Encadré « La méthode Jarvis » */
+/* 2. « La méthode Jarvis » box */
 .method {
   position: relative;
   padding-left: 1.4rem;
@@ -373,7 +373,7 @@
   background: #9bb9ae;
 }
 
-/* 3. Écrans plus petits */
+/* 3. Smaller screens */
 @media (max-width: 1023px) {
   .hero--welcome {
     grid-template-columns: minmax(0, 1fr);
@@ -383,7 +383,7 @@
     display: none;
   }
 
-  /* Le chronomètre reste visible, sous le titre */
+  /* The stopwatch stays visible, under the title */
   .method--clock {
     display: block;
   }

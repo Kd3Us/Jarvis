@@ -5,18 +5,18 @@ from pypdf.errors import FileNotDecryptedError, PdfReadError
 
 
 class UnreadablePdfError(Exception):
-    """Erreur levée quand on ne peut pas extraire le texte d'un PDF."""
+    """Error raised when the text of a PDF cannot be extracted."""
 
 
 class PdfTextExtractor:
-    PDF_SIGNATURE = b"%PDF" 
+    PDF_SIGNATURE = b"%PDF"
 
     def extract_text(self, file_bytes):
-        # On accepte qu'un seul format -> PDF
+        # Only one format is accepted -> PDF
         if not file_bytes.startswith(self.PDF_SIGNATURE):
             raise UnreadablePdfError("Ce fichier n'est pas un PDF. Seul le format PDF est accepté.")
 
-        # Lire page par page
+        # Read page by page
         try:
             reader = PdfReader(io.BytesIO(file_bytes))
             text = ""
@@ -29,7 +29,7 @@ class PdfTextExtractor:
         except PdfReadError:
             raise UnreadablePdfError("Ce PDF est corrompu ou endommagé, impossible de le lire.")
 
-        # si y'a PDF mais pas de texte (ex : pdf avec que des images), on lève une erreur
+        # A PDF without any text (e.g. a PDF with only images) raises an error
         if text.strip() == "":
             raise UnreadablePdfError("Ce PDF ne contient pas de texte lisible.")
 
