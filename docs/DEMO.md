@@ -32,6 +32,8 @@ La veille :
       l'analyse précédente gardée en mémoire.
 - [ ] Terminal 2 : `cd frontend`, puis `npm run preview`.
 - [ ] Ouvrir http://127.0.0.1:5173 : l'écran affiche « Analyse du bilan d'une entreprise ».
+      Pour montrer la trace à 3:55 sans recharger, ouvrir plutôt http://127.0.0.1:5173/?debug=1 :
+      « Détails techniques » n'apparaît qu'avec ce paramètre.
 - [ ] `data\bilan.pdf` est prêt dans l'explorateur de fichiers, pour le glisser.
 - [ ] `docs\ARCHITECTURE.md` est ouvert sur GitHub dans un autre onglet (schéma).
 - [ ] Aucune analyse réelle ni question au chat dans les 2 minutes précédentes (quota par minute).
@@ -44,20 +46,23 @@ La veille :
 | Temps | Pilote | Voix |
 |---|---|---|
 | 0:00 | Écran d'accueil affiché. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé à Groq : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
-| 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, agent courant, appels par agent. | « Comptez environ 3 minutes : nous sommes sur l'offre gratuite de Groq, limitée à 8 000 tokens par minute. » |
+| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
+| 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, la phrase « En ce moment » (« Je lis votre bilan… », « Je calcule vos ratios financiers… »), puis les étapes terminées, cochées. Elle suit les vrais événements de l'API, rien n'est annoncé à l'avance. | « Cela prend en général entre 2 et 3 minutes. L'écran dit ce que Jarvis fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
 | 1:00 | Bascule sur l'onglet `ARCHITECTURE.md`, schéma 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
 | 2:00 | Reste sur l'onglet, section 5 « Garde-fous ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
 | 2:45 | Revient sur l'écran Jarvis. Attend la fin. | « Interne et Benchmark tournent encore sur des données fictives : regardez comment le code les signale. » |
-| ~3:30 | Résultats affichés. Montre le titre du bandeau (il ne fait que compter les constats), le bandeau hachuré « Données fictives » en tête de note, puis « Synthèse et limites » sous les trois sections. | « Trois sections. La dernière ligne sur les données fictives est ajoutée par le code, pas par le modèle. » |
-| 3:45 | Montre la source d'un constat de Bilan. Puis un constat avec le badge « Fictif ». | « Chaque constat a sa source : le document et la partie lue. » |
-| 3:55 | Déplie **Trace des agents et des outils** (voir 2.1). Montre une ligne `calculer` de Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
-| 4:10 | Dans la barre « Validation humaine », en bas de l'écran, clique **Approuver** : la barre affiche « Approuvé » et le bouton **Télécharger le rapport (Markdown)**. Clique-le. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
+| ~3:30 | Résultats affichés. Montre le titre du bandeau (il ne fait que compter les constats), puis « Synthèse et limites » sous les trois sections. | « Trois sections. La dernière ligne sur les données fictives est ajoutée par le code, pas par le modèle. » |
+| 3:45 | Montre la source d'un constat de Bilan. Puis un constat d'Interne avec le petit badge « Fictif » (survol : « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source : le document et la partie lue. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
+| 3:55 | « Détails techniques » n'apparaît qu'avec `?debug=1` dans l'adresse : si besoin, ajoute-le (http://127.0.0.1:5173/?debug=1) et recharge, l'API garde l'analyse. En bas de la note, déplie **Détails techniques**, puis montre la **Trace des agents et des outils** (voir 2.1) et une ligne `calculer` de Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
+| 4:10 | Dans la barre du bas « Votre accord est requis pour générer le rapport », clique **Approuver et générer** : la barre affiche « Approuvé » et le bouton **Télécharger le rapport (Markdown)**. Clique-le. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
 | 4:25 | Clique **Interroger Jarvis**, à droite dans le bandeau du haut : le panneau s'ouvre à droite, le rapport reste lisible. Clique la première question suggérée, appuie sur Entrée (voir 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
 | ~4:45 | Montre la réponse et la source entre parenthèses. | « Citer ses sources et dire quand une information manque, c'est son prompt qui le demande, le code ne le vérifie pas. Ce que le code garantit, c'est qu'il ne touche à rien. » |
 | 4:55 | Fin. | « Questions ? » |
 
 ### 2.1 Quoi montrer dans la trace
+
+La trace n'est visible qu'en ajoutant `?debug=1` à l'adresse (http://127.0.0.1:5173/?debug=1),
+dans « Détails techniques », en bas de la note. Sans ce paramètre, l'écran n'en montre rien.
 
 - Chaque ligne est écrite **à la fin** de son appel : les outils d'un agent apparaissent
   avant la ligne `orchestrateur` / `agent_<nom>` qui l'a lancé.
@@ -77,8 +82,10 @@ La veille :
   constat et le dit (pas de repli fictif).
 - Ligne `synthese` / `exporter_rapport` avec l'événement `en attente` : l'export n'a pas été
   exécuté. Après l'approbation, une ligne `approuvée` s'ajoute.
-- Une ligne `erreur`, si elle apparaît (signalée en haut dans « Erreurs dans la trace ») :
-  l'erreur a été renvoyée au modèle, qui a continué. Ce n'est pas un plantage.
+- Une ligne `erreur`, si elle apparaît (listée en tête des « Détails techniques », avec `?debug=1`, jamais en
+  alerte en haut de la note) : l'erreur a été renvoyée au modèle, qui a continué. Ce n'est
+  pas un plantage. Si l'analyse est vraiment incomplète, l'avis « Analyse partielle »
+  s'affiche en haut.
 - Le résumé de la trace donne le nombre d'appels au modèle et de tokens.
 
 ### 2.2 La séquence de chat
@@ -91,9 +98,9 @@ La veille :
 - Si le panneau est fermé quand la réponse arrive, le bouton affiche le tampon « Réponse prête ».
 - L'écran affiche « Jarvis réfléchit… » pendant l'attente. Juste après l'analyse, le quota
   Groq peut ralentir la réponse : le SDK réessaie au plus 2 fois, puis l'écran affiche
-  « Quota Groq atteint ». La question reste dans le champ.
-- Pas de réponse à 4:50, ou bannière de quota : dire « le quota par minute est atteint,
-  c'est la limite de l'offre gratuite », et conclure. Ne pas renvoyer la question pendant la démo.
+  « Service très sollicité ». La question reste dans le champ.
+- Pas de réponse à 4:50, ou bannière « Service très sollicité » : dire « le service d'analyse
+  est très sollicité en ce moment, on reprendra la question après », et conclure. Ne pas renvoyer la question pendant la démo.
 - Pendant la question, « Lancer l'analyse », les chargements et la validation sont grisés :
   c'est voulu (une seule action à la fois).
 
@@ -107,8 +114,7 @@ La veille :
   [ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles).
 - **« Où partent les données du bilan ? »** Le PDF n'est jamais écrit sur disque. Son texte
   extrait reste en mémoire de l'API jusqu'à la prochaine analyse (pour le chat), et il est
-  envoyé à Groq, le fournisseur du modèle, pour l'analyse puis à chaque relecture par le
-  chat. Les données de démo sont fictives. Voir [DECISIONS.md D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages).
+  envoyé au service d'analyse pour l'analyse, puis à chaque relecture par le chat. Les données de démo sont fictives. Voir [DECISIONS.md D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages).
 - **« Le chat peut-il valider l'export ? »** Non, et c'est garanti par le code : son registre
   ne contient que trois outils de lecture ([DECISIONS.md D14](DECISIONS.md#d14-chat-texte-sur-le-compte-rendu-en-lecture-seule)).
 - **« Les défauts connus ? »** Ils sont listés dans la même section : défauts de l'agent
@@ -116,8 +122,10 @@ La veille :
 
 ## 3. Plan de secours
 
-À utiliser dans cet ordre, dès que l'un des cas suivants se présente : la bannière « Quota
-Groq atteint », l'analyse pas finie à 3:45, ou une erreur affichée.
+À utiliser dans cet ordre, dès que l'un des cas suivants se présente : la bannière « Service
+très sollicité » (quota Groq), l'analyse pas finie à 3:45, ou une erreur affichée. Les
+panneaux d'erreur de quota, de crédit ou d'accès ont aussi un bouton **Ouvrir une analyse
+enregistrée**, qui fait la même chose que l'étape 1.
 
 1. **Analyse enregistrée** : dans la barre du haut, cliquer **Charger une analyse** et
    choisir `..\analyse_demo.json`. Dire : « Voici la même analyse, enregistrée

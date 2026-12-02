@@ -89,7 +89,7 @@ class AnalysisSession:
                 end = time.monotonic() if self.status == STATUS_RUNNING else self._finished
                 elapsed = end - self._started
             return {"status": self.status, "document_name": self.document_name,
-                    "progress": list(self.progress), "result": self.result,
+                    "progress": [dict(step) for step in self.progress], "result": self.result,
                     "elapsed_s": round(max(elapsed, 0.0), 1)}
 
     @property
@@ -143,9 +143,17 @@ class AnalysisSession:
         with self._lock:
             self.progress.append({"agent": agent, "call_number": call_number})
 
+    def _on_tools(self, call_number: int, tools: list[str]) -> None:
+        """Add the tools the model asked for to its progress entry (absent until it answers)."""
+        with self._lock:
+            for step in reversed(self.progress):
+                if step["call_number"] == call_number:
+                    step["tools"] = list(tools)
+                    return
+
     def _run(self, name: str, data: bytes, llm: LLMProvider) -> None:
         try:
-            progress = ProgressLLM(llm, self._on_progress)
+            progress = ProgressLLM(llm, self._on_progress, on_tools=self._on_tools)
             roles = self._llm_for_role
             llm_for_role = (lambda role: progress.wrap(roles(role))) if roles is not None else None
             result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role)

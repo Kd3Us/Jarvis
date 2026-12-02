@@ -82,6 +82,7 @@ export interface View {
   status: Status
   elapsed_s: number
   document: { name: string } | null
-  progress: { agent: string; call_number: number }[]
+  // `tools`: the tools the model asked for in its answer; absent while the call runs
+  progress: { agent: string; call_number: number; tools?: string[] }[]
   result: Result | null
 }

@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, askChat, getChat, resetChat } from '../api'
+import { chatError } from '../errors'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
 
@@ -252,10 +253,10 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
             <p className="muted">{state.reason}</p>
           ) : (
             <>
-              <p className="chat-panel__label">Conversation confidentielle</p>
+              <p className="chat-panel__label">Conversation</p>
               <p className="muted small">
                 Jarvis répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat,
-                ni valider, ni exporter : la validation reste un clic, dans la barre « Validation humaine ».
+                ni valider, ni exporter : la validation reste un clic, dans la barre du bas.
               </p>
               {!state.document_readable && (
                 <p className="chat-panel__note small">
@@ -312,8 +313,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 <div className="notice chat__waiting" role="status">
                   <p className="notice__title">Jarvis réfléchit…</p>
                   <p className="small">
-                    La première recherche dans les données internes peut prendre une trentaine de secondes,
-                    et le quota Groq peut ralentir la réponse.
+                    La première recherche dans les données internes peut prendre une trentaine de secondes.
                   </p>
                 </div>
               )}
@@ -322,10 +322,8 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
             {problem && (
               <div className={`notice ${problem.code === 'rate_limited' ? 'notice--quota' : 'notice--error'}`}
                 role="alert">
-                <p className="notice__title">
-                  {problem.code === 'rate_limited' ? 'Quota Groq atteint' : 'Question non traitée'}
-                </p>
-                <p className="small">{problem.message}</p>
+                <p className="notice__title">{chatError(problem.code, problem.message).title}</p>
+                <p className="small">{chatError(problem.code, problem.message).message}</p>
                 <p className="small">Votre question est restée dans le champ.</p>
               </div>
             )}

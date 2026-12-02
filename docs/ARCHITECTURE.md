@@ -130,7 +130,9 @@ pipeline n'est écrit en Python.
 | L'agent est choisi d'après la `description` de sa fiche, lue par l'orchestrateur. | `SPEC["description"]` de chaque spécialiste |
 
 Conséquence : deux analyses du même PDF peuvent suivre des chemins différents. La trace
-(écran, section « Trace des agents et des outils ») montre le chemin réellement suivi.
+(écran, section « Trace des agents et des outils », dans « Détails techniques », visible
+seulement avec `?debug=1` dans l'adresse, ex. http://127.0.0.1:5173/?debug=1) montre le
+chemin réellement suivi.
 
 ## 5. Garde-fous
 

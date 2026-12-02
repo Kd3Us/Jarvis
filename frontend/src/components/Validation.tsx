@@ -5,7 +5,16 @@ import { REPORT_URL } from '../api'
 import { argumentsLine } from '../format'
 import type { PendingAction, Result } from '../types'
 
-const TOOL_LABEL: Record<string, string> = { exporter_rapport: 'Export du rapport' }
+const TOOL_LABEL: Record<string, string> = { exporter_rapport: 'Rapport' }
+
+// « synthese » → « Synthèse »: the step that asked, kept for traceability
+const AGENT_LABEL: Record<string, string> = {
+  synthese: 'Synthèse',
+  bilan: 'Bilan',
+  interne: 'Interne',
+  benchmark: 'Benchmark',
+  orchestrateur: 'Orchestrateur',
+}
 
 interface Props {
   result: Result
@@ -34,7 +43,7 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
   const label = TOOL_LABEL[action.tool] ?? action.tool
   const titleId = `decision-${action.index}`
   const args = argumentsLine(action.arguments)
-  const detail = `Demandé par l’agent ${action.agent}. ${args.charAt(0).toUpperCase()}${args.slice(1)}.`
+  const detail = `Demandé par l’étape ${AGENT_LABEL[action.agent] ?? action.agent} · ${args}.`
   const at = visa ? ` à ${visa}` : ''
 
   if (action.status === 'en attente') {
@@ -42,8 +51,8 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
       <li className="decision__row decision__row--pending" aria-labelledby={titleId}>
         <span className="decision__icon"><ClockIcon /></span>
         <p className="decision__text">
-          <strong id={titleId}>Validation humaine : {label.toLowerCase()} attend votre accord</strong>
-          <span>{detail} Le rapport se télécharge une fois l’export approuvé.</span>
+          <strong id={titleId}>Votre accord est requis pour générer le rapport</strong>
+          <span>{detail} Le rapport n’est créé qu’après votre accord.</span>
         </p>
         <div className="decision__buttons">
           <button type="button" className="button" disabled={locked} onClick={() => onDecide(action.index, 'reject')}>
@@ -51,7 +60,7 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
           </button>
           <button type="button" className="button button--primary" disabled={locked}
             onClick={() => onDecide(action.index, 'approve')}>
-            Approuver
+            Approuver et générer
           </button>
         </div>
       </li>
@@ -93,7 +102,7 @@ export function Validation({ result, locked, visas, onDecide }: Props) {
   const waiting = result.pending.some((a) => a.status === 'en attente')
   return (
     <section className={`decision${waiting ? ' decision--waiting' : ''}`} aria-labelledby="decision-title">
-      <h2 id="decision-title" className="visually-hidden">Validation humaine</h2>
+      <h2 id="decision-title" className="visually-hidden">Votre validation</h2>
       <ul className="decision__list">
         {result.pending.map((action) => (
           <DecisionRow key={action.index} action={action} result={result} locked={locked}

@@ -70,7 +70,7 @@ export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
             <span className="sheet__num">ÉTAPE 01</span>
             <span className="sheet__name">Document source</span>
           </p>
-          <p className="sheet__tag">PDF / confidentiel</p>
+          <p className="sheet__tag">PDF</p>
         </div>
         <DropZone variant="large" file={file} disabled={busy} onFile={onFile} onRefuse={onRefuse} />
         <button type="button" className="sheet__launch" disabled={!file || busy} onClick={onLaunch}>
