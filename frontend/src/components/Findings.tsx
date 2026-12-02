@@ -1,10 +1,7 @@
+import { inReadingOrder, plural, sectionId } from '../format'
+import { SECTION_TITLE } from '../labels'
 import type { Finding, FindingGroup } from '../types'
-import { SIGN_LABEL } from '../labels'
 import { Sign } from './Sign'
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count > 1 ? 's' : ''}`
-}
 
 function FictiveBadge() {
   return (
@@ -15,9 +12,19 @@ function FictiveBadge() {
   )
 }
 
-function FindingRow({ finding }: { finding: Finding }) {
+function FindingItem({ finding }: { finding: Finding }) {
   return (
     <li className="finding">
+      <div className="finding__figure">
+        {finding.chiffre ? (
+          <p className="figure">
+            <span className="visually-hidden">Chiffre : </span>
+            {finding.chiffre}
+          </p>
+        ) : (
+          <p className="figure figure--none">Sans chiffre</p>
+        )}
+      </div>
       <div className="finding__body">
         <p className="finding__text">{finding.texte}</p>
         <dl className="finding__meta">
@@ -28,30 +35,17 @@ function FindingRow({ finding }: { finding: Finding }) {
               <span className="finding__source">{finding.source_affichee}</span>
             </dd>
           </div>
+          {finding.formule && (
+            <div>
+              <dt>Formule</dt>
+              <dd className="finding__formula">{finding.formule}</dd>
+            </div>
+          )}
           <div>
             <dt>Agent</dt>
             <dd>{finding.agent}</dd>
           </div>
         </dl>
-      </div>
-      <div className="finding__figure">
-        {finding.chiffre ? (
-          <p className="figure">
-            <span className="visually-hidden">Chiffre : </span>
-            {finding.chiffre}
-          </p>
-        ) : (
-          <p className="figure figure--none">
-            <span aria-hidden="true">—</span>
-            <span className="visually-hidden">Pas de chiffre</span>
-          </p>
-        )}
-        {finding.formule && (
-          <p className="formula">
-            <span className="visually-hidden">Formule : </span>
-            {finding.formule}
-          </p>
-        )}
       </div>
     </li>
   )
@@ -59,26 +53,31 @@ function FindingRow({ finding }: { finding: Finding }) {
 
 export function Findings({ groups }: { groups: FindingGroup[] }) {
   return (
-    <div className="ledger">
-      {groups.map((group) => (
-        <section key={group.type} className={`ledger__group ledger__group--${group.type}`}
-          aria-labelledby={`group-${group.type}`}>
-          <header className="ledger__head">
-            <Sign type={group.type} />
-            <h3 id={`group-${group.type}`}>{SIGN_LABEL[group.type]}</h3>
-            <span className="ledger__count">{plural(group.findings.length, 'constat')}</span>
-          </header>
-          {group.findings.length === 0 ? (
-            <p className="ledger__empty">Aucun constat.</p>
-          ) : (
-            <ul className="ledger__rows">
-              {group.findings.map((finding, i) => (
-                <FindingRow key={i} finding={finding} />
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
-    </div>
+    <>
+      {inReadingOrder(groups).map((group) => {
+        const count = group.findings.length
+        return (
+          <section key={group.type} id={sectionId(group.type)} className={`section section--${group.type}`}
+            aria-labelledby={`${sectionId(group.type)}-title`} tabIndex={-1}>
+            <header className="section__head">
+              <Sign type={group.type} />
+              <h2 id={`${sectionId(group.type)}-title`}>{SECTION_TITLE[group.type]}</h2>
+              <span className="section__count">
+                {group.type === 'action' ? plural(count, 'action', 'actions') : plural(count, 'constat', 'constats')}
+              </span>
+            </header>
+            {count === 0 ? (
+              <p className="section__empty">Aucun constat.</p>
+            ) : (
+              <ul className="findings">
+                {group.findings.map((finding, i) => (
+                  <FindingItem key={i} finding={finding} />
+                ))}
+              </ul>
+            )}
+          </section>
+        )
+      })}
+    </>
   )
 }

@@ -82,7 +82,7 @@ Notes:
 - Use http://127.0.0.1:5173 or http://localhost:5173: the API refuses any other origin.
 - One analysis takes about 3 minutes on the free Groq tier (8 000 tokens per minute).
   It is never retried automatically. If the quota is reached, wait one minute and
-  start it again yourself, or click « Essayer avec l'exemple fictif » (no model call).
+  start it again yourself, or click « Exemple fictif » in the top bar (no model call).
 - The uploaded PDF is never written to disk. Its extracted text stays in the API memory
   until the next analysis, until another analysis is loaded, or until the API stops, so the
   chat can read it again. That text is sent to Groq for the analysis, and again each time
@@ -90,9 +90,31 @@ Notes:
 - The API keeps the current analysis and its chat conversation in memory: reloading the
   page resumes them, restarting the API clears them.
 
+## Screen layout
+
+- **Top band** (dark blue): the toolbar, then the summary of the current screen.
+  - Toolbar, right of « Jarvis »: « Déposer un PDF » (click, or drop the PDF on it),
+    « Lancer l'analyse », « Exemple fictif », « Charger une analyse » (saved JSON) and
+    « Enregistrer l'analyse » (saved JSON, once an analysis can be saved). On the welcome
+    screen, the PDF is dropped in the large zone of the page, which has its own
+    « Lancer l'analyse » and « Essayer avec l'exemple fictif » buttons.
+  - Summary: on results, the title only counts the findings (« 3 points de vigilance,
+    2 points forts et 2 actions proposées. »), with links to the three sections and the
+    « Interroger Jarvis » button on the right. While an analysis runs: the elapsed time.
+- **Note** (white, the only part that scrolls): first the alerts (errors, quota countdown,
+  incomplete analysis, fictitious data, errors in the trace, refused file), so they are
+  seen without scrolling, even at 1280 x 720. Then « Ce qui va mal », « Ce qui va bien »,
+  « Quoi faire » (figure in the margin, source, formula, agent, « Fictif » badge), the
+  synthesis and limits, and the folded trace (« Afficher »).
+- **Decision bar**, under the note (never over it), while there is a human decision:
+  « Refuser » / « Approuver ». Approved, it offers « Télécharger le rapport (Markdown) »;
+  rejected, it says that no report is made. Below 900 px it comes after the note.
+- While an analysis, a loading, a decision or a chat question runs, the same buttons as
+  before are locked.
+
 ## Chat about the report
 
-Once results are shown, the « Interroger Jarvis » button (bottom right) opens a side panel
+Once results are shown, the « Interroger Jarvis » button (top band, right) opens a side panel
 that answers written questions about the analysis (French, text only, no streaming). The panel
 is not modal: on a wide screen (1 100 px or more) it becomes a third column and the report
 narrows; on a narrow screen it takes the whole screen. Closing it (button or Escape) keeps the

@@ -1,26 +1,38 @@
-/* « Grand livre »: ledger paper, Prussian blue ink, accounting red and green.
-   Light only: the screen is shown on a video projector. Contrasts checked on --paper. */
+/* « Note de synthèse »: the screen reads like a note handed to a manager. A deep sea-blue band
+   carries the toolbar and the summary, the note itself is on white, the chat on a pale blue side.
+   Light only: the screen is shown on a video projector. Contrast ratios are measured on white,
+   or on --sea for the --on-sea colors. */
 
 :root {
-  --paper: #eef1ec;       /* ledger paper, pale grey-green */
-  --sheet: #fbfcfa;       /* reading areas */
-  --ink: #14233b;         /* Prussian blue ink, ~14:1 */
-  --ink-soft: #46566a;    /* secondary text, ~6.4:1 */
-  --rule: #c5cec4;        /* ledger rules */
-  --rule-strong: #97a596;
+  --sea: #0b3a53;          /* band */
+  --sea-2: #0f4a69;        /* raised items on the band */
+  --sea-3: #072a3d;        /* hover of sea buttons */
+  --on-sea: #ffffff;       /* 12.2:1 on --sea */
+  --on-sea-muted: #c4d7e3; /* 8.3:1 on --sea */
 
-  --good: #1d6b45;        /* ledger green, ~6:1 */
-  --bad: #a8261f;         /* red of negative amounts, ~6:1 */
-  --todo: #7a5300;        /* amber, ~6.5:1 */
-  --good-wash: #dfeee5;
-  --bad-wash: #f6e1df;
-  --todo-wash: #f3ead6;
+  --page: #ffffff;
+  --side: #edf2f5;         /* chat column, quiet surfaces */
+  --ink: #132330;          /* 15.6:1 */
+  --muted: #4a5a68;        /* 7.2:1, 6.4:1 on --side */
+  --rule: #d6dee4;
+  --rule-strong: #7d8e9e;  /* borders of fields and buttons, 3.4:1 */
 
-  --specimen: #f4e7b0;    /* hatching of fictitious data */
-  --specimen-dark: #e6d48a;
-  --specimen-edge: #8c7420;
+  --bad: #a3271d;          /* 7:1 */
+  --good: #1a6a3a;         /* 6.7:1 */
+  --todo: #7a4f00;         /* 7.4:1 */
+  --bad-wash: #f8e5e2;
+  --good-wash: #e3f1e8;
+  --todo-wash: #f6ecd8;
 
-  --focus: #1f5fbf;
+  --warn: #8a4b00;         /* incomplete analysis, quota, pending decision: 6.9:1 on --warn-wash */
+  --warn-wash: #fbeedc;
+
+  --specimen: #f6e7a1;     /* hatching of fictitious data */
+  --specimen-light: #faf1c8;
+  --specimen-edge: #725d0d; /* 6.2:1 on --specimen */
+
+  --focus: #1d63d6;
+  --focus-on-sea: #ffffff;
 
   --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
@@ -33,6 +45,21 @@
   --step-3: 1.953rem;
   --step-4: 2.441rem;
 
-  --gutter: clamp(1rem, 3vw, 3rem);
-  --radius: 3px;
+  /* The reading column is centred on the same measure in the band, the note and the decision bar */
+  --measure: 66rem;
+  --gutter: max(3rem, calc((100% - var(--measure)) / 2));
+  --radius: 9px;
+  --chat-width: clamp(22rem, 30vw, 28rem);
+}
+
+@media (max-width: 1280px) {
+  :root {
+    --gutter: max(2rem, calc((100% - var(--measure)) / 2));
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --gutter: 1rem;
+  }
 }

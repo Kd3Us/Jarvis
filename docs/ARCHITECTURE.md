@@ -90,7 +90,7 @@ La seule liste des agents actifs est `ACTIVE_SPECIALISTS`
 
 ### Chat sur le compte rendu (lecture seule)
 
-Après une analyse terminée, le bouton « Interroger Jarvis » (en bas à droite de l'écran React)
+Après une analyse terminée, le bouton « Interroger Jarvis » (dans le bandeau du haut de l'écran React, à droite)
 ouvre un panneau latéral non modal ([Chat.tsx](../frontend/src/components/Chat.tsx)). Sur grand
 écran (1 100 px et plus), le panneau devient une troisième colonne et le rapport se resserre ;
 sur écran étroit, il prend tout l'écran. Fermer le panneau garde la conversation, le texte en

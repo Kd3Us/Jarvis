@@ -1,5 +1,9 @@
+// The decision bar: under the note, never over it (layout.css). It changes state once the
+// decision is taken: approved, it offers the report; rejected, it says no report is made.
+
 import { REPORT_URL } from '../api'
-import type { Result } from '../types'
+import { argumentsLine } from '../format'
+import type { PendingAction, Result } from '../types'
 
 const TOOL_LABEL: Record<string, string> = { exporter_rapport: 'Export du rapport' }
 
@@ -10,45 +14,92 @@ interface Props {
   onDecide: (index: number, decision: 'approve' | 'reject') => void
 }
 
+function ClockIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  )
+}
+
+function DecisionRow({ action, result, locked, visa, onDecide }: {
+  action: PendingAction
+  result: Result
+  locked: boolean
+  visa: string | undefined
+  onDecide: Props['onDecide']
+}) {
+  const label = TOOL_LABEL[action.tool] ?? action.tool
+  const titleId = `decision-${action.index}`
+  const args = argumentsLine(action.arguments)
+  const detail = `Demandé par l’agent ${action.agent}. ${args.charAt(0).toUpperCase()}${args.slice(1)}.`
+  const at = visa ? ` à ${visa}` : ''
+
+  if (action.status === 'en attente') {
+    return (
+      <li className="decision__row decision__row--pending" aria-labelledby={titleId}>
+        <span className="decision__icon"><ClockIcon /></span>
+        <p className="decision__text">
+          <strong id={titleId}>Validation humaine : {label.toLowerCase()} attend votre accord</strong>
+          <span>{detail} Le rapport se télécharge une fois l’export approuvé.</span>
+        </p>
+        <div className="decision__buttons">
+          <button type="button" className="button" disabled={locked} onClick={() => onDecide(action.index, 'reject')}>
+            Refuser
+          </button>
+          <button type="button" className="button button--primary" disabled={locked}
+            onClick={() => onDecide(action.index, 'approve')}>
+            Approuver
+          </button>
+        </div>
+      </li>
+    )
+  }
+
+  if (action.status === 'approuvée') {
+    return (
+      <li className="decision__row decision__row--ok" aria-labelledby={titleId}>
+        <p className="visa visa--ok" role="status">Approuvé{at}</p>
+        <p className="decision__text">
+          <strong id={titleId}>{label} approuvé</strong>
+          <span>{detail}</span>
+        </p>
+        {result.report_available ? (
+          <a className="button button--primary" href={REPORT_URL} download>
+            Télécharger le rapport (Markdown)
+          </a>
+        ) : (
+          <span className="muted small">Rapport pas encore disponible.</span>
+        )}
+      </li>
+    )
+  }
+
+  return (
+    <li className="decision__row decision__row--no" aria-labelledby={titleId}>
+      <p className="visa visa--no" role="status">Refusé{at}</p>
+      <p className="decision__text">
+        <strong id={titleId}>{label} refusé : aucun rapport n’est créé</strong>
+        <span>{detail}</span>
+      </p>
+    </li>
+  )
+}
+
 export function Validation({ result, locked, visas, onDecide }: Props) {
   if (result.pending.length === 0) return null
+  const waiting = result.pending.some((a) => a.status === 'en attente')
   return (
-    <section className="rail__section" aria-labelledby="validation-title">
-      <h2 id="validation-title" className="rail__title">Validation humaine</h2>
-      <ul className="pending">
+    <section className={`decision${waiting ? ' decision--waiting' : ''}`} aria-labelledby="decision-title">
+      <h2 id="decision-title" className="visually-hidden">Validation humaine</h2>
+      <ul className="decision__list">
         {result.pending.map((action) => (
-          <li key={action.index} className="pending__item">
-            <p className="pending__what">{TOOL_LABEL[action.tool] ?? action.tool}</p>
-            <p className="pending__detail">
-              Demandé par l'agent {action.agent}. <span className="mono">{action.arguments}</span>
-            </p>
-            {action.status === 'en attente' ? (
-              <div className="pending__buttons">
-                <button type="button" className="button button--primary" disabled={locked}
-                  onClick={() => onDecide(action.index, 'approve')}>
-                  Approuver
-                </button>
-                <button type="button" className="button" disabled={locked}
-                  onClick={() => onDecide(action.index, 'reject')}>
-                  Refuser
-                </button>
-              </div>
-            ) : (
-              <p className={`visa visa--${action.status === 'approuvée' ? 'ok' : 'no'}`} role="status">
-                {action.status === 'approuvée' ? 'Approuvé' : 'Refusé'}
-                {visas[action.index] && <span className="visa__time"> à {visas[action.index]}</span>}
-              </p>
-            )}
-          </li>
+          <DecisionRow key={action.index} action={action} result={result} locked={locked}
+            visa={visas[action.index]} onDecide={onDecide} />
         ))}
       </ul>
-      {result.report_available ? (
-        <a className="button button--primary button--block" href={REPORT_URL} download>
-          Télécharger le rapport (Markdown)
-        </a>
-      ) : (
-        <p className="muted small">Le rapport se télécharge une fois l'export approuvé.</p>
-      )}
     </section>
   )
 }
