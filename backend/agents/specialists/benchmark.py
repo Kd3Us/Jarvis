@@ -45,6 +45,7 @@ SPEC: dict = {
         CALCULATOR_TOOL,
     ],
     "donnees_fictives": False,  # real sector ratios (decision D17)
+    "ca_n_requis": True,  # the code adds the CA N of the Bilan findings to the task (agents/revenue.py)
     # forecast prompt + max_tokens (agents/README.md, section 5): the provider's limit (JAR-02)
     "budget_tokens": PROVIDER_BUDGET,
     "max_tokens": BENCHMARK_MAX_TOKENS,

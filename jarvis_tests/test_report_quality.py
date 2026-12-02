@@ -1,9 +1,12 @@
 """Report quality: French only, gaps in points, no export state in the text, CA growth, no empty title."""
 
 import pytest
+from agents.findings import Finding
+from agents.limits import AnalysisLimits, limits_section
 from agents.orchestrator import AnalysisResult, load_orchestrator_prompt
 from agents.report import build_report_markdown
 from agents.specialists import benchmark, bilan, interne, synthese
+from tools.sector_benchmark import NAF_MENTION
 
 ANSWER = "## Ce qui va bien\n- CA en hausse (bilan.pdf).\n## Ce qui va mal\nAucun constat sourcé.\n## Quoi faire\nAucun constat sourcé."
 
@@ -23,9 +26,14 @@ def test_orchestrator_asks_for_french_and_never_talks_about_the_export():
 
 @pytest.mark.unit
 def test_orchestrator_limits_keep_incomplete_fictitious_and_naf():
+    # « Limites » is now written by the code (agents/limits.py), no longer by the orchestrator
     prompt = load_orchestrator_prompt()
-    rule = next(line for line in prompt.splitlines() if "Limites : …" in line)
-    for reason in ("analyse incomplète", "données fictives", "code NAF non officiel"):
+    assert "Limites : …" not in prompt
+    assert "N'écris aucune section Limites : le code l'ajoute." in prompt
+    naf_finding = Finding("mauvais", "Délai clients au-dessus de la médiane.",
+                          f"Ratios INPI-BCE, exercice 2021 ; {NAF_MENTION}", agent="benchmark")
+    rule = limits_section(AnalysisLimits(incomplete=True, fictitious_agents=["interne"], findings=[naf_finding]))
+    for reason in ("Analyse incomplète", "Données fictives", "Code NAF", "non officiel"):
         assert reason in rule
     assert "export" not in rule and "validation" not in rule
 

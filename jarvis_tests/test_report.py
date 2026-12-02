@@ -44,7 +44,8 @@ def test_report_marks_findings_of_agents_with_fictitious_data():
     assert "fictives" in line.lower()
     bilan_line = next(line for line in report.splitlines() if "Le CA progresse" in line)
     assert "fictives" not in bilan_line.lower()
-    assert "interne" in report.split("Le CA progresse")[0]       # warning before the findings
+    # no header of its own: the single warning is the « Limites » sentence of the answer (test_limits.py)
+    assert "fictives" not in report.split("## Constats et sources")[0].lower()
 
 
 @pytest.mark.unit

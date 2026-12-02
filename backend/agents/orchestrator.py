@@ -35,6 +35,7 @@ from agents.documents import (
 )
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
 from agents.language import replace_english_words
+from agents.limits import NO_SYNTHESIS_LINE, AnalysisLimits, add_limits, fictitious_line
 from agents.loop import (
     MAX_TOOL_RESULT_CHARS,
     PENDING_MESSAGE,
@@ -43,6 +44,7 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
+from agents.revenue import find_revenue_n, revenue_notice
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
 
@@ -73,6 +75,9 @@ CALL_LIMITS_KEY = "max_appels_par_tour"
 # Optional SPEC key (JAR-02): model role of the specialist (config.SPEC_MODEL_ROLES), "agents"
 # by default. Used only when run_analysis gets ``llm_for_role``.
 MODEL_ROLE_KEY = "role_modele"
+# Optional SPEC key: True adds to the task the CA N extracted by the code from the Bilan
+# findings, or says it is missing (agents/revenue.py). Used by benchmark.
+REVENUE_N_KEY = "ca_n_requis"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
 # 8 turns (D19): Interne used its 6 turns without recording on a real analysis
 DEFAULT_SPECIALIST_MAX_TURNS = 8
@@ -141,7 +146,7 @@ def validate_spec(spec: dict) -> None:
         raise ValueError(f"specialist name {spec['name']!r} must be snake_case")
     if not isinstance(spec["tools"], (list, tuple)):
         raise ValueError("specialist spec 'tools' must be a list of Tool")  # noqa: TRY004
-    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY):
+    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY, REVENUE_N_KEY):
         if key in spec and not isinstance(spec[key], bool):
             raise ValueError(f"specialist spec {key!r} must be True or False")
     if TOKEN_BUDGET_KEY in spec and not (
@@ -284,6 +289,8 @@ class AgentTool(Tool):
         self.llm = llm_for_role(model_role(spec)) if llm_for_role is not None else llm
         self.state = state
         self.max_turns = max_turns
+        # True when the last run of a ca_n_requis specialist found no CA N (read for « Limites »)
+        self.revenue_missing = False
 
     def _token_budget(self) -> int | None:
         """The SPEC budget; PROVIDER_BUDGET -> the provider's limit, else REQUEST_TOKEN_LIMIT."""
@@ -321,6 +328,10 @@ class AgentTool(Tool):
         task = build_specialist_task(arguments["mission"], visible)
         if nothing_to_read:
             task = f"{task}\n\n{NO_FINDINGS_NOTICE}"
+        if self.spec.get(REVENUE_N_KEY, False):
+            revenue = find_revenue_n(visible)
+            self.revenue_missing = revenue is None
+            task = f"{task}\n\n{revenue_notice(revenue)}"
         try:
             result = agent.run_result(task, self.state)
         except Exception as exc:
@@ -445,13 +456,9 @@ def run_analysis(
     answer, replaced = replace_english_words(answer)   # closed list of English words (D19)
     if replaced:
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
-    if not error_code and _synthesis_impossible(state, specialists):
-        # Added by the code, whatever the model wrote
-        answer = f"{answer}\n\n{NO_SYNTHESIS_LINE}"
-    fictitious = _fictitious_agents(state, specialists)
-    if fictitious and not error_code:
-        # Added by the code, whatever the model wrote; stays the last line
-        answer = f"{answer}\n\n{fictitious_line(fictitious)}"
+    if not error_code:
+        # « Limites » written by the code from the real state, whatever the model wrote
+        answer = add_limits(answer, _analysis_limits(state, specialists, orchestrator))
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",
@@ -470,24 +477,16 @@ def _load_documents(documents: Mapping[str, bytes]) -> list[Document]:
     return loaded
 
 
-def fictitious_line(agents: list[str]) -> str:
-    """Last line of the answer when agents with fictitious data were called."""
-    return (f"Données fictives : les constats des agents {', '.join(agents)} viennent de données "
-            "de démonstration, pas de l'entreprise analysée.")
-
-
-NO_SYNTHESIS_LINE = "Synthèse non réalisée : aucune donnée sur l'entreprise analysée."
-
-
 def _has_real_finding(state: RunState) -> bool:
     return any(not is_fictitious(f) for f in state.findings)
 
 
-def _called_agents(state: RunState, specialists: list[dict], key: str) -> list[str]:
-    """Specialists flagged ``key`` that the orchestrator really called."""
+def _called_agents(state: RunState, specialists: list[dict], key: str | None = None) -> list[str]:
+    """Specialists (flagged ``key`` when given) that the orchestrator really called, in the
+    order of ``specialists``."""
     called = {step.tool for step in state.trace if step.agent == ORCHESTRATOR_NAME}
     return [spec["name"] for spec in specialists
-            if spec.get(key, False) and AGENT_TOOL_PREFIX + spec["name"] in called]
+            if (key is None or spec.get(key, False)) and AGENT_TOOL_PREFIX + spec["name"] in called]
 
 
 def _fictitious_agents(state: RunState, specialists: list[dict]) -> list[str]:
@@ -498,6 +497,32 @@ def _fictitious_agents(state: RunState, specialists: list[dict]) -> list[str]:
 def _synthesis_impossible(state: RunState, specialists: list[dict]) -> bool:
     """A ``necessite_constats`` specialist was called and, at the end, no finding is non-fictitious."""
     return bool(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY)) and not _has_real_finding(state)
+
+
+def _revenue_missing(orchestrator: Agent) -> list[str]:
+    """ca_n_requis specialists whose last run got no CA N (AgentTool.revenue_missing)."""
+    tools = [orchestrator.registry.get(name) for name in orchestrator.registry.names()]
+    return [tool.spec["name"] for tool in tools if isinstance(tool, AgentTool) and tool.revenue_missing]
+
+
+def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Agent) -> AnalysisLimits:
+    """Facts of the « Limites » section. An agent already explained by its own sentence
+    (no CA N, synthesis impossible) is not listed again among the agents without findings."""
+    synthesis_impossible = _synthesis_impossible(state, specialists)
+    revenue_missing = _revenue_missing(orchestrator)
+    explained = set(revenue_missing)
+    if synthesis_impossible:
+        explained |= set(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY))
+    with_findings = {f.agent for f in state.findings}
+    called = _called_agents(state, specialists)
+    return AnalysisLimits(
+        incomplete=state.incomplete,
+        silent_agents=[name for name in called if name not in with_findings and name not in explained],
+        revenue_missing=bool(revenue_missing),
+        synthesis_impossible=synthesis_impossible,
+        fictitious_agents=_fictitious_agents(state, specialists),
+        findings=state.findings,
+    )
 
 
 def _result(answer: str, error_code: str, state: RunState, infos: list[DocumentInfo],
@@ -528,6 +553,7 @@ __all__: list[str] = [
     "NO_SYNTHESIS_LINE",
     "ORCHESTRATOR_NAME",
     "REQUIRES_FINDINGS_KEY",
+    "REVENUE_N_KEY",
     "TOKEN_BUDGET_KEY",
     "AgentTool",
     "AnalysisResult",
