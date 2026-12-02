@@ -7,6 +7,7 @@ import httpx
 import pytest
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
 from agents.findings import Finding
+from agents.limits import INCOMPLETE_LINE
 from agents.loop import MAX_TOOL_RESULT_CHARS, serialize_result
 from agents.orchestrator import (
     ORCHESTRATOR_NAME,
@@ -406,7 +407,8 @@ def test_a_specialist_provider_error_lets_the_others_run_and_marks_incomplete():
     ], bilan=[rate_limit_error()], interne=[record(GOOD_REVENUE), text("i")])
     result = run_analysis("Analyse", llm, specialists=specs)
 
-    assert result.answer == "fin"
+    assert result.answer.startswith("fin\n\n## Limites")
+    assert INCOMPLETE_LINE in result.answer
     assert result.incomplete is True
     assert [f.agent for f in result.findings] == ["interne"]
     events = {(s.agent, s.tool): s.event for s in result.trace}
