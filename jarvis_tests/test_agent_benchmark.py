@@ -26,7 +26,7 @@ from test_agents_orchestrator import (
 from tools.sector_benchmark import NAF_MENTION, make_lire_reference_secteur_tool
 
 BILAN_PDF = Path(__file__).resolve().parents[1] / "data" / "bilan.pdf"
-MAX_PROMPT_CHARS = 900
+MAX_PROMPT_CHARS = 950
 SOURCE = ("Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice 2021, "
           "CA 2M-10M, 12 entreprises")
 # Invented figures, same format as ratios_inpi_bce_sectors

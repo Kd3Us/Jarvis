@@ -156,7 +156,9 @@ class AnalysisSession:
             self.result = result
             self.status = STATUS_DONE
             self._finished = time.monotonic()
-        log.info("analysis_done error_code=%s calls=%s", result.error_code or "-", result.llm_calls)
+            duration_ms = round((self._finished - self._started) * 1000)   # as seen by the screen
+        log.info("analysis_done error_code=%s calls=%s duration_ms=%d",
+                 result.error_code or "-", result.llm_calls, duration_ms)
 
     # --- saved analysis and decisions ---------------------------------------------------------
 

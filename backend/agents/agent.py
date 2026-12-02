@@ -165,6 +165,7 @@ class Agent:
         finalize = (FINDINGS_TOOL_NAME,) if self.record_findings else ()
         result = AgentResult(text="", stop_reason="", trace=state.trace, pending=state.pending)
         before = len(state.findings)
+        start = time.perf_counter()
         try:
             AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name,
                       stop_after_tools=stop_after, token_budget=self.token_budget,
@@ -175,6 +176,9 @@ class Agent:
             raise
         finally:
             _add_usage(state, self.name, result)
+            # Identifiers and numbers only; the orchestrator's duration includes its specialists
+            log.info("agent_done agent=%s duration_ms=%d llm_calls=%d",
+                     self.name, round((time.perf_counter() - start) * 1000), result.llm_calls)
         if result.complete and not result.text.strip():
             count = len(state.findings) - before
             result.text = f"{count} constat{'s' if count > 1 else ''} enregistré{'s' if count > 1 else ''}."

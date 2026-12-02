@@ -66,6 +66,8 @@ orchestrator, the research role and Synthèse, 2048 for the chat and for the fin
 agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). Groq keeps its values.
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
+Durations are logged the same way: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
+`agent_done agent=… duration_ms=… llm_calls=…` per agent run, and `duration_ms` in `analysis_done`.
 
 **Privacy: prompts go to third parties.** Together serves some models as « passthrough »
 models: the request (prompt, extracted PDF text, tool results) is forwarded to the third-party
