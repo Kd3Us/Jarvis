@@ -195,9 +195,11 @@ def make_lire_reference_secteur_tool(
             "type": "object",
             "properties": {
                 "code_naf": {"type": "string", "description": "NAF rév. 2, format 00.00A"},
-                "chiffre_affaires_euros": {"type": "number"},
+                "chiffre_affaires_euros": {"type": "number",
+                                           "description": "CA N de l'entreprise en euros (constats existants)"},
             },
-            "required": ["code_naf"],
+            # Required (D19): without it the tool would silently take the most represented band
+            "required": ["code_naf", "chiffre_affaires_euros"],
             "additionalProperties": False,
         },
         func=lire_reference_secteur,

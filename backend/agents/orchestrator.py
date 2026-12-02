@@ -34,6 +34,7 @@ from agents.documents import (
     load_document,
 )
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
+from agents.language import replace_english_words
 from agents.loop import (
     MAX_TOOL_RESULT_CHARS,
     PENDING_MESSAGE,
@@ -73,7 +74,8 @@ CALL_LIMITS_KEY = "max_appels_par_tour"
 # by default. Used only when run_analysis gets ``llm_for_role``.
 MODEL_ROLE_KEY = "role_modele"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
-DEFAULT_SPECIALIST_MAX_TURNS = 6
+# 8 turns (D19): Interne used its 6 turns without recording on a real analysis
+DEFAULT_SPECIALIST_MAX_TURNS = 8
 ORCHESTRATOR_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "orchestrator.md"
 
 # Status sent back to the orchestrator by an AgentTool
@@ -440,6 +442,9 @@ def run_analysis(
         answer, error_code = error.user_message, error.code.value
         state.incomplete = True
 
+    answer, replaced = replace_english_words(answer)   # closed list of English words (D19)
+    if replaced:
+        log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
     if not error_code and _synthesis_impossible(state, specialists):
         # Added by the code, whatever the model wrote
         answer = f"{answer}\n\n{NO_SYNTHESIS_LINE}"

@@ -27,6 +27,9 @@ forecast (prompt + ``max_tokens``) and logged (``agent_request``). With a
    tool call is refused from then on;
 3. in final mode, the last turn's results are cut too;
 4. still over: the request is not sent (``stop_reason == "budget"``).
+The last allowed turn (``max_turns``, from turn 2) also switches to the final mode, with
+``LAST_TURN_NOTICE``: an agent with ``finalize_tools`` always gets a call that can only
+record what it found (D19). Logged ``agent_last_turn``.
 A Groq 413 with ``finalize_tools`` is retried once after steps 1-2 (and 3-4 with a
 budget); a second 413 reaches the caller.
 """
@@ -76,6 +79,10 @@ CUT_NOTICE = "\n\n[Réponse coupée : limite de tokens atteinte, la réponse est
 FINISH_LENGTH = "length"
 BUDGET_NOTICE = (
     "Budget de tokens atteint : n'appelle plus d'outil de lecture. "
+    "Enregistre maintenant tes constats avec les résultats déjà obtenus."
+)
+LAST_TURN_NOTICE = (
+    "Dernier tour : n'appelle plus d'outil de lecture. "
     "Enregistre maintenant tes constats avec les résultats déjà obtenus."
 )
 BUDGET_BLOCKED = "budget de tokens atteint, outil non exécuté : enregistre maintenant tes constats."
@@ -194,6 +201,9 @@ class AgentLoop:
         final, retried = False, False
 
         for turn in range(1, self.max_turns + 1):
+            if self._is_last_turn(turn, final):
+                final = self._enter_final(history, final, turn, LAST_TURN_NOTICE)
+                log.info("agent_last_turn agent=%s turn=%d", self.agent_name, turn)
             request = self._prepare(history, all_tools, forecast, final, turn)
             while True:  # at most two passes: the call, and one retry after a 413
                 if request is None:
@@ -293,9 +303,13 @@ class AgentLoop:
             log.info("agent_context_truncated agent=%s turn=%d results=%d keep_last_turn=%s",
                      self.agent_name, turn, len(changed), keep_last_turn)
 
-    def _enter_final(self, history: list[dict], final: bool, turn: int) -> bool:
+    def _is_last_turn(self, turn: int, final: bool) -> bool:
+        """Last allowed turn of an agent that can still record (never on a one-turn loop)."""
+        return turn == self.max_turns and turn > 1 and bool(self.finalize_tools) and not final
+
+    def _enter_final(self, history: list[dict], final: bool, turn: int, notice: str = BUDGET_NOTICE) -> bool:
         if not final:
-            history.append({"role": "user", "content": BUDGET_NOTICE})
+            history.append({"role": "user", "content": notice})
             log.warning("agent_final_mode agent=%s turn=%d", self.agent_name, turn)
         return True
 

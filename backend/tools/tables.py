@@ -35,7 +35,7 @@ DESCRIPTION = (
     "Lit une table interne fictive : crm_clients (CA N-1 et N, part du CA, remises, "
     "délais de paiement par client) ou ventes_mensuelles (24 mois : CA, remises, "
     "marge brute). 'cle' garde les lignes dont la clé (client_id ou mois) commence "
-    "par cette valeur, par exemple 'CL-001' ou '2025'. 'colonnes' limite les colonnes. "
+    "par cette valeur, par exemple 'CL-001' ou '2025'. 'colonnes' est facultatif : sans lui, toute la table (petite) ; noms exacts seulement. "
     "Pour les e-mails et les notes, utilise rechercher_rag."
 )
 

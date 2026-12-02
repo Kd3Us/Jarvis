@@ -68,6 +68,8 @@ Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 Durations are logged the same way: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
 `agent_done agent=… duration_ms=… llm_calls=…` per agent run, and `duration_ms` in `analysis_done`.
+`agent_last_turn agent=… turn=…` marks the last allowed turn of an agent (only recording is offered),
+`english_words_replaced agent=… count=…` the English words replaced in its text (D19).
 
 **Privacy: prompts go to third parties.** Together serves some models as « passthrough »
 models: the request (prompt, extracted PDF text, tool results) is forwarded to the third-party

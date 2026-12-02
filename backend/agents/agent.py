@@ -16,6 +16,7 @@ from agents.findings import (
     FINDINGS_SCHEMA,
     Finding,
 )
+from agents.language import replace_english_words
 from agents.loop import (
     INCOMPLETE_MESSAGE,
     STATUS_APPROVED,
@@ -76,10 +77,26 @@ FICTITIOUS_REFUSAL = (
 )
 
 
+def _french_texts(constats: list, agent_name: str) -> list:
+    """The findings with the listed English words of their ``texte`` in French (D19).
+
+    Only ``texte``: ``source``, ``chiffre`` and ``formule`` are never changed.
+    """
+    cleaned, replaced = [], 0
+    for item in constats:
+        if isinstance(item, dict) and isinstance(item.get("texte"), str):
+            texte, count = replace_english_words(item["texte"])
+            item, replaced = {**item, "texte": texte}, replaced + count
+        cleaned.append(item)
+    if replaced:
+        log.info("english_words_replaced agent=%s count=%d", agent_name, replaced)
+    return cleaned
+
+
 def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None) -> Tool:
     def record(constats: list[dict]) -> dict:
         # Build every finding first: one invalid finding records none (all or nothing)
-        new = [Finding(**item, agent=agent_name) for item in constats]
+        new = [Finding(**item, agent=agent_name) for item in _french_texts(constats, agent_name)]
         if fictitious_data is False and any(
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
