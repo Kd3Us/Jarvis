@@ -1,10 +1,12 @@
-// Text chat about the analysis shown on screen, in a side panel opened from a ledger tab.
+// Text chat about the analysis shown on screen, in a side panel opened from the « Interroger
+// Jarvis » button of the band (placed there with a portal, so it never covers the note).
 // Read-only on the server side: the assistant can neither record a finding, validate nor
 // export (validation stays a click). Every answer is plain text (Answer): no HTML, no link.
-// The panel is not modal: the report and the left rail stay usable. Closing it keeps the
+// The panel is not modal: the note and the toolbar stay usable. Closing it keeps the
 // conversation, the draft and a pending question (the component stays mounted).
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError, askChat, getChat, resetChat } from '../api'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
@@ -31,8 +33,8 @@ function problemOf(error: unknown): Problem {
   return { code: 'unknown', message: 'Une erreur inattendue est survenue. Rechargez la page.' }
 }
 
-function LedgerIcon() {
-  // A ledger page with a speech tail: questions about the report
+function ChatIcon() {
+  // A page with a speech tail: questions about the report
   return (
     <svg className="chat-tab__icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
       <path d="M4 3.5h16v13H10l-4.5 4v-4H4z" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -57,9 +59,11 @@ interface Props {
   onBusy: (busy: boolean) => void
   open: boolean
   onOpenChange: (open: boolean) => void
+  // Where the open button goes (the band); null until the band is mounted
+  tabSlot: HTMLElement | null
 }
 
-export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
+export function Chat({ disabled, onBusy, open, onOpenChange, tabSlot }: Props) {
   const [state, setState] = useState<ChatState | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -160,25 +164,29 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   const tabStatus = sending ? 'Jarvis réfléchit…' : signal === 'answer' ? 'Réponse prête'
     : signal === 'error' ? 'Question non traitée' : null
 
+  const tabButton = (
+    <button
+      ref={tab}
+      type="button"
+      className={`chat-tab${signal ? ' has-signal' : ''}`}
+      hidden={open}
+      aria-expanded={open}
+      aria-controls="chat-panel"
+      onClick={openPanel}
+    >
+      <ChatIcon />
+      <span className="chat-tab__label">Interroger Jarvis</span>
+      {tabStatus && (
+        <span className={`chat-tab__status${signal === 'error' ? ' chat-tab__status--error' : ''}`}>
+          {tabStatus}
+        </span>
+      )}
+    </button>
+  )
+
   return (
     <>
-      <button
-        ref={tab}
-        type="button"
-        className={`chat-tab${signal ? ' has-signal' : ''}`}
-        hidden={open}
-        aria-expanded={open}
-        aria-controls="chat-panel"
-        onClick={openPanel}
-      >
-        <LedgerIcon />
-        <span className="chat-tab__label">Interroger Jarvis</span>
-        {tabStatus && (
-          <span className={`chat-tab__status${signal === 'error' ? ' chat-tab__status--error' : ''}`}>
-            {tabStatus}
-          </span>
-        )}
-      </button>
+      {tabSlot && createPortal(tabButton, tabSlot)}
       {/* Outside the panel, so it is heard even when the panel is closed */}
       <p className="visually-hidden" aria-live="polite">
         {signal === 'answer' ? 'Réponse de Jarvis prête : ouvrez « Interroger Jarvis » pour la lire.'
@@ -200,7 +208,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
         <header className="chat-panel__head">
           <h2 id="chat-title" className="chat-panel__title">Interroger Jarvis</h2>
           <div className="chat-panel__actions">
-            <button type="button" className="button button--quiet"
+            <button type="button" className="button button--link"
               disabled={disabled || sending || !state || state.messages.length === 0}
               onClick={() => void startOver()}>
               Nouvelle conversation
@@ -222,7 +230,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
             <>
               <p className="muted small">
                 Jarvis répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat,
-                ni valider, ni exporter : la validation reste un clic dans « Validation humaine ».
+                ni valider, ni exporter : la validation reste un clic, dans la barre « Validation humaine ».
               </p>
               {!state.document_readable && (
                 <p className="chat-panel__note small">
@@ -233,7 +241,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
 
               {state.messages.length === 0 && (
                 <div className="chat-suggest">
-                  <p className="small">Par exemple :</p>
+                  <p className="small">Vous pouvez demander :</p>
                   <ul>
                     {SUGGESTIONS.map((text) => (
                       <li key={text}>
@@ -255,6 +263,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
+                      <span className="chat__avatar" aria-hidden="true">{message.role === 'user' ? 'Vous' : 'J'}</span>
                       <p className="chat__who">{message.role === 'user' ? 'Vous' : 'Jarvis'}</p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}
@@ -300,12 +309,13 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
               event.preventDefault()
               void send()
             }}>
-              <label htmlFor="chat-question" className="chat__label">Votre question</label>
+              <label htmlFor="chat-question" className="visually-hidden">Votre question</label>
               <textarea
                 id="chat-question"
                 ref={field}
                 className="chat__field"
                 rows={3}
+                placeholder="Posez une question sur cette analyse"
                 value={draft}
                 disabled={disabled || sending}
                 aria-describedby="chat-help chat-count"
@@ -323,10 +333,10 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 <p id="chat-count" className={`small chat__count${tooLong ? ' is-over' : ''}`}>
                   {question.length} / {max}<span className="visually-hidden"> caractères</span>
                 </p>
+                <button type="submit" className="button button--primary chat__send" disabled={!canSend}>
+                  {quotaLeft > 0 ? `Renvoyer possible dans ${quotaLeft} s` : 'Envoyer'}
+                </button>
               </div>
-              <button type="submit" className="button button--primary" disabled={!canSend}>
-                {quotaLeft > 0 ? `Renvoyer possible dans ${quotaLeft} s` : 'Envoyer'}
-              </button>
             </form>
           </footer>
         )}

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, SAVED_FILE_URL, decide, getView, loadExample, loadSaved, startAnalysis } from './api'
+import { ApiError, decide, getView, loadExample, loadSaved, startAnalysis } from './api'
 import { Chat } from './components/Chat'
-import { DropZone } from './components/DropZone'
-import { Empty } from './components/Empty'
-import { Results } from './components/Results'
-import { Running } from './components/Running'
+import { Empty, EmptyHero } from './components/Empty'
+import { Results, ResultsAlerts, ResultsHero } from './components/Results'
+import { Running, RunningHero } from './components/Running'
+import { Toolbar } from './components/Toolbar'
 import { Validation } from './components/Validation'
 import type { View } from './types'
 
@@ -32,8 +32,10 @@ export default function App() {
   const [chatBusy, setChatBusy] = useState(false)
   // A new analysis or a loaded one starts a new conversation: the chat is mounted again
   const [chatKey, setChatKey] = useState(0)
-  // Kept here so loading another analysis from the rail leaves the panel open
+  // Kept here so loading another analysis from the toolbar leaves the panel open
   const [chatOpen, setChatOpen] = useState(false)
+  // The band's slot where the chat puts its « Interroger Jarvis » button
+  const [tabSlot, setTabSlot] = useState<HTMLElement | null>(null)
   const savedInput = useRef<HTMLInputElement>(null)
   const previousStatus = useRef<View['status'] | null>(null)
 
@@ -134,96 +136,90 @@ export default function App() {
 
   const onExample = () => act(loadExample, newConversation)
 
-  return (
-    <div className="app">
-      <header className="masthead">
-        <p className="brand">
-          <span className="brand__name">Jarvis</span>
-          <span className="brand__product">Analyse de bilan</span>
-        </p>
-        {running && <p className="masthead__state">Analyse en cours</p>}
-        {!running && result?.saved && <p className="masthead__state masthead__state--saved">Analyse enregistrée</p>}
-      </header>
+  // Welcome screen: the large drop zone of the page takes the PDF, the toolbar keeps « Charger »
+  const welcome = view !== null && !running && result === null
+  const onRefuse = (message: string) => setRefusal({ name: 'dépôt', message })
+  const onFile = (next: File) => {
+    setFile(next)
+    setRefusal(null)
+  }
 
-      <div className={`layout${hasChat ? ' layout--with-chat' : ''}${hasChat && chatOpen ? ' layout--chat-open' : ''}`}>
-        <aside className="rail" aria-label="Dossier et validation">
-          <section className="rail__section" aria-labelledby="dossier-title">
-            <h2 id="dossier-title" className="rail__title">Dossier</h2>
-            <DropZone
+  let hero
+  if (view && running) hero = <RunningHero view={view} />
+  else if (view && result) {
+    hero = <ResultsHero view={view} result={result} aside={<div ref={setTabSlot} className="chat-slot" />} />
+  } else hero = <EmptyHero />
+
+  return (
+    <div className={`app${hasChat && chatOpen ? ' app--chat-open' : ''}`}>
+      <div className="workspace">
+        <header className="band">
+          <div className="bar">
+            <p className="brand">
+              <span className="brand__name">Jarvis</span>
+              <span className="brand__product">Analyse de bilan</span>
+            </p>
+            <Toolbar
               file={file}
-              disabled={locked}
-              onFile={(next) => {
-                setFile(next)
-                setRefusal(null)
-              }}
-              onRefuse={(message) => setRefusal({ name: 'dépôt', message })}
+              locked={locked}
+              showPdf={!welcome}
+              showExample={result !== null || running}
+              canSave={!!result?.can_save && !running}
+              onFile={onFile}
+              onRefuse={onRefuse}
+              onLaunch={launch}
+              onExample={onExample}
+              onPickSaved={() => savedInput.current?.click()}
             />
+            <input ref={savedInput} type="file" accept="application/json,.json" className="visually-hidden"
+              tabIndex={-1}
+              onChange={(event) => {
+                const chosen = event.target.files?.[0]
+                event.target.value = ''
+                if (chosen) void act(() => loadSaved(chosen), newConversation)
+              }} />
+          </div>
+          {hero}
+        </header>
+
+        <main className="note" id="contenu">
+          <div className="alerts">
+            {problem && (
+              <div className="notice notice--error" role="alert">
+                <p className="notice__title">Action impossible</p>
+                <p>{problem}</p>
+              </div>
+            )}
             {refusal && (
-              <div className="refusal" role="alert">
-                <p className="refusal__title">
-                  Fichier refusé : <span className="refusal__name">{refusal.name}</span>
+              <div className="notice notice--error" role="alert">
+                <p className="notice__title">
+                  Fichier refusé : <span className="notice__name">{refusal.name}</span>
                 </p>
                 <p>{refusal.message}</p>
                 {result && <p className="small">Les résultats affichés restent ceux de l’analyse précédente.</p>}
               </div>
             )}
-            <button type="button" className="button button--primary button--block" disabled={!file || locked}
-              onClick={launch}>
-              Lancer l’analyse
-            </button>
-          </section>
-
-          {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
-
-          <section className="rail__section" aria-labelledby="saved-title">
-            <h2 id="saved-title" className="rail__title">Analyse enregistrée</h2>
-            <p className="muted small">Sans quota ni réseau : aucun appel au modèle.</p>
-            <div className="stack">
-              {(result || running) && (
-                <button type="button" className="button button--block" disabled={locked} onClick={onExample}>
-                  Essayer avec l’exemple fictif
-                </button>
-              )}
-              <button type="button" className="button button--block" disabled={locked}
-                onClick={() => savedInput.current?.click()}>
-                Charger une analyse (JSON)
-              </button>
-              <input ref={savedInput} type="file" accept="application/json,.json" className="visually-hidden"
-                tabIndex={-1}
-                onChange={(event) => {
-                  const chosen = event.target.files?.[0]
-                  event.target.value = ''
-                  if (chosen) void act(() => loadSaved(chosen), newConversation)
-                }} />
-              {result?.can_save && !running && (
-                <a className="button button--block" href={SAVED_FILE_URL} download>
-                  Enregistrer cette analyse (JSON)
-                </a>
-              )}
-            </div>
-          </section>
-        </aside>
-
-        <main className="main" id="contenu">
-          {problem && (
-            <div className="notice notice--error" role="alert">
-              <p className="notice__title">Action impossible</p>
-              <p>{problem}</p>
-            </div>
-          )}
+            {view && !running && result && (
+              <ResultsAlerts view={view} result={result} canRetry={file !== null && !locked} onRetry={launch} />
+            )}
+          </div>
           {view === null && !problem && <p className="muted">Connexion à l’API…</p>}
           {view && running && <Running view={view} />}
-          {view && !running && result && (
-            <Results view={view} result={result} canRetry={file !== null && !locked} onRetry={launch} />
+          {view && !running && result && <Results result={result} />}
+          {welcome && (
+            <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch}
+              onExample={onExample} />
           )}
-          {view && !running && !result && <Empty busy={locked} onExample={onExample} />}
         </main>
-        {/* Third column on a wide screen (the report narrows, nothing is covered), full screen otherwise */}
-        {hasChat && (
-          <Chat key={chatKey} disabled={running || busy} onBusy={setChatBusy}
-            open={chatOpen} onOpenChange={setChatOpen} />
-        )}
+
+        {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
       </div>
+
+      {/* Third column on a wide screen (the note narrows, nothing is covered), full screen otherwise */}
+      {hasChat && (
+        <Chat key={chatKey} disabled={running || busy} onBusy={setChatBusy}
+          open={chatOpen} onOpenChange={setChatOpen} tabSlot={tabSlot} />
+      )}
       <p className="visually-hidden" aria-live="polite">{announce}</p>
     </div>
   )
