@@ -21,7 +21,7 @@ from tools.sector_benchmark import (
 )
 
 from agents.calculator_tool import CALCULATOR_TOOL
-from agents.loop import REQUEST_TOKEN_LIMIT
+from agents.loop import PROVIDER_BUDGET
 
 BENCHMARK_MAX_TOKENS = 1000
 MAX_CALCULATIONS_PER_ANSWER = 4
@@ -45,7 +45,8 @@ SPEC: dict = {
         CALCULATOR_TOOL,
     ],
     "donnees_fictives": False,  # real sector ratios (decision D17)
-    "budget_tokens": REQUEST_TOKEN_LIMIT,  # forecast prompt + max_tokens (agents/README.md, section 5)
+    # forecast prompt + max_tokens (agents/README.md, section 5): the provider's limit (JAR-02)
+    "budget_tokens": PROVIDER_BUDGET,
     "max_tokens": BENCHMARK_MAX_TOKENS,
     "max_appels_par_tour": {"calculer": MAX_CALCULATIONS_PER_ANSWER},
 }

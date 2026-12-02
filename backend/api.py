@@ -33,10 +33,10 @@ if str(BACKEND) not in sys.path:  # `python backend/api.py` from the repo root
 import groq
 from agents.agent import approve, reject
 from agents.chat import (
-    CHAT_RATE_LIMIT_MESSAGE,
     MAX_QUESTION_CHARS,
     answer_question,
     build_chat_llm,
+    chat_rate_limit_message,
     check_question,
 )
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
@@ -46,11 +46,11 @@ from agents.orchestrator import AnalysisResult
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from analysis_view import (
-    AUTH_MESSAGE,
     FICTITIOUS_LABEL,
     FINDING_GROUPS,
     GENERIC_ERROR_MESSAGE,
     answer_text,
+    auth_message,
     check_upload,
     error_message,
     fictitious_notice,
@@ -68,6 +68,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
+from providers.errors import ProviderError
 from services.error_translator import ErrorCode, translate
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -89,6 +90,7 @@ _MIB = 1024 * 1024
 REPO_ROOT = BACKEND.parent
 EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
 SAVED_FILE_NAME = "analyse_jarvis.json"
+ACCOUNT_ERROR_CODES = frozenset({ErrorCode.CREDIT_EXHAUSTED, ErrorCode.MODEL_ACCESS_DENIED, ErrorCode.MODEL_NOT_FOUND})
 DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
 
 
@@ -103,12 +105,20 @@ def error_response(status: int, code: str, message: str) -> JSONResponse:
 
 
 def build_default_llm() -> LLMProvider:
-    """The real Groq provider: reads the .env only when the first analysis starts."""
+    """The real provider of the orchestrator (LLM_PROVIDER): reads the .env only when the first
+    analysis starts. A missing key raises a readable ValueError."""
     from dotenv import load_dotenv
-    from providers.groq_provider import build_agent_llm
+    from providers.factory import build_llm
 
     load_dotenv(REPO_ROOT / ".env")
-    return build_agent_llm()
+    return build_llm("orchestrateur")
+
+
+def build_default_role_llms():
+    """``role -> provider`` of the real providers (one per role, built once), JAR-02."""
+    from providers.factory import RoleLLMs
+
+    return RoleLLMs()
 
 
 def preload_rag_in_background() -> None:
@@ -121,7 +131,7 @@ def preload_rag_in_background() -> None:
 
 
 def build_default_chat_llm() -> LLMProvider:
-    """The chat's own Groq provider (2 SDK retries at most): reads the .env on the first question."""
+    """The chat's own provider (2 retries at most): reads the .env on the first question."""
     from dotenv import load_dotenv
 
     load_dotenv(REPO_ROOT / ".env")
@@ -135,14 +145,16 @@ def chat_provider_error(exc: Exception) -> ApiError:
     """A failed question as a readable HTTP error. Never the raw text of the provider."""
     error = translate(exc)
     if error.code == ErrorCode.RATE_LIMIT:
-        return ApiError(429, "rate_limited", CHAT_RATE_LIMIT_MESSAGE)
+        return ApiError(429, "rate_limited", chat_rate_limit_message())
     if error.code == ErrorCode.AUTH_INVALID:
-        return ApiError(502, "provider_error", AUTH_MESSAGE)
+        return ApiError(502, "provider_error", auth_message())
+    if error.code in ACCOUNT_ERROR_CODES:   # Together: credit, model access, unknown model
+        return ApiError(502, "provider_error", error.user_message)
     if error.code == ErrorCode.PROVIDER_TIMEOUT:
         return ApiError(504, "timeout", error.user_message)
     if error.code == ErrorCode.PROVIDER_UNAVAILABLE:
         return ApiError(503, "provider_unavailable", error.user_message)
-    if isinstance(exc, groq.APIError):
+    if isinstance(exc, (groq.APIError, ProviderError)):
         return ApiError(502, "provider_error", "Le modèle a refusé la question ou mal répondu : renvoyez-la.")
     return ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
 
@@ -282,8 +294,10 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
 
     app = FastAPI(title="Jarvis API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.preload_rag = preload_rag
+    # The model roles (JAR-02) only with the real providers: an injected factory is used for every agent
     session = AnalysisSession(llm_factory or (lambda: build_default_llm()),
-                              chat_llm_factory or (lambda: build_default_chat_llm()))
+                              chat_llm_factory or (lambda: build_default_chat_llm()),
+                              None if llm_factory is not None else (lambda: build_default_role_llms()))
     app.state.session = session
 
     # The last one added runs first: Host, then Origin / X-Jarvis, then CORS

@@ -31,9 +31,13 @@ CHARS_PER_TOKEN = 3
 GROQ_TPM_LIMIT = 8000
 # Kept free under the limit: the estimate of the new messages can be ~30 % short.
 REQUEST_TOKEN_MARGIN = 1000
-# Forecast (prompt + max_tokens) that a request of a budgeted agent never exceeds.
+# Forecast (prompt + max_tokens) that a request of a budgeted agent never exceeds (Groq).
 REQUEST_TOKEN_LIMIT = GROQ_TPM_LIMIT - REQUEST_TOKEN_MARGIN
-# max_tokens of the final call (only enregistrer_constats): the live call used 616.
+# SPEC value of "budget_tokens" (JAR-02): the limit of the provider, read at run time
+# (``request_token_limit`` of the provider: 32 000 on Together; REQUEST_TOKEN_LIMIT otherwise).
+PROVIDER_BUDGET = "fournisseur"
+# max_tokens of the final call (only enregistrer_constats): the live call used 616 (Groq).
+# A provider may set its own (``final_max_tokens``: 2048 on Together, config.max_tokens_for("final")).
 FINAL_MAX_TOKENS = 900
 # max_tokens assumed for a provider that does not expose its settings
 # (same value as providers.groq_provider.AGENT_MAX_TOKENS, tested).

@@ -1,6 +1,13 @@
 from enum import Enum
 
 import groq
+from providers.errors import (
+    KIND_CONTEXT_LENGTH,
+    ProviderConnectionError,
+    ProviderHTTPError,
+    ProviderStreamError,
+    ProviderTimeout,
+)
 
 
 # ---------- Liste des codes d'erreur (envoyés au frontend) ----------
@@ -11,6 +18,10 @@ class ErrorCode(str, Enum):
     PROVIDER_TIMEOUT = "PROVIDER_TIMEOUT"
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
     REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
+    # Together (JAR-02)
+    CREDIT_EXHAUSTED = "CREDIT_EXHAUSTED"
+    MODEL_ACCESS_DENIED = "MODEL_ACCESS_DENIED"
+    MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
 
 
 # ---------- Erreurs Jarvis ----------
@@ -47,6 +58,26 @@ class RequestTooLargeError(JarvisError):
     """HTTP 413 : une requête dépasse à elle seule la limite de tokens par minute du modèle."""
     code = ErrorCode.REQUEST_TOO_LARGE
     user_message = "Requête trop volumineuse pour la limite de tokens du modèle : relancez l'analyse."
+
+
+class CreditExhaustedError(JarvisError):
+    """Together HTTP 402 : solde de l'organisation épuisé."""
+    code = ErrorCode.CREDIT_EXHAUSTED
+    user_message = ("Crédit Together épuisé : ajoutez des crédits (jusqu'à 5 minutes de délai après "
+                    "un paiement), puis relancez.")
+
+
+class ModelAccessDeniedError(JarvisError):
+    """Together HTTP 403 : modèle hors du plan, modèles passthrough désactivés, compte bloqué."""
+    code = ErrorCode.MODEL_ACCESS_DENIED
+    user_message = ("Accès refusé au modèle : vérifiez le plan Together et l'option des modèles "
+                    "passthrough de l'organisation.")
+
+
+class ModelNotFoundError(JarvisError):
+    """Together HTTP 404 : nom de modèle inconnu."""
+    code = ErrorCode.MODEL_NOT_FOUND
+    user_message = "Modèle introuvable : vérifiez les variables LLM_MODEL du fichier .env."
 
 
 # ---------- Traduction des erreurs du provider ----------
@@ -87,8 +118,41 @@ def from_status(status_code: int) -> JarvisError:
     return JarvisError()
 
 
+# Together : 403 = accès au modèle (pas la clé), 404 = modèle inconnu, 524 = délai Cloudflare
+TOGETHER_TIMEOUT_STATUS: frozenset[int] = frozenset({408, 504, 524})
+
+
+def from_provider_status(status_code: int, kind: str = "") -> JarvisError:
+    """Traduit un code HTTP de Together (``ProviderHTTPError``) en erreur Jarvis.
+
+    >>> [type(from_provider_status(s)).__name__ for s in (401, 402, 403, 404)]
+    ['AuthError', 'CreditExhaustedError', 'ModelAccessDeniedError', 'ModelNotFoundError']
+    >>> type(from_provider_status(400, "context_length_exceeded")).__name__
+    'RequestTooLargeError'
+    >>> [type(from_provider_status(s)).__name__ for s in (429, 524, 529)]
+    ['RateLimitError', 'ProviderTimeoutError', 'ProviderUnavailableError']
+    """
+    if status_code == 401:
+        return AuthError()
+    if status_code == 402:
+        return CreditExhaustedError()
+    if status_code == 403:
+        return ModelAccessDeniedError()
+    if status_code == 404:
+        return ModelNotFoundError()
+    if status_code == REQUEST_TOO_LARGE_STATUS or kind == KIND_CONTEXT_LENGTH:
+        return RequestTooLargeError()
+    if status_code == RATE_LIMIT_STATUS:
+        return RateLimitError()
+    if status_code in TOGETHER_TIMEOUT_STATUS:
+        return ProviderTimeoutError()
+    if status_code >= 500:
+        return ProviderUnavailableError()
+    return JarvisError()
+
+
 def translate(exc: BaseException) -> JarvisError:
-    """Traduit une erreur du SDK Groq en erreur Jarvis.
+    """Traduit une erreur du SDK Groq ou du provider Together en erreur Jarvis.
 
     Le texte brut de l'exception d'origine n'est jamais repris.
     À l'appel, garder la vraie cause pour les logs serveur :
@@ -115,4 +179,11 @@ def translate(exc: BaseException) -> JarvisError:
         return ProviderUnavailableError()
     if isinstance(exc, groq.APIStatusError):
         return from_status(exc.status_code)
+    # Together (providers/errors.py) : un flux coupé est traité comme un service indisponible
+    if isinstance(exc, ProviderTimeout):
+        return ProviderTimeoutError()
+    if isinstance(exc, (ProviderConnectionError, ProviderStreamError)):
+        return ProviderUnavailableError()
+    if isinstance(exc, ProviderHTTPError):
+        return from_provider_status(exc.status, exc.kind)
     return JarvisError()

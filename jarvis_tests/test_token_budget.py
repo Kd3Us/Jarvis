@@ -20,6 +20,7 @@ from agents.loop import (
     EVENT_BLOCKED,
     FALLBACK_MAX_TOKENS,
     FINAL_MAX_TOKENS,
+    PROVIDER_BUDGET,
     REQUEST_TOKEN_LIMIT,
     STOP_BUDGET,
     AgentLoop,
@@ -197,7 +198,7 @@ def test_agent_without_findings_tool_stops_instead_of_sending_an_oversized_reque
 
 @pytest.mark.unit
 def test_interne_uses_the_request_limit_1500_tokens_and_6_calculations_per_answer():
-    assert interne.SPEC[TOKEN_BUDGET_KEY] == REQUEST_TOKEN_LIMIT
+    assert interne.SPEC[TOKEN_BUDGET_KEY] == PROVIDER_BUDGET   # JAR-02: limit of the provider
     assert interne.SPEC[MAX_TOKENS_KEY] == 1500
     assert interne.SPEC[CALL_LIMITS_KEY] == {"calculer": 6}
     validate_spec(interne.SPEC)

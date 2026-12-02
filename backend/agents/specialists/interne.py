@@ -12,10 +12,12 @@ delays). It is still invented, not data of the analysed company, so
 
 Request size (MVP-20, Groq 413 with 8000 tokens per minute on the free tier):
 - ``budget_tokens``: no request goes out with a forecast (prompt + max_tokens)
-  over ``REQUEST_TOKEN_LIMIT``; old results are cut, then the agent can only
+  over the provider's limit (``PROVIDER_BUDGET``: ``REQUEST_TOKEN_LIMIT`` on Groq,
+  32 000 on Together, JAR-02); old results are cut, then the agent can only
   record its findings (agents/loop.py);
-- ``max_tokens`` 1500 on its normal calls (longest live answer: 685 tokens);
-  with 4096 the forecast left no room for a second read;
+- ``max_tokens`` 1500 on its normal calls on Groq (longest live answer: 685 tokens);
+  with 4096 the forecast left no room for a second read. On Together the research
+  role's max_tokens apply (config.max_tokens_for("recherche"), 4096);
 - 6 ``calculer`` per answer (10 were seen live, adding months one by one).
 """
 
@@ -25,7 +27,7 @@ from tools.rag import make_lazy_rechercher_rag_tool
 from tools.tables import make_lire_table_tool
 
 from agents.calculator_tool import CALCULATOR_TOOL
-from agents.loop import REQUEST_TOKEN_LIMIT
+from agents.loop import PROVIDER_BUDGET
 
 INTERNE_MAX_TOKENS = 1500
 MAX_CALCULATIONS_PER_ANSWER = 6
@@ -50,7 +52,9 @@ SPEC: dict = {
         CALCULATOR_TOOL,
     ],
     "donnees_fictives": True,  # invented data (same company as data/bilan.pdf, still fictitious)
-    "budget_tokens": REQUEST_TOKEN_LIMIT,  # forecast prompt + max_tokens (agents/README.md, section 5)
+    # forecast prompt + max_tokens (agents/README.md, section 5): the provider's limit (JAR-02)
+    "budget_tokens": PROVIDER_BUDGET,
     "max_tokens": INTERNE_MAX_TOKENS,
     "max_appels_par_tour": {"calculer": MAX_CALCULATIONS_PER_ANSWER},
+    "role_modele": "recherche",  # model of the research role (config.model_for, JAR-02)
 }

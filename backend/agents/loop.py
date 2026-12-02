@@ -22,7 +22,8 @@ forecast (prompt + ``max_tokens``) and logged (``agent_request``). With a
 ``token_budget``, a forecast over it is reduced before sending:
 1. old tool results (all but the last turn's) cut to 200 characters;
 2. final mode: ``BUDGET_NOTICE`` once, only the ``finalize_tools``
-   (``enregistrer_constats``), ``max_tokens`` = ``FINAL_MAX_TOKENS``; any other
+   (``enregistrer_constats``), ``max_tokens`` = the provider's ``final_max_tokens``
+   (JAR-02, Together 2048), else ``FINAL_MAX_TOKENS``; any other
    tool call is refused from then on;
 3. in final mode, the last turn's results are cut too;
 4. still over: the request is not sent (``stop_reason == "budget"``).
@@ -50,6 +51,7 @@ from agents.request_budget import (  # noqa: F401
     CHARS_PER_TOKEN,
     FALLBACK_MAX_TOKENS,
     FINAL_MAX_TOKENS,
+    PROVIDER_BUDGET,
     REQUEST_TOKEN_LIMIT,
     TRUNCATED_RESULT_CHARS,
     TRUNCATION_MARKER,
@@ -261,10 +263,15 @@ class AgentLoop:
     def _params(self, final: bool) -> GenerationParams | None:
         """Settings of the next call: only max_tokens may change, never the temperature."""
         if final:
-            return dataclasses.replace(self._base_params(), max_tokens=FINAL_MAX_TOKENS)
+            return dataclasses.replace(self._base_params(), max_tokens=self._final_max_tokens())
         if self.max_tokens is not None:
             return dataclasses.replace(self._base_params(), max_tokens=self.max_tokens)
         return None
+
+    def _final_max_tokens(self) -> int:
+        """max_tokens of the final call: the provider's own value if it has one (JAR-02)."""
+        value = getattr(self.llm, "final_max_tokens", None)
+        return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else FINAL_MAX_TOKENS
 
     def _max_tokens(self, params: GenerationParams | None) -> int:
         return (params or self._base_params()).max_tokens

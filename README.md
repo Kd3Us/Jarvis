@@ -3,8 +3,8 @@
 Agentic analysis of a company balance sheet: the user uploads the balance sheet (PDF),
 agents say what is good, what is bad and what to do, each finding with its source, and
 the report export waits for a human approval. Once the analysis is done, the user can ask
-written questions about the report to a read-only assistant. Built with Groq, FastAPI, React
-and Streamlit (fallback screen).
+written questions about the report to a read-only assistant. Built with Together AI (Groq
+still possible), FastAPI, React and Streamlit (fallback screen).
 
 ## Project structure
 
@@ -36,14 +36,42 @@ Python 3.11+ and Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10). Fr
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-rag.txt
-Copy-Item .env.example .env      # then fill in GROQ_KEY in .env
+Copy-Item .env.example .env      # then fill in TOGETHER_API_KEY in .env
 cd frontend
 npm ci
 cd ..
 ```
 
-The analysis needs `GROQ_KEY` in `.env`. The fictitious example and saved analyses
-work without any key.
+The analysis needs the key of the chosen provider in `.env`: `TOGETHER_API_KEY` (default) or,
+with `LLM_PROVIDER=groq`, `GROQ_KEY`. The fictitious example and saved analyses work without
+any key.
+
+### LLM provider and models (JAR-02)
+
+`LLM_PROVIDER` chooses the provider: `together` (default) or `groq`. Only its key is required.
+Every model and `max_tokens` is set in `backend/config.py` and can be overridden in `.env`
+(all variables, with their default values: `.env.example`; details: docs/DECISIONS.md, D18).
+
+| Role | Variable | Default on Together |
+|---|---|---|
+| Agents (Bilan, Benchmark) | `LLM_MODEL` | `Qwen/Qwen4-Max` |
+| Orchestrator, Synthèse, chat | `LLM_MODEL_ORCHESTRATEUR`, `LLM_MODEL_SYNTHESE`, `LLM_MODEL_CHAT` | same as `LLM_MODEL` |
+| Research (Interne agent) | `LLM_MODEL_RECHERCHE` | `thinkingmachines/Inkling-2-Small` |
+| Image (next ticket) | `LLM_MODEL_IMAGE` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
+| Fallback of a failed call | `LLM_FALLBACK_MODEL` (empty = no fallback) | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
+| Speech, dictation (next tickets) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` + `STT_LANGUAGE` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` + `fr` |
+
+`max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
+orchestrator, the research role and Synthèse, 2048 for the chat and for the final call of an
+agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). Groq keeps its values.
+Every model call writes one log line, numbers and identifiers only:
+`llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
+
+**Privacy: prompts go to third parties.** Together serves some models as « passthrough »
+models: the request (prompt, extracted PDF text, tool results) is forwarded to the third-party
+provider that hosts the model. The organization must allow passthrough models in its Together
+settings (otherwise every call gets HTTP 403, shown as « Accès refusé au modèle »). Only upload
+fictitious data.
 
 `backend\requirements-rag.txt` adds `sentence-transformers` (with PyTorch) for
 the agents' internal search (`rechercher_rag`).
@@ -85,13 +113,15 @@ npm run preview
 Notes:
 
 - Use http://127.0.0.1:5173 or http://localhost:5173: the API refuses any other origin.
-- One analysis takes about 3 minutes on the free Groq tier (8 000 tokens per minute).
-  It is never retried automatically. If the quota is reached, wait one minute and
-  start it again yourself, or click « Exemple fictif » in the top bar (no model call).
+- One analysis took about 3 minutes on the free Groq tier (8 000 tokens per minute); its
+  duration on Together is still to be measured (`llm_call` log lines). It is never retried
+  automatically. If the provider limit is reached, wait a moment and start it again
+  yourself, or click « Exemple fictif » in the top bar (no model call).
 - The uploaded PDF is never written to disk. Its extracted text stays in the API memory
   until the next analysis, until another analysis is loaded, or until the API stops, so the
-  chat can read it again. That text is sent to Groq for the analysis, and again each time
-  the chat reads a part of it: only upload fictitious data (the demo balance sheet is fictitious).
+  chat can read it again. That text is sent to the LLM provider (Together, and through it the
+  host of a passthrough model) for the analysis, and again each time the chat reads a part of
+  it: only upload fictitious data (the demo balance sheet is fictitious).
 - The API keeps the current analysis and its chat conversation in memory: reloading the
   page resumes them, restarting the API clears them.
 
@@ -134,10 +164,9 @@ finished analysis ») and docs/DECISIONS.md (D14).
   fictitious data, say when the information is not available instead of making it up.
 - One question at a time (1 000 characters max). While it runs, launching, loading and
   approving are locked. Not available while an analysis runs or after a failed analysis.
-- It uses its own Groq client: the Groq SDK may wait and retry a call twice, the application
-  never resends the question. If the quota is still reached, a readable message is shown
-  and the question stays in the input field. Right after an analysis, expect the quota to
-  slow the first answer down.
+- It uses its own provider (chat role): a failed call may be retried twice (Groq SDK or
+  Together provider), the application never resends the question. If the provider limit is
+  still reached, a readable message is shown and the question stays in the input field.
 
 ## External source: sector ratios (Benchmark agent)
 
@@ -177,7 +206,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 943 tests, no network
+.\.venv\Scripts\python.exe -m pytest -q     # 1077 tests, no network
 cd frontend
 npm run lint
 npm run build
@@ -186,8 +215,9 @@ cd ..
 
 Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regenerates `data\bilan.pdf` (`--check` only compares, 0 = up to date).
 
-Live end-to-end check with the real model (uses Groq quota):
+Live end-to-end check with the real Groq model (uses Groq quota, not updated for Together):
 `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf`.
+Together models check (JAR-02 measuring script): `.\.venv\Scripts\python.exe backend\try_together.py`.
 
 ## CI
 
@@ -198,7 +228,9 @@ build (`npm ci && npm run build`) and a secrets scan (gitleaks).
 
 All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 
-- TTS: on hold, Groq only for now (LLM, VLM, STT). See JAR-02.
+- LLM provider: Together AI by default, Groq still possible (`LLM_PROVIDER`), one model per
+  role, streamed calls, fallback model (D18). Speech and dictation models are configured;
+  their endpoints come with the next tickets.
 - React screen: a thin FastAPI layer over the existing analysis code, local only
   (127.0.0.1, CORS and Origin limited to the local frontend, `X-Jarvis` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.

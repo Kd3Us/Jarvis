@@ -8,6 +8,10 @@ poser des questions écrites sur le compte rendu à un assistant en lecture seul
 Voir aussi : [DECISIONS.md](DECISIONS.md) (choix et limites), [DEMO.md](DEMO.md) (script de
 démo), [API_CONTRACT.md](API_CONTRACT.md) (routes de l'API).
 
+Depuis JAR-02, le fournisseur par défaut est Together AI (Groq reste possible avec
+`LLM_PROVIDER=groq`, voir [DECISIONS.md](DECISIONS.md), D18) : les mentions de Groq ci-dessous
+décrivent l'état précédent, en attendant la mise à jour de ce document.
+
 ## 1. Qui délègue à qui
 
 ```mermaid
