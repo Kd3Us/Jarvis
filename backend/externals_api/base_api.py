@@ -13,4 +13,5 @@ class BaseApi(ABC):
 
     def get(self, endpoint = "", **params):
         reponse = self.session.get(self.base_url + endpoint, params = params, timeout = self.timeout)
+        reponse.raise_for_status()
         return reponse.json()

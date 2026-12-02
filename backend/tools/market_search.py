@@ -1,4 +1,4 @@
-from backend.externals_api.data_economie import EconomieGouvAPI
+from externals_api.data_economie import EconomieGouvAPI
 
 
 class RatiosEntrepriseAPI(EconomieGouvAPI):
