@@ -11,6 +11,9 @@
 - Default ``max_tokens`` is ``AGENT_MAX_TOKENS`` (see below).
 - Sends ``reasoning_effort`` only when it is set (``build_agent_llm`` takes it
   from ``config.LLM_REASONING_EFFORT``).
+- On HTTP 413 or 429, logs only the numbers of Groq's answer (``limit_numbers``:
+  limit, used, requested, retry-after...) and the ``max_tokens`` sent, never its
+  text: they show whether Groq counts prompt + max_tokens (MVP-20).
 
 Build the client and the provider with ``build_groq_client`` and
 ``build_agent_llm``: scripts and interface share the same settings.
@@ -21,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -39,12 +43,58 @@ AGENT_MAX_TOKENS = 4096
 # Retries of the Groq SDK itself (429, 5xx, timeouts; it waits as told by the
 # retry-after header). Jarvis never retries a provider error on top of it.
 GROQ_MAX_RETRIES = 5
+LIMIT_STATUSES = frozenset({413, 429})
+# Numbers read from the message of a Groq limit error, e.g. « (TPM): Limit 8000, Requested 9120 »
+_MESSAGE_NUMBERS = {
+    "limit": re.compile(r"\bLimit:?\s*(\d+)"),
+    "used": re.compile(r"\bUsed:?\s*(\d+)"),
+    "requested": re.compile(r"\bRequested:?\s*(\d+)"),
+}
+_LIMIT_UNIT = re.compile(r"\((TPM|TPD|RPM|RPD|ITPM|OTPM|ASH|ASD)\)")
+_HEADER_NUMBERS = {
+    "retry_after": "retry-after",
+    "limit_tokens": "x-ratelimit-limit-tokens",
+    "remaining_tokens": "x-ratelimit-remaining-tokens",
+    "limit_requests": "x-ratelimit-limit-requests",
+    "remaining_requests": "x-ratelimit-remaining-requests",
+}
+_LOG_ORDER = ("unit", "limit", "used", "requested", *_HEADER_NUMBERS)
+_DIGITS = re.compile(r"\d+")
 
 
 def _is_tool_use_failed(exc: groq.BadRequestError) -> bool:
     body = exc.body if isinstance(exc.body, dict) else {}
     error = body.get("error", body)
     return isinstance(error, dict) and error.get("code") == TOOL_USE_FAILED
+
+
+def limit_numbers(exc: groq.APIStatusError) -> dict[str, int | str]:
+    """Numbers of a Groq limit error (and its unit among a fixed list), never its text."""
+    body = exc.body if isinstance(exc.body, dict) else {}
+    error = body.get("error", body)
+    message = error.get("message") if isinstance(error, dict) else None
+    numbers: dict[str, int | str] = {}
+    if isinstance(message, str):
+        unit = _LIMIT_UNIT.search(message)
+        if unit:
+            numbers["unit"] = unit.group(1)
+        for name, pattern in _MESSAGE_NUMBERS.items():
+            found = pattern.search(message)
+            if found:
+                numbers[name] = int(found.group(1))
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    for name, header in _HEADER_NUMBERS.items():
+        value = headers.get(header)
+        if value is not None and _DIGITS.fullmatch(value.strip()):
+            numbers[name] = int(value)
+    return numbers
+
+
+def _log_limit_error(exc: groq.APIStatusError, max_tokens: int) -> None:
+    numbers = limit_numbers(exc)
+    details = " ".join(f"{name}={numbers[name]}" for name in _LOG_ORDER if name in numbers)
+    log.warning("groq_limit_error status=%d max_tokens=%d %s",
+                exc.status_code, max_tokens, details or "numbers=absent")
 
 
 def _parse_arguments(raw: str | None) -> tuple[dict[str, Any], str]:
@@ -114,12 +164,17 @@ class GroqLLMProvider(LLMProvider):
             kwargs["reasoning_effort"] = self.reasoning_effort
 
         try:
-            response = self.client.chat.completions.create(**kwargs)
-        except groq.BadRequestError as exc:
-            if not _is_tool_use_failed(exc):
-                raise
-            log.warning("groq_tool_use_failed model=%s retrying once", self.model)
-            response = self.client.chat.completions.create(**kwargs)
+            try:
+                response = self.client.chat.completions.create(**kwargs)
+            except groq.BadRequestError as exc:
+                if not _is_tool_use_failed(exc):
+                    raise
+                log.warning("groq_tool_use_failed model=%s retrying once", self.model)
+                response = self.client.chat.completions.create(**kwargs)
+        except groq.APIStatusError as exc:
+            if exc.status_code in LIMIT_STATUSES:
+                _log_limit_error(exc, kwargs["max_tokens"])
+            raise
         return self._to_llm_response(response)
 
     @staticmethod

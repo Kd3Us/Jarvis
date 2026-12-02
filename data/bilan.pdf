@@ -1,93 +1,183 @@
 %PDF-1.4
-%“Œ‹ž ReportLab Generated PDF document (opensource)
+%âãÏÓ
 1 0 obj
-<<
-/F1 2 0 R /F2 3 0 R
->>
+<< /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<<
-/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
->>
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
 endobj
 3 0 obj
-<<
-/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
->>
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R >>
 endobj
 4 0 obj
-<<
-/Contents 9 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 8 0 R /Resources <<
-/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
->> /Rotate 0 /Trans <<
-
->> 
-  /Type /Page
->>
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 8 0 R >>
 endobj
 5 0 obj
-<<
-/Contents 10 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 8 0 R /Resources <<
-/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
->> /Rotate 0 /Trans <<
-
->> 
-  /Type /Page
->>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
 6 0 obj
-<<
-/PageMode /UseNone /Pages 8 0 R /Type /Catalog
->>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
 endobj
 7 0 obj
-<<
-/Author (\(anonymous\)) /CreationDate (D:20261130133719+00'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261130133719+00'00') /Producer (ReportLab PDF Library - \(opensource\)) 
-  /Subject (\(unspecified\)) /Title (Comptes annuels Orion Logistique SAS) /Trapped /False
->>
+<< /Length 4042 >>
+stream
+BT /F2 14 Tf 50.00 790.00 Td (Mirabel Équipements SAS) Tj ET
+BT /F1 9 Tf 50.00 770.00 Td (Comptes annuels – exercices clos le 31/12/2025 \(N\) et le 31/12/2024 \(N-1\). Montants en euros.) Tj ET
+BT /F1 9 Tf 50.00 756.00 Td (Entreprise fictive.) Tj ET
+BT /F1 9 Tf 50.00 742.00 Td (Activité : distribution d'équipements de cuisine professionnelle \(fours, froid, laverie\) aux) Tj ET
+BT /F1 9 Tf 50.00 728.00 Td (restaurants, hôtels, cantines et établissements de santé, avec livraison, installation et contrats) Tj ET
+BT /F1 9 Tf 50.00 714.00 Td (de maintenance.) Tj ET
+BT /F2 11 Tf 50.00 693.00 Td (Bilan – Actif) Tj ET
+BT /F2 9 Tf 50.00 675.00 Td (Poste) Tj ET
+BT /F2 9 Tf 394.99 675.00 Td (N \(2025\)) Tj ET
+BT /F2 9 Tf 501.99 675.00 Td (N-1 \(2024\)) Tj ET
+BT /F1 9 Tf 50.00 661.00 Td (Immobilisations incorporelles) Tj ET
+BT /F1 9 Tf 402.48 661.00 Td (30 000) Tj ET
+BT /F1 9 Tf 517.48 661.00 Td (30 000) Tj ET
+BT /F1 9 Tf 50.00 647.00 Td (Immobilisations corporelles \(nettes\)) Tj ET
+BT /F1 9 Tf 397.47 647.00 Td (260 000) Tj ET
+BT /F1 9 Tf 512.47 647.00 Td (270 000) Tj ET
+BT /F1 9 Tf 50.00 633.00 Td (Immobilisations financières) Tj ET
+BT /F1 9 Tf 402.48 633.00 Td (20 000) Tj ET
+BT /F1 9 Tf 517.48 633.00 Td (20 000) Tj ET
+BT /F2 9 Tf 50.00 619.00 Td (Total actif immobilisé) Tj ET
+BT /F2 9 Tf 397.47 619.00 Td (310 000) Tj ET
+BT /F2 9 Tf 512.47 619.00 Td (320 000) Tj ET
+BT /F1 9 Tf 50.00 605.00 Td (Stocks de marchandises) Tj ET
+BT /F1 9 Tf 397.47 605.00 Td (420 000) Tj ET
+BT /F1 9 Tf 512.47 605.00 Td (380 000) Tj ET
+BT /F1 9 Tf 50.00 591.00 Td (Créances clients) Tj ET
+BT /F1 9 Tf 389.97 591.00 Td (1 083 000) Tj ET
+BT /F1 9 Tf 512.47 591.00 Td (527 800) Tj ET
+BT /F1 9 Tf 50.00 577.00 Td (Autres créances) Tj ET
+BT /F1 9 Tf 402.48 577.00 Td (40 000) Tj ET
+BT /F1 9 Tf 517.48 577.00 Td (35 000) Tj ET
+BT /F1 9 Tf 50.00 563.00 Td (Disponibilités) Tj ET
+BT /F1 9 Tf 402.48 563.00 Td (12 000) Tj ET
+BT /F1 9 Tf 512.47 563.00 Td (200 000) Tj ET
+BT /F2 9 Tf 50.00 549.00 Td (Total actif circulant) Tj ET
+BT /F2 9 Tf 389.97 549.00 Td (1 555 000) Tj ET
+BT /F2 9 Tf 504.97 549.00 Td (1 142 800) Tj ET
+BT /F2 9 Tf 50.00 535.00 Td (TOTAL ACTIF) Tj ET
+BT /F2 9 Tf 389.97 535.00 Td (1 865 000) Tj ET
+BT /F2 9 Tf 504.97 535.00 Td (1 462 800) Tj ET
+BT /F2 11 Tf 50.00 514.00 Td (Bilan – Passif) Tj ET
+BT /F2 9 Tf 50.00 496.00 Td (Poste) Tj ET
+BT /F2 9 Tf 394.99 496.00 Td (N \(2025\)) Tj ET
+BT /F2 9 Tf 501.99 496.00 Td (N-1 \(2024\)) Tj ET
+BT /F1 9 Tf 50.00 482.00 Td (Capital social) Tj ET
+BT /F1 9 Tf 397.47 482.00 Td (300 000) Tj ET
+BT /F1 9 Tf 512.47 482.00 Td (300 000) Tj ET
+BT /F1 9 Tf 50.00 468.00 Td (Réserves) Tj ET
+BT /F1 9 Tf 397.47 468.00 Td (314 000) Tj ET
+BT /F1 9 Tf 512.47 468.00 Td (180 000) Tj ET
+BT /F1 9 Tf 50.00 454.00 Td (Résultat de l'exercice) Tj ET
+BT /F1 9 Tf 402.48 454.00 Td (67 200) Tj ET
+BT /F1 9 Tf 512.47 454.00 Td (234 000) Tj ET
+BT /F2 9 Tf 50.00 440.00 Td (Total capitaux propres) Tj ET
+BT /F2 9 Tf 397.47 440.00 Td (681 200) Tj ET
+BT /F2 9 Tf 512.47 440.00 Td (714 000) Tj ET
+BT /F1 9 Tf 50.00 426.00 Td (Emprunts bancaires) Tj ET
+BT /F1 9 Tf 397.47 426.00 Td (150 000) Tj ET
+BT /F1 9 Tf 512.47 426.00 Td (200 000) Tj ET
+BT /F1 9 Tf 50.00 412.00 Td (Concours bancaires courants \(découvert\)) Tj ET
+BT /F1 9 Tf 397.47 412.00 Td (244 500) Tj ET
+BT /F1 9 Tf 540.00 412.00 Td (0) Tj ET
+BT /F1 9 Tf 50.00 398.00 Td (Dettes fournisseurs) Tj ET
+BT /F1 9 Tf 397.47 398.00 Td (599 300) Tj ET
+BT /F1 9 Tf 512.47 398.00 Td (368 800) Tj ET
+BT /F1 9 Tf 50.00 384.00 Td (Dettes fiscales et sociales) Tj ET
+BT /F1 9 Tf 397.47 384.00 Td (165 000) Tj ET
+BT /F1 9 Tf 512.47 384.00 Td (160 000) Tj ET
+BT /F1 9 Tf 50.00 370.00 Td (Autres dettes) Tj ET
+BT /F1 9 Tf 402.48 370.00 Td (25 000) Tj ET
+BT /F1 9 Tf 517.48 370.00 Td (20 000) Tj ET
+BT /F2 9 Tf 50.00 356.00 Td (Total dettes) Tj ET
+BT /F2 9 Tf 389.97 356.00 Td (1 183 800) Tj ET
+BT /F2 9 Tf 512.47 356.00 Td (748 800) Tj ET
+BT /F2 9 Tf 50.00 342.00 Td (TOTAL PASSIF) Tj ET
+BT /F2 9 Tf 389.97 342.00 Td (1 865 000) Tj ET
+BT /F2 9 Tf 504.97 342.00 Td (1 462 800) Tj ET
+
+endstream
 endobj
 8 0 obj
-<<
-/Count 2 /Kids [ 4 0 R 5 0 R ] /Type /Pages
->>
+<< /Length 2858 >>
+stream
+BT /F2 11 Tf 50.00 783.00 Td (Compte de résultat) Tj ET
+BT /F2 9 Tf 50.00 765.00 Td (Poste) Tj ET
+BT /F2 9 Tf 394.99 765.00 Td (N \(2025\)) Tj ET
+BT /F2 9 Tf 501.99 765.00 Td (N-1 \(2024\)) Tj ET
+BT /F1 9 Tf 50.00 751.00 Td (Chiffre d'affaires net) Tj ET
+BT /F1 9 Tf 389.97 751.00 Td (5 000 000) Tj ET
+BT /F1 9 Tf 504.97 751.00 Td (4 200 000) Tj ET
+BT /F1 9 Tf 50.00 737.00 Td (Autres produits d'exploitation) Tj ET
+BT /F1 9 Tf 402.48 737.00 Td (25 000) Tj ET
+BT /F1 9 Tf 517.48 737.00 Td (20 000) Tj ET
+BT /F2 9 Tf 50.00 723.00 Td (Total produits d'exploitation) Tj ET
+BT /F2 9 Tf 389.97 723.00 Td (5 025 000) Tj ET
+BT /F2 9 Tf 504.97 723.00 Td (4 220 000) Tj ET
+BT /F1 9 Tf 50.00 709.00 Td (Achats consommés de marchandises) Tj ET
+BT /F1 9 Tf 389.97 709.00 Td (3 643 400) Tj ET
+BT /F1 9 Tf 504.97 709.00 Td (2 771 500) Tj ET
+BT /F1 9 Tf 50.00 695.00 Td (Autres achats et charges externes) Tj ET
+BT /F1 9 Tf 397.47 695.00 Td (450 000) Tj ET
+BT /F1 9 Tf 512.47 695.00 Td (380 500) Tj ET
+BT /F1 9 Tf 50.00 681.00 Td (Impôts et taxes) Tj ET
+BT /F1 9 Tf 402.48 681.00 Td (50 000) Tj ET
+BT /F1 9 Tf 517.48 681.00 Td (45 000) Tj ET
+BT /F1 9 Tf 50.00 667.00 Td (Salaires et charges sociales) Tj ET
+BT /F1 9 Tf 397.47 667.00 Td (700 000) Tj ET
+BT /F1 9 Tf 512.47 667.00 Td (640 000) Tj ET
+BT /F1 9 Tf 50.00 653.00 Td (Dotations aux amortissements) Tj ET
+BT /F1 9 Tf 402.48 653.00 Td (65 000) Tj ET
+BT /F1 9 Tf 517.48 653.00 Td (60 000) Tj ET
+BT /F2 9 Tf 50.00 639.00 Td (Total charges d'exploitation) Tj ET
+BT /F2 9 Tf 389.97 639.00 Td (4 908 400) Tj ET
+BT /F2 9 Tf 504.97 639.00 Td (3 897 000) Tj ET
+BT /F2 9 Tf 50.00 625.00 Td (Résultat d'exploitation) Tj ET
+BT /F2 9 Tf 397.47 625.00 Td (116 600) Tj ET
+BT /F2 9 Tf 512.47 625.00 Td (323 000) Tj ET
+BT /F1 9 Tf 50.00 611.00 Td (Produits financiers) Tj ET
+BT /F1 9 Tf 407.48 611.00 Td (1 000) Tj ET
+BT /F1 9 Tf 522.48 611.00 Td (1 000) Tj ET
+BT /F1 9 Tf 50.00 597.00 Td (Charges financières \(intérêts\)) Tj ET
+BT /F1 9 Tf 402.48 597.00 Td (28 000) Tj ET
+BT /F1 9 Tf 517.48 597.00 Td (12 000) Tj ET
+BT /F2 9 Tf 50.00 583.00 Td (Résultat financier) Tj ET
+BT /F2 9 Tf 399.48 583.00 Td (-27 000) Tj ET
+BT /F2 9 Tf 514.48 583.00 Td (-11 000) Tj ET
+BT /F2 9 Tf 50.00 569.00 Td (Résultat courant avant impôt) Tj ET
+BT /F2 9 Tf 402.48 569.00 Td (89 600) Tj ET
+BT /F2 9 Tf 512.47 569.00 Td (312 000) Tj ET
+BT /F1 9 Tf 50.00 555.00 Td (Impôt sur les bénéfices \(25 %\)) Tj ET
+BT /F1 9 Tf 402.48 555.00 Td (22 400) Tj ET
+BT /F1 9 Tf 517.48 555.00 Td (78 000) Tj ET
+BT /F2 9 Tf 50.00 541.00 Td (RÉSULTAT NET) Tj ET
+BT /F2 9 Tf 402.48 541.00 Td (67 200) Tj ET
+BT /F2 9 Tf 512.47 541.00 Td (234 000) Tj ET
+BT /F1 9 Tf 50.00 520.00 Td (Note : sur le résultat N-1 \(234 000 €\), 100 000 € ont été distribués en dividendes et 134 000 € mis) Tj ET
+BT /F1 9 Tf 50.00 506.00 Td (en réserves, d'où des réserves N de 314 000 €.) Tj ET
+
+endstream
 endobj
 9 0 obj
-<<
-/Filter [ /ASCII85Decode /FlateDecode ] /Length 1335
->>
-stream
-Gb"/&99Yi)&AJ$CoPHaj)@!kT*M(;_.pK@%,kfV%_T7QH$kD33If?c0#lHsGc!Ih:VJK25IXKsd8Y6:`plP>2f`Jfk_;/l.KYhI+KR4\>O79BBI@H?g;ZmX9b_mY_T`kr$og&%]L:5%36c1LeU-Kp_MGiJjnAktcNGs:<%.e[sc80^h5O#K%ht@DCMrbDL^;0";g`Gc*K_P6]_dMLY8:q"Co';NT*:s&T];nm;EL,ul>/H`V&C_4j,W\52P3+'d$5g;uoT&cI^j?!'I06K1&p#;3-0lK\rlh\ucDhLV#&7N+V$@N6<N'2s9@Y@Hhrplahj)e#/uD(5:$Z=<Lu];)kB4X=Sa]:C`n;N["[^iM"/&u9_?bB3HD*GfM$PAOk^X$B*Xet*dKImT)<u5+j.o+?.+l2"H.&%AcbYghI.0Ai_h_M!)I-pjY1+hsJ?T(D3>BY97s^oq#HU7qL&kHc1VAG;;dNM)=0.u3j.YXWd8PLPm9lAoI<4(nZcEeX*gtfHK+U='l;+Nr?8pR\CqRI7DY&oMeR`"Easo\i8RCcS6D^Y2#I4orP;nbs'931/5EN]]g'E\]!GFW(=Fa(F\/^:h`m@?iKKX7*#m\OmFm;H<a8jABcJgD&CF8sg["?j:EIjUT4l2lc2<LsPMGo>UU'BGj8&/Z2QI^VKXpI<o%klo_ku$+lr3FJ/Y9c:]fZ$AN3R449IiPJ)'AOLiBEH[Y4)iJkfXC9t@EO;q>jqSoi@aQ<@kFZ1!^G.G:->9<f#8]V%><0GE]9RIFSY*tb1+h7\Cn=Hq+@!c4O^1..YDB01q`-hbZp*kVUPN7Mh#,;",SXn4W\d3)lU.RkQIPZ>E$d7$g?D]nHb'MeXP/X0SgNcD@HkJil#i::AiRuR5=aOr-k&Z_C%+S;u5ST_s]B,FFVsgHX!,)jt29u/bL'NIjF:E*(J7+c-gF(;.iT)g.Ln[8hlN!MJlOQS=l#(S!EgcVr'q,D(sY^$JSBc(J1ub6l1Wd@9>1?%FW7h9qLu*:Y&'>:\t'\_XW]r;)g@q5>C+.ij,)ii@#(`EOc#eLV&Ukg?`E_T'/-S3Q/$7oqrehe("9%m6eSMX5a$/);U]W0a3G7-SG'U2`j:XVc?t>qN1^-hUb5IF[SmNnX[ClIYhQ@:!AcH3qkjH=6-u%%XCOM!^6dh<QFFZc`j^1mB5*2gZqAj)mLI'Bara[^?`.3r2n#\?IdX.f];oRdq+C1l)BW#n-Kn`:4"00C[pUDM9U`C<R((SX-<3Aa>MaH:?,pq;1,Oo\N-ClESZ<CWUdg?b+.\@kgcNQ`?6$+gt0,I1A8(W/q:.2rs9Wsg#(9,Q$!~>endstream
-endobj
-10 0 obj
-<<
-/Filter [ /ASCII85Decode /FlateDecode ] /Length 1344
->>
-stream
-Gat=+966Rn&AII3oOTOr.OOa.-F^q8DXCKIQ,Ma\$^"7P8q7_>j.Dqb?j;8q=>=ADlKQ?eI`un4+Sa=G]u^927I^.l$C!i`""F?Qd7<sCXo;\TN`.FS8dAd<6Bo7pdVP0*="$_T3Y]e7'gj:,WmE6,\h14C3e;,LjdJhG*VOV\?UOH!U6jHTB7'o\=J3/65tF#?(JmSt1(Z.:Kqo9!c(m$/6&oEE-kM-K%@Sg]fY(MnL7"&.#Rn1lpo0&ZKbIjW>p_gj\57]]#YABZ86uWO*:[OWnS)KHK4Y2<7#c?J+,!Yq1Yck\E:p3/l=:I?!?2h9+@6R*mpLR_#a=T?BaMVn5T4\hE^O%SE?mBb31I&ABXR36h>Trh48ceH(\)AZVe&bsK2)N.1%$>:KG+"b3J2]G5d;1-6mZurqY!`1&pPg_m3/S^7$g#!m#)Pc,;&IB#c.e8VL5S$aVf?$g_8>+_p1t(*Yih1^C[YkO]R,ueT7B2"I,:l]p&MU3`g6K`/&V9jAh=RblM@9U+@p:,N#BKq2@"Y;L5!.X4_k;Z`A%/)[J[RL:B[@e:<JJ4&V6>3[sYhJ6ih_cN37_WL3o\6^QL+Ae/[[6jp/XT?\YGP-1/4F+@#qR@_Bm>UnXOqkfU5^8d&b)Xj#?ea&<<[44r(KqA%(E#JPeBM/EeH$Fp#/'9oTW[(7.HHBr/8,/%[m^]5FC9aulValI.giuCrpGu+qGt)'M"b^9i%](dN^[t7<1XU?Mo,?7dm)02l`MV\d'?@U.roB*\?(/h0-;DX(EE=DnSG&+e*ZXd/3Tk+C[C9F@4"0;a@`rA3Q0,JsX)5p[?(JTu?"SD2FM]io`:V8i,/B+^.Et95]dM.B`:OD5m"K@+T*'D^54cCjNM@/S2T;AKo,?UYqbFa:E]te_,.s2-1X^?nWJb<_$KRu2)lc73GXB8+q_N9ig818c*O(b&CFKS&5(sf[>\Z>?ZhTa%8bW.\o`"0sk\UHH+/4&DqDQPOctDm.RJ@\lSOEIps.?>W&o&-+)PbV3s/^0-qW.sCXQceQC(L%JQ#nj'6lGR&];LfC$p1IpH)c&#G3,\__fSj_Gq'VjMCVK!%]<SmW]fTMWa0mbkcEI&V^c?(Xuo]DCNeg=bZV8&:F4j9l)bh9bk/?N1SoFkdM\4]*U]I_Yi:X%)m&Wg47Y8tW-gl/4J"uAF*5#JFM(&/-Xteh`&MIn52U9L5SRP_$DLlen.[i&^Zhb>3$UdP$?\?9CIZDAq@sFQ6@id1'kg?`^i$S5dr1#Mb>!"&4JpjYhmTX"-)?mOdY=MSQ^!P&ou^88Bjbdb'PjjK.1-Tqi6JdW9_PK<d4>g/hoYDhP5~>endstream
+<< /Title (Comptes annuels Mirabel Équipements SAS) /Producer (Jarvis backend/make_bilan_pdf.py) >>
 endobj
 xref
-0 11
+0 10
 0000000000 65535 f 
-0000000061 00000 n 
-0000000102 00000 n 
-0000000209 00000 n 
-0000000321 00000 n 
-0000000524 00000 n 
-0000000728 00000 n 
-0000000796 00000 n 
-0000001099 00000 n 
-0000001164 00000 n 
-0000002590 00000 n 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000269 00000 n 
+0000000411 00000 n 
+0000000508 00000 n 
+0000000610 00000 n 
+0000004704 00000 n 
+0000007614 00000 n 
 trailer
-<<
-/ID 
-[<8e3405008c9dbeb3b2286502a5d36dec><8e3405008c9dbeb3b2286502a5d36dec>]
-% ReportLab generated PDF document -- digest (opensource)
-
-/Info 7 0 R
-/Root 6 0 R
-/Size 11
->>
+<< /Size 10 /Root 1 0 R /Info 9 0 R >>
 startxref
-4026
+7729
 %%EOF

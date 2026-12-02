@@ -16,29 +16,31 @@ from tools.calculator import CalculatorError
 # Chemin du bilan fictif : dossier du projet / data / bilan.pdf
 BILAN_PDF = Path(__file__).resolve().parents[1] / "data" / "bilan.pdf"
 
-# 1. Ratios du bilan fictif (Orion Logistique) calculés à la main à partir de data/bilan.pdf
-#    Dettes court terme = fournisseurs + fiscales et sociales + autres dettes
+# 1. Ratios du bilan fictif (Mirabel Équipements) calculés à la main à partir de data/bilan.pdf
+#    Dettes court terme = concours bancaires courants + fournisseurs + fiscales et sociales + autres dettes
 HAND_CHECKED_RATIOS = [
     # (ratio, formule avec les chiffres du bilan, valeur calculée à la main)
     # Exercice N (2025)
-    ("croissance du CA N", "(1850000 - 1620000) / 1620000 * 100", 14.2),
-    ("marge d'exploitation N", "270000 / 1850000 * 100", 14.59),
-    ("marge nette N", "192750 / 1850000 * 100", 10.42),
-    ("rentabilité des capitaux propres N", "192750 / 642750 * 100", 29.99),
-    ("autonomie financière N", "642750 / 1217750 * 100", 52.78),
-    ("endettement N", "300000 / 642750", 0.47),
-    ("liquidité générale N", "627750 / (145000 + 110000 + 20000)", 2.28),
-    ("délai clients N", "260000 / 1850000 * 365", 51.3),
-    ("masse salariale / CA N", "520000 / 1850000 * 100", 28.11),
+    ("croissance du CA N", "(5000000 - 4200000) / 4200000 * 100", 19.05),
+    ("marge brute N", "(5000000 - 3643400) / 5000000 * 100", 27.13),
+    ("marge d'exploitation N", "116600 / 5000000 * 100", 2.33),
+    ("marge nette N", "67200 / 5000000 * 100", 1.34),
+    ("rentabilité des capitaux propres N", "67200 / 681200 * 100", 9.86),
+    ("autonomie financière N", "681200 / 1865000 * 100", 36.53),
+    ("endettement N", "150000 / 681200", 0.22),
+    ("liquidité générale N", "1555000 / (244500 + 599300 + 165000 + 25000)", 1.5),
+    ("délai clients N", "1083000 / 5000000 * 365", 79.06),
+    ("masse salariale / CA N", "700000 / 5000000 * 100", 14.0),
     # Exercice N-1 (2024) : pas de croissance du CA, le CA 2023 n'est pas dans le PDF
-    ("marge d'exploitation N-1", "198000 / 1620000 * 100", 12.22),
-    ("marge nette N-1", "135000 / 1620000 * 100", 8.33),
-    ("rentabilité des capitaux propres N-1", "135000 / 485000 * 100", 27.84),
-    ("autonomie financière N-1", "485000 / 1105000 * 100", 43.89),
-    ("endettement N-1", "380000 / 485000", 0.78),
-    ("liquidité générale N-1", "530000 / (130000 + 95000 + 15000)", 2.21),
-    ("délai clients N-1", "230000 / 1620000 * 365", 51.82),
-    ("masse salariale / CA N-1", "470000 / 1620000 * 100", 29.01),
+    ("marge brute N-1", "(4200000 - 2771500) / 4200000 * 100", 34.01),
+    ("marge d'exploitation N-1", "323000 / 4200000 * 100", 7.69),
+    ("marge nette N-1", "234000 / 4200000 * 100", 5.57),
+    ("rentabilité des capitaux propres N-1", "234000 / 714000 * 100", 32.77),
+    ("autonomie financière N-1", "714000 / 1462800 * 100", 48.81),
+    ("endettement N-1", "200000 / 714000", 0.28),
+    ("liquidité générale N-1", "1142800 / (368800 + 160000 + 20000)", 2.08),
+    ("délai clients N-1", "527800 / 4200000 * 365", 45.87),
+    ("masse salariale / CA N-1", "640000 / 4200000 * 100", 15.24),
 ]
 
 
@@ -67,25 +69,25 @@ def make_scenario():
     lire = LLMResponse(tool_calls=[ToolCall(id="1", name="lire_document", arguments={"nom": "bilan.pdf"})])
 
     calculer = LLMResponse(tool_calls=[
-        ToolCall(id="2", name="calculer", arguments={"formule": "192750 / 1850000 * 100"}),
-        ToolCall(id="3", name="calculer", arguments={"formule": "300000 / 642750"}),
+        ToolCall(id="2", name="calculer", arguments={"formule": "67200 / 5000000 * 100"}),
+        ToolCall(id="3", name="calculer", arguments={"formule": "150000 / 681200"}),
     ])
 
     constat_marge = {
-        "type": "bon",
-        "texte": "Marge nette N de 10,42 %.",
-        "chiffre": "10.42 %",
-        "formule": "192750 / 1850000 * 100",
+        "type": "mauvais",
+        "texte": "Marge nette N de 1,34 %.",
+        "chiffre": "1.34 %",
+        "formule": "67200 / 5000000 * 100",
         "source": "bilan.pdf, partie 1/1, résultat net et chiffre d'affaires",
     }
     constat_dette = {
         "type": "bon",
-        "texte": "Endettement N faible : 0,47.",
-        "chiffre": "0.47",
-        "formule": "300000 / 642750",
+        "texte": "Endettement N faible : 0,22.",
+        "chiffre": "0.22",
+        "formule": "150000 / 681200",
         "source": "bilan.pdf, partie 1/1, emprunts bancaires et capitaux propres",
     }
-    enregistrer = LLMResponse(text="Rentable et peu endetté.", tool_calls=[
+    enregistrer = LLMResponse(text="Peu rentable mais peu endetté.", tool_calls=[
         ToolCall(id="4", name="enregistrer_constats", arguments={"constats": [constat_marge, constat_dette]}),
     ])
 
@@ -107,16 +109,16 @@ def test_calculer_rounds_the_result_to_2_decimals():
     result = CALCULATOR_TOOL.execute({"formule": "1 / 3"})
     assert result == {"formule": "1 / 3", "resultat": 0.33, "source": "outil calculer"}
 
-    result = CALCULATOR_TOOL.execute({"formule": "192750 / 642750 * 100"})
-    assert result["resultat"] == 29.99
+    result = CALCULATOR_TOOL.execute({"formule": "67200 / 681200 * 100"})
+    assert result["resultat"] == 9.86
 
 
 @pytest.mark.unit
 @pytest.mark.unit
 def test_calculer_refuses_numbers_written_with_spaces():
-    # Le PDF écrit « 1 850 000 » : la calculatrice doit refuser les espaces
+    # Le PDF écrit « 5 000 000 » : la calculatrice doit refuser les espaces
     with pytest.raises(CalculatorError):
-        CALCULATOR_TOOL.execute({"formule": "1 850 000 / 2"})
+        CALCULATOR_TOOL.execute({"formule": "5 000 000 / 2"})
 
 
 @pytest.mark.unit

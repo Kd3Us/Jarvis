@@ -41,7 +41,7 @@ from tools import rag
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = (ROOT / "data" / "bilan.pdf").read_bytes()
-SAMPLE_WORD = "Orion Logistique"   # in the text of data/bilan.pdf
+SAMPLE_WORD = "Concours bancaires courants"   # only in the text of data/bilan.pdf
 QUESTION = "Quel est le point faible principal ?"
 
 
@@ -356,11 +356,11 @@ def test_a_long_part_of_the_pdf_is_cut_too(chat):
 
 @pytest.mark.unit
 def test_a_short_tool_result_is_sent_whole(chat):
-    llm = FakeLLMProvider([tool_call("calculer", formule="520000 / 1850000 * 100"), text("28,11 %.")])
+    llm = FakeLLMProvider([tool_call("calculer", formule="700000 / 5000000 * 100"), text("14 %.")])
     ask(chat, llm, rag_tool=fake_rag())
     content = tool_messages(llm.calls[1])[0]
     assert chat.TRUNCATION_NOTICE not in content
-    assert json.loads(content)["resultat"] == 28.11
+    assert json.loads(content)["resultat"] == 14.0
 
 
 # --- memory -----------------------------------------------------------------------------------

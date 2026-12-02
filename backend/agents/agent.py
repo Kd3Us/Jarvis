@@ -52,8 +52,10 @@ class RunState:
 
     ``usage`` and ``llm_calls`` add up every model call of every agent;
     ``usage_by_agent`` and ``calls_by_agent`` split them by agent name.
-    ``incomplete`` is set when an agent stops before a complete final answer
-    (max turns, cut answer) or fails.
+    ``incomplete`` reflects the final state: True while at least one agent that
+    ran never ended with a complete answer (max turns, cut answer, failure). An
+    agent that failed and then succeeded when called again counts as done; its
+    failure stays in the trace. ``agent_outcomes``: agent name -> succeeded once.
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -64,6 +66,7 @@ class RunState:
     incomplete: bool = False
     usage_by_agent: dict[str, Usage] = field(default_factory=dict)
     calls_by_agent: dict[str, int] = field(default_factory=dict)
+    agent_outcomes: dict[str, bool] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -107,10 +110,18 @@ class Agent:
         record_findings: bool = True,
         stop_after_findings: bool = True,
         fictitious_data: bool | None = None,
+        token_budget: int | None = None,
+        max_tokens: int | None = None,
+        call_limits: dict[str, int] | None = None,
     ) -> None:
         """``fictitious_data``: True prefixes the source of every finding with
         « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
-        (default, agent used alone) does neither."""
+        (default, agent used alone) does neither.
+
+        ``token_budget``: limit of the forecast (prompt + max_tokens) of every
+        request; over it the context is reduced, then only ``enregistrer_constats``
+        is offered (agents/loop.py). ``max_tokens``: sent instead of the provider's
+        value. ``call_limits``: tool name -> calls run per model answer."""
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
         self.name = name
@@ -121,6 +132,9 @@ class Agent:
         self.record_findings = record_findings
         self.stop_after_findings = stop_after_findings
         self.fictitious_data = fictitious_data
+        self.token_budget = token_budget
+        self.max_tokens = max_tokens
+        self.call_limits = dict(call_limits or {})
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -148,19 +162,30 @@ class Agent:
             {"role": "user", "content": task},
         ]
         stop_after = (FINDINGS_TOOL_NAME,) if self.record_findings and self.stop_after_findings else ()
+        finalize = (FINDINGS_TOOL_NAME,) if self.record_findings else ()
         result = AgentResult(text="", stop_reason="", trace=state.trace, pending=state.pending)
         before = len(state.findings)
         try:
             AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name,
-                      stop_after_tools=stop_after).run(messages, result)
+                      stop_after_tools=stop_after, token_budget=self.token_budget,
+                      finalize_tools=finalize, max_tokens=self.max_tokens,
+                      call_limits=self.call_limits).run(messages, result)
+        except Exception:
+            _record_outcome(state, self.name, succeeded=False)
+            raise
         finally:
             _add_usage(state, self.name, result)
         if result.complete and not result.text.strip():
             count = len(state.findings) - before
             result.text = f"{count} constat{'s' if count > 1 else ''} enregistré{'s' if count > 1 else ''}."
-        if not result.complete:
-            state.incomplete = True
+        _record_outcome(state, self.name, succeeded=result.complete)
         return result
+
+
+def _record_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
+    """``incomplete`` = at least one agent never succeeded (a later success clears a failure)."""
+    state.agent_outcomes[agent_name] = state.agent_outcomes.get(agent_name, False) or succeeded
+    state.incomplete = not all(state.agent_outcomes.values())
 
 
 def _add_usage(state: RunState, agent_name: str, result: AgentResult) -> None:
