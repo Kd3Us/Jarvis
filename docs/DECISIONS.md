@@ -22,6 +22,7 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 | D14 | Chat texte sur le compte rendu, en lecture seule |
 | D15 | Prévision des requêtes à partir des tokens réels, seuil de 7 000 |
 | D16 | Une seule entreprise : Mirabel, PDF généré, `.gitattributes` |
+| D17 | Benchmark sur les ratios sectoriels INPI-BCE, sans repli fictif pour l'instant (repli reporté) |
 
 ---
 
@@ -389,3 +390,56 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
   environ 85 assertions de tests, et refaire le PDF quand même) ; réparer l'ancien PDF en
   repassant ses fins de ligne en LF (sans activité ni chiffres de Mirabel) ; ReportLab
   (nouvelle dépendance).
+
+## D17. Benchmark sur les ratios sectoriels INPI-BCE, sans repli fictif pour l'instant (repli reporté)
+
+- **Contexte** : l'agent Benchmark comparait l'entreprise à un référentiel fictif écrit en
+  dur. La PR #45 apportait des clients pour data.economie.gouv.fr et recherche-entreprises,
+  non branchés, avec plusieurs défauts : adresses lues dans `.env` à l'import (import en
+  erreur si le `.env` est incomplet), imports incohérents, requêtes construites avec des
+  valeurs non validées, aucune gestion des erreurs réseau, paquet `request` au lieu de
+  `requests`, vrais SIREN dans le code. Le bilan ne donne aucun code APE ou NAF.
+- **Choix** (MVP-14, phase A) :
+  - source unique : jeu `ratios_inpi_bce_sectors` (ratios par classe NAF à 4 chiffres,
+    exercice et tranche de CA, quantiles). Les jeux par entreprise et recherche-entreprises
+    (qui renvoie des données de dirigeants) ne sont pas utilisés ; `tools/market_search.py`
+    et `tools/search_naf.py` sont supprimés ;
+  - `externals_api/` : bibliothèque standard (`urllib`), adresse en constante, aucune
+    variable d'environnement, délai de 5 s, une seule tentative, une seule exception
+    `ExternalApiError` (code court pour le journal, motif court pour le modèle, jamais
+    l'adresse ni les données). Aucune nouvelle dépendance ;
+  - `lire_activite` renvoie la phrase « Activité : » du document déposé (300 caractères au
+    plus, avec sa source) ; l'agent propose un code NAF rév. 2 (46.69C pour Mirabel) ;
+  - `lire_reference_secteur` valide le code (`00.00A`), n'insère que sa classe (`4669`) dans
+    la requête, garde la réponse 24 h en mémoire et renvoie une seule ligne : marge brute,
+    marge nette, délai clients, délai fournisseurs en q25 / q50 / q75 (1 200 caractères au
+    plus). Ligne choisie : l'exercice le plus récent qui contient la tranche du CA de
+    l'entreprise, sinon la tranche la plus représentée de l'exercice le plus récent (la source
+    le dit : « tranche la plus représentée »). La tranche `*` est écrite « tranche de CA non
+    précisée (*) » : son sens n'est pas vérifié, aucune interprétation ;
+  - source affichée, recopiée telle quelle : « Ratios INPI-BCE par secteur,
+    data.economie.gouv.fr, classe NAF 4669, exercice AAAA, CA <tranche>, N entreprises »,
+    suivie de « code NAF proposé par l'agent d'après l'activité du bilan (non officiel) » ;
+  - `donnees_fictives: False`, référentiel fictif supprimé. Source indisponible (délai,
+    réseau, HTTP, réponse vide ou illisible, classe absente) : résultat
+    `{"disponible": false, "motif", "consigne"}`, journal `benchmark_unavailable reason=…`,
+    aucun constat. L'agent finit par un texte : il n'est pas « incomplet » ;
+  - l'orchestrateur appelle `agent_benchmark` après le résultat d'`agent_bilan`, jamais
+    avant ni en même temps (prompt ; phrase de rôle raccourcie pour rester sous 1 300
+    caractères).
+- **Garanti par le code (testé, `test_external_api.py`, `test_sector_benchmark_tool.py`,
+  `test_agent_benchmark.py`)** : format du code NAF et de la classe vérifié avant toute
+  requête ; seuls des nombres et des libellés validés de l'API vont au modèle ; aucune
+  variable d'environnement ; résultat de 1 200 caractères au plus ; échec jamais mis en
+  cache ; aucun appel réseau dans les tests (`jarvis_tests/conftest.py` bloque `urlopen`).
+- **Limite** : la comparaison dépend du réseau et de quotas publics inconnus ; sans source,
+  aucune comparaison. Le code NAF vient du modèle (format vérifié, pertinence non). Données
+  de plusieurs années plus anciennes que le bilan (dernier exercice publié avec la tranche
+  2M-10M : 2021 lors de la vérification du 02/12/2026). Définitions INPI (HT ou TTC) à
+  vérifier. Licence à confirmer avant la démo (Licence Ouverte Etalab attendue). Le respect
+  de la source recopiée et de l'absence de comparaison inventée repose sur le prompt.
+- **Alternatives écartées** : repli sur le référentiel fictif (il faut un marquage fictif
+  décidé par le résultat de l'outil, donc modifier `agent.py`, `orchestrator.py` et
+  `RunState` : reporté) ; garder `donnees_fictives: True` (les constats réels seraient
+  marqués fictifs) ; NAF → SIREN → ratios par entreprise (plus de requêtes, données
+  d'entreprises nommées) ; `requests` (dépendance inutile).

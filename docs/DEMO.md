@@ -64,8 +64,14 @@ La veille :
   Ne pas affirmer qu'un chiffre ou une formule affichés ailleurs viennent de `calculer` :
   seules ces lignes le prouvent. En exécution réelle, un ratio a été calculé sans l'outil
   ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles)).
-- Lignes `orchestrateur` : `agent_bilan`, `agent_interne`, `agent_benchmark`,
-  `agent_synthese`. Cela prouve que c'est l'orchestrateur qui délègue.
+- Lignes `orchestrateur` : `agent_bilan`, `agent_interne`, `agent_benchmark` (toujours après
+  le résultat de `agent_bilan`), `agent_synthese`. Cela prouve que c'est l'orchestrateur qui
+  délègue.
+- Lignes `benchmark` : `lire_activite`, puis `lire_reference_secteur` avec le code NAF proposé
+  (46.69C attendu pour Mirabel). Source attendue des constats : « Ratios INPI-BCE par secteur,
+  data.economie.gouv.fr, classe NAF 4669, exercice AAAA, CA 2M-10M, N entreprises ». Sans
+  réseau, le résultat de l'outil indique `disponible: false` : Benchmark n'enregistre aucun
+  constat et le dit (pas de repli fictif).
 - Ligne `synthese` / `exporter_rapport` avec l'événement `en attente` : l'export n'a pas été
   exécuté. Après l'approbation, une ligne `approuvée` s'ajoute.
 - Une ligne `erreur`, si elle apparaît (signalée en haut dans « Erreurs dans la trace ») :
