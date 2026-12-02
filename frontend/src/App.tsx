@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, decide, getView, loadSaved, startAnalysis } from './api'
+import { SETUP_ERROR_MESSAGE } from './errors'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
@@ -13,7 +14,9 @@ const POLL_MS = 1000
 type Refusal = { name: string; message: string }
 
 function messageOf(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue. Rechargez la page.'
+  if (!(error instanceof ApiError)) return 'Une erreur inattendue est survenue. Rechargez la page.'
+  // The server message names the .env file and the key: meant for the developer, not the client
+  return error.code === 'setup_error' ? SETUP_ERROR_MESSAGE : error.message
 }
 
 function timeNow(): string {
@@ -224,7 +227,8 @@ export default function App() {
               </div>
             )}
             {view && !running && result && (
-              <ResultsAlerts view={view} result={result} canRetry={file !== null && !locked} onRetry={launch} />
+              <ResultsAlerts view={view} result={result} canRetry={file !== null && !locked} onRetry={launch}
+                onPickSaved={() => savedInput.current?.click()} />
             )}
           </div>
           {view === null && !problem && <p className="muted">Connexion à l’API…</p>}

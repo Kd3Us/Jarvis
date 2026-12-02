@@ -140,13 +140,19 @@ Notes:
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
     2 points forts et 2 actions proposées. »), with links to the three sections and the
     « Interroger Jarvis » button on the right. While an analysis runs: the elapsed time.
-- **Note** (white, the only part that scrolls): first the alerts (errors, quota countdown,
-  incomplete analysis, fictitious data, errors in the trace, refused file), so they are
-  seen without scrolling, even at 1280 x 720. Then « Ce qui va mal », « Ce qui va bien »,
-  « Quoi faire » (figure in the margin, source, formula, agent, « Fictif » badge), the
-  synthesis and limits, and the folded trace (« Afficher »).
+- **Analysis running**: one sentence in client words for what Jarvis does now (« Je lis votre
+  bilan… », « Je consulte les données internes… »), built only from the real progress events
+  of the API, then the finished steps, ticked. No provider name, no model call count.
+- **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
+  readable title, message and action per error code, partial analysis, refused file), so
+  they are seen without scrolling, even at 1280 x 720. Tool errors the agents got past are
+  not alerts. Then « Ce qui va mal », « Ce qui va bien », « Quoi faire » (figure in the
+  margin, source, formula, agent, « Fictif » badge on findings from demo data), the
+  synthesis and limits, and « Détails techniques », folded by default: the trace of the
+  agents and tools, with the errors in the trace.
 - **Decision bar**, under the note (never over it), while there is a human decision:
-  « Refuser » / « Approuver ». Approved, it offers « Télécharger le rapport (Markdown) »;
+  « Votre accord est requis pour générer le rapport », « Refuser » / « Approuver et
+  générer ». Approved, it offers « Télécharger le rapport (Markdown) »;
   rejected, it says that no report is made. Below 900 px it comes after the note.
 - While an analysis, a loading, a decision or a chat question runs, the same buttons as
   before are locked.

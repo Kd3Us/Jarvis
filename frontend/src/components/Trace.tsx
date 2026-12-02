@@ -11,13 +11,15 @@ function eventClass(event: string): string {
   return 'event'
 }
 
+// « Détails techniques », closed by default (a native <details>: keyboard and screen readers
+// handle it). It holds the trace and the tool errors, even those the agents got past.
 export function Trace({ result }: { result: Result }) {
   const steps = result.trace
   const problems = steps.filter((s) => PROBLEM_EVENTS.has(s.event)).length
   return (
     <details className="trace">
       <summary>
-        <span className="trace__title">Trace des agents et des outils</span>
+        <span className="trace__title">Détails techniques</span>
         <span className="trace__summary">
           {plural(steps.length, 'étape', 'étapes')}, {plural(result.llm_calls, 'appel', 'appels')} au modèle,{' '}
           {numbers.format(result.total_tokens)} token{result.total_tokens > 1 ? 's' : ''}
@@ -27,6 +29,17 @@ export function Trace({ result }: { result: Result }) {
         )}
         <span className="trace__toggle" aria-hidden="true" />
       </summary>
+      <h3 className="trace__heading">Trace des agents et des outils</h3>
+      {result.trace_problems.length > 0 && (
+        <div className="notice notice--warning trace__errors">
+          <p className="notice__title">Erreurs dans la trace</p>
+          <ul>
+            {result.trace_problems.map((problem, i) => (
+              <li key={i}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {steps.length === 0 ? (
         <p className="muted trace__note">Aucune étape enregistrée.</p>
       ) : (

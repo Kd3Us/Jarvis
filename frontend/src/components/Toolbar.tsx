@@ -52,7 +52,7 @@ export function Toolbar(props: Props) {
         </>
       )}
       <button type="button" className="tool" disabled={locked} onClick={props.onPickSaved}
-        title="Charger une analyse enregistrée (fichier JSON) : sans quota ni réseau, aucun appel au modèle">
+        title="Rouvrir une analyse enregistrée (fichier .json)">
         Charger une analyse
       </button>
       {canSave && (

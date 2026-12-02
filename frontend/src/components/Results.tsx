@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { analysisError } from '../errors'
 import { headline, inReadingOrder, sectionId } from '../format'
 import { SECTION_TITLE } from '../labels'
 import type { Result, View } from '../types'
@@ -36,14 +38,13 @@ interface HeroProps {
 export function ResultsHero({ view, result }: HeroProps) {
   const error = result.error
   const count = findingCount(result)
-  const title = !error ? headline(result.groups)
-    : error.code === 'RATE_LIMIT' ? 'Quota Groq atteint' : 'Analyse arrêtée'
+  const title = error ? analysisError(error.code, error.message).title : headline(result.groups)
   return (
     <div className="hero">
       <p className="hero__meta">
         {result.saved && (
           <span>
-            <strong>Analyse enregistrée</strong> {savedDetail(result.saved_notice)}. Aucun appel au modèle.
+            <strong>Analyse enregistrée</strong> {savedDetail(result.saved_notice)}. Résultat rechargé tel quel.
           </span>
         )}
         <span>
@@ -69,23 +70,52 @@ export function ResultsHero({ view, result }: HeroProps) {
 
 // --- Alerts: first lines of the note, so they are seen without scrolling -----------------------
 
-function QuotaPanel({ message, canRetry, onRetry }: { message: string; canRetry: boolean; onRetry: () => void }) {
-  const [left, setLeft] = useState(QUOTA_WAIT_SECONDS)
+function Countdown({ seconds, children }: { seconds: number; children: (left: number) => ReactNode }) {
+  const [left, setLeft] = useState(seconds)
   useEffect(() => {
     if (left <= 0) return
     const timer = window.setTimeout(() => setLeft((s) => s - 1), 1000)
     return () => window.clearTimeout(timer)
   }, [left])
+  return <>{children(left)}</>
+}
+
+interface ErrorPanelProps {
+  code: string
+  message: string
+  canRetry: boolean
+  onRetry: () => void
+  onPickSaved: () => void
+}
+
+// One panel per error code (errors.ts): a readable title, what happened, what to do
+function ErrorPanel({ code, message, canRetry, onRetry, onPickSaved }: ErrorPanelProps) {
+  const text = analysisError(code, message)
+  const warning = text.retry === 'countdown'
+  const retryButton = (left: number) => (
+    <>
+      <button type="button" className="button button--primary" disabled={left > 0 || !canRetry} onClick={onRetry}>
+        {left > 0 ? `Relancer possible dans ${left} s` : 'Relancer l’analyse'}
+      </button>
+      {!canRetry && left <= 0 && <span className="muted small">Redéposez le PDF pour relancer.</span>}
+    </>
+  )
   return (
-    <div className="notice notice--warning" role="alert">
-      <h2 className="notice__title">Quota Groq atteint</h2>
-      <p>{message}</p>
-      <div className="notice__actions">
-        <button type="button" className="button button--primary" disabled={left > 0 || !canRetry} onClick={onRetry}>
-          {left > 0 ? `Relancer possible dans ${left} s` : "Relancer l'analyse"}
-        </button>
-        {!canRetry && left <= 0 && <span className="muted small">Redéposez le PDF pour relancer.</span>}
-      </div>
+    <div className={`notice ${warning ? 'notice--warning' : 'notice--error'}`} role="alert">
+      <h2 className="notice__title">{text.title}</h2>
+      <p>{text.message}</p>
+      {text.help && <p>{text.help}</p>}
+      {(text.retry !== 'none' || text.offerSaved) && (
+        <div className="notice__actions">
+          {text.retry === 'countdown' && <Countdown seconds={QUOTA_WAIT_SECONDS}>{retryButton}</Countdown>}
+          {text.retry === 'now' && retryButton(0)}
+          {text.offerSaved && (
+            <button type="button" className="button" onClick={onPickSaved}>
+              Ouvrir une analyse enregistrée
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -95,45 +125,25 @@ interface AlertProps {
   result: Result
   canRetry: boolean
   onRetry: () => void
+  onPickSaved: () => void
 }
 
-export function ResultsAlerts({ view, result, canRetry, onRetry }: AlertProps) {
+// Tool errors the agents got past are not alerts: they stay in « Détails techniques ».
+export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: AlertProps) {
   const error = result.error
   return (
     <>
-      {error && error.code === 'RATE_LIMIT' && (
-        <QuotaPanel key={view.elapsed_s} message={error.message} canRetry={canRetry} onRetry={onRetry} />
-      )}
-      {error && error.code !== 'RATE_LIMIT' && (
-        <div className="notice notice--error" role="alert">
-          <h2 className="notice__title">Analyse arrêtée</h2>
-          <p>{error.message}</p>
-        </div>
+      {error && (
+        <ErrorPanel key={view.elapsed_s} code={error.code} message={error.message} canRetry={canRetry}
+          onRetry={onRetry} onPickSaved={onPickSaved} />
       )}
       {!error && result.incomplete && (
         <div className="notice notice--warning" role="status">
-          <p className="notice__title">Analyse incomplète</p>
-          <p>Un agent n’a pas terminé. Les constats affichés restent sourcés.</p>
-        </div>
-      )}
-      {result.fictitious_notice && (
-        <div className="specimen" role="note">
-          <p className="specimen__title">Données fictives</p>
-          <div>
-            <p>{result.fictitious_notice}</p>
-            <p className="small">Les constats concernés portent le badge « Fictif ».</p>
-          </div>
-        </div>
-      )}
-      {result.trace_problems.length > 0 && (
-        <div className="notice notice--warning" role="status">
-          <p className="notice__title">Erreurs dans la trace</p>
-          <ul>
-            {result.trace_problems.map((problem, i) => (
-              <li key={i}>{problem}</li>
-            ))}
-          </ul>
-          <p className="small">Le détail est dans la trace des agents et des outils, en bas de la note.</p>
+          <p className="notice__title">Analyse partielle</p>
+          <p>
+            Une partie de l’analyse n’a pas pu aller au bout. Les constats affichés restent sourcés ;
+            d’autres peuvent manquer. Vous pouvez relancer l’analyse.
+          </p>
         </div>
       )}
     </>
