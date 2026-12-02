@@ -223,13 +223,20 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
   "status": "vide | en_cours | terminee",
   "elapsed_s": 72.4,
   "document": {"name": "bilan société 2025.pdf"},
-  "progress": [{"agent": "orchestrateur", "call_number": 1}, {"agent": "bilan", "call_number": 2}],
+  "progress": [{"agent": "orchestrateur", "call_number": 1, "tools": ["agent_bilan"]},
+               {"agent": "bilan", "call_number": 2}],
   "result": null
 }
 ```
 
 `progress` lists the model calls as they happen (agent recognised by its system
-prompt, `non identifié` otherwise). Tools appear only in `result.trace`, at the end.
+prompt, `non identifié` otherwise). `tools` is added to an entry once the model has
+answered: the names of the tools it asked for, kept only if they were offered to that
+call, in the order asked (`[]` when it asked for none). It is **absent while the call
+runs**, and stays absent if the call failed. An orchestrator entry with `agent_<name>`
+means that specialist is about to run. Read only: it changes nothing in the analysis.
+The detailed steps (arguments, events, durations) are only in `result.trace`, at the end.
+The screen builds its « analyse en cours » sentence from `agent` and `tools` only.
 The frontend polls `GET /api/analysis` while `status` is `en_cours`.
 
 `result` (null while running or before any analysis):

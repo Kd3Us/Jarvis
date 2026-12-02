@@ -44,8 +44,8 @@ La veille :
 | Temps | Pilote | Voix |
 |---|---|---|
 | 0:00 | Écran d'accueil affiché. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé à Groq : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
-| 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, la phrase « En ce moment » (« Je lis votre bilan… », « Je calcule vos ratios financiers… »), puis les étapes terminées, cochées. Elle suit les vrais événements de l'API, rien n'est annoncé à l'avance. | « Comptez environ 3 minutes : nous sommes sur l'offre gratuite de Groq, limitée à 8 000 tokens par minute. » |
+| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
+| 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, la phrase « En ce moment » (« Je lis votre bilan… », « Je calcule vos ratios financiers… »), puis les étapes terminées, cochées. Elle suit les vrais événements de l'API, rien n'est annoncé à l'avance. | « Cela prend en général entre 2 et 3 minutes. L'écran dit ce que Jarvis fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
 | 1:00 | Bascule sur l'onglet `ARCHITECTURE.md`, schéma 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
 | 2:00 | Reste sur l'onglet, section 5 « Garde-fous ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
 | 2:45 | Revient sur l'écran Jarvis. Attend la fin. | « Interne et Benchmark tournent encore sur des données fictives : regardez comment le code les signale. » |
@@ -94,8 +94,8 @@ La veille :
 - L'écran affiche « Jarvis réfléchit… » pendant l'attente. Juste après l'analyse, le quota
   Groq peut ralentir la réponse : le SDK réessaie au plus 2 fois, puis l'écran affiche
   « Service très sollicité ». La question reste dans le champ.
-- Pas de réponse à 4:50, ou bannière de quota : dire « le quota par minute est atteint,
-  c'est la limite de l'offre gratuite », et conclure. Ne pas renvoyer la question pendant la démo.
+- Pas de réponse à 4:50, ou bannière « Service très sollicité » : dire « le service d'analyse
+  est très sollicité en ce moment, on reprendra la question après », et conclure. Ne pas renvoyer la question pendant la démo.
 - Pendant la question, « Lancer l'analyse », les chargements et la validation sont grisés :
   c'est voulu (une seule action à la fois).
 
@@ -109,8 +109,7 @@ La veille :
   [ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles).
 - **« Où partent les données du bilan ? »** Le PDF n'est jamais écrit sur disque. Son texte
   extrait reste en mémoire de l'API jusqu'à la prochaine analyse (pour le chat), et il est
-  envoyé à Groq, le fournisseur du modèle, pour l'analyse puis à chaque relecture par le
-  chat. Les données de démo sont fictives. Voir [DECISIONS.md D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages).
+  envoyé au service d'analyse pour l'analyse, puis à chaque relecture par le chat. Les données de démo sont fictives. Voir [DECISIONS.md D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages).
 - **« Le chat peut-il valider l'export ? »** Non, et c'est garanti par le code : son registre
   ne contient que trois outils de lecture ([DECISIONS.md D14](DECISIONS.md#d14-chat-texte-sur-le-compte-rendu-en-lecture-seule)).
 - **« Les défauts connus ? »** Ils sont listés dans la même section : défauts de l'agent

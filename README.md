@@ -120,7 +120,8 @@ Notes:
 - One analysis took about 3 minutes on the free Groq tier (8 000 tokens per minute); its
   duration on Together is still to be measured (`llm_call` log lines). It is never retried
   automatically. If the provider limit is reached, wait a moment and start it again
-  yourself, or click « Exemple fictif » in the top bar (no model call).
+  yourself, or click « Charger une analyse » in the top bar to show a saved analysis (no
+  model call).
 - The uploaded PDF is never written to disk. Its extracted text stays in the API memory
   until the next analysis, until another analysis is loaded, or until the API stops, so the
   chat can read it again. That text is sent to the LLM provider (Together, and through it the
@@ -132,11 +133,11 @@ Notes:
 ## Screen layout
 
 - **Top band** (dark blue): the toolbar, then the summary of the current screen.
-  - Toolbar, right of « Jarvis »: « Déposer un PDF » (click, or drop the PDF on it),
-    « Lancer l'analyse », « Exemple fictif », « Charger une analyse » (saved JSON) and
-    « Enregistrer l'analyse » (saved JSON, once an analysis can be saved). On the welcome
-    screen, the PDF is dropped in the large zone of the page, which has its own
-    « Lancer l'analyse » and « Essayer avec l'exemple fictif » buttons.
+  - Toolbar, right of « Jarvis »: « Nouveau bilan » (after an analysis), « Déposer un PDF »
+    (click, or drop the PDF on it), « Lancer l'analyse », « Charger une analyse » (saved
+    JSON) and « Enregistrer l'analyse » (saved JSON, once an analysis can be saved). On the
+    welcome screen, the PDF is dropped in the large zone of the page, which has its own
+    « Lancer l'analyse » button.
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
     2 points forts et 2 actions proposées. »), with links to the three sections and the
     « Interroger Jarvis » button on the right. While an analysis runs: the elapsed time.

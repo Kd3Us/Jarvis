@@ -267,16 +267,24 @@ class ProgressLLM(LLMProvider):
     callback and the same call counter (one numbering for the whole analysis). The
     settings of the wrapped provider (``params``, ``final_max_tokens``,
     ``request_token_limit``...) are read through the wrapper.
+
+    ``on_tools`` (optional): called once the model answered, with the call number and
+    the names of the tools it asked for, kept only if they were offered to that call
+    (a name made up by the model is dropped). Read only, like ``on_progress``: nothing
+    is called if the model raises, and a failing ``on_tools`` is logged and ignored.
     """
 
     def __init__(self, llm: LLMProvider, on_progress: Callable[[str, int], None],
-                 specialists: list[dict] | None = None, _shared: ProgressLLM | None = None) -> None:
+                 specialists: list[dict] | None = None, _shared: ProgressLLM | None = None,
+                 on_tools: Callable[[int, list[str]], None] | None = None) -> None:
         self.llm = llm
         self.on_progress = on_progress
         self._counter = _shared._counter if _shared is not None else [0]
         if _shared is not None:
+            self.on_tools = _shared.on_tools
             self._agents = _shared._agents
             return
+        self.on_tools = on_tools
         specs = ACTIVE_SPECIALISTS if specialists is None else specialists
         self._agents = {spec["system_prompt"]: spec["name"] for spec in specs}
         try:
@@ -301,8 +309,11 @@ class ProgressLLM(LLMProvider):
 
     def complete(self, messages, params=None, tools=None):
         self._counter[0] += 1
+        number = self.calls
         self._notify(messages)
-        return self.llm.complete(messages, params=params, tools=tools)
+        response = self.llm.complete(messages, params=params, tools=tools)
+        self._notify_tools(number, response, tools)
+        return response
 
     def stream(self, messages, params=None):
         return self.llm.stream(messages, params=params)
@@ -319,3 +330,26 @@ class ProgressLLM(LLMProvider):
             self.on_progress(self._agent_of(messages), self.calls)
         except Exception as exc:  # noqa: BLE001 - the display never breaks the analysis
             log.warning("progress_display_failed error=%s", type(exc).__name__)
+
+    def _notify_tools(self, number: int, response, tools) -> None:
+        if self.on_tools is None:
+            return
+        try:
+            offered = set(_offered_tool_names(tools))
+            requested = [call.name for call in getattr(response, "tool_calls", None) or []]
+            self.on_tools(number, [name for name in requested if name in offered])
+        except Exception as exc:  # noqa: BLE001 - the display never breaks the analysis
+            log.warning("progress_tools_display_failed error=%s", type(exc).__name__)
+
+
+def _offered_tool_names(tools) -> list[str]:
+    """Names of the tool schemas offered to a call (``{"type": "function", "function": {...}}``)."""
+    names = []
+    for tool in tools or []:
+        if not isinstance(tool, dict):
+            continue
+        schema = tool.get("function", tool)
+        name = schema.get("name") if isinstance(schema, dict) else None
+        if isinstance(name, str):
+            names.append(name)
+    return names
