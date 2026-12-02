@@ -134,7 +134,7 @@ All HTTP errors use the same body:
 | 413 | `payload_too_large` | Image or audio over the limit |
 | 429 | `rate_limited` | Provider quota exceeded |
 | 501 | `not_implemented` | Reserved routes |
-| 502 | `provider_error` | Provider rejected the call (invalid key, bad response) |
+| 502 | `provider_error` | Provider rejected the call (invalid key, no credit left, model access denied, unknown model, bad response) |
 | 503 | `provider_unavailable` | Network failure or provider down |
 | 504 | `timeout` | Provider did not answer in time |
 | 500 | `internal_error` | Unexpected server error. No stack trace in the response |
@@ -275,8 +275,11 @@ The frontend polls `GET /api/analysis` while `status` is `en_cours`.
   `DONNÉES FICTIVES …` prefix; `source_affichee` is the same source without it, for a
   screen that shows a badge instead. The report keeps the prefix.
 - `error.code` is an `ErrorCode` value (`RATE_LIMIT`, `AUTH_INVALID`, `REQUEST_TOO_LARGE`,
-  `DOCUMENT_REFUSE`, …)
-  and `error.message` the readable message (quota message for `RATE_LIMIT`).
+  `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `DOCUMENT_REFUSE`, …; Together, JAR-02:
+  `CREDIT_EXHAUSTED` for HTTP 402, `MODEL_ACCESS_DENIED` for HTTP 403, `MODEL_NOT_FOUND`
+  for HTTP 404)
+  and `error.message` the readable message of the active provider (quota message for
+  `RATE_LIMIT`: tokens per minute on Groq, high demand on Together).
 - `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
   never contains it.
 - `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
@@ -336,8 +339,8 @@ except line break and tab. Response `200`:
 | 409 | `no_analysis` | No analysis to discuss |
 | 409 | `analysis_failed` | The analysis stopped on an error |
 | 409 | `chat_busy` | A question is already running |
-| 429 | `rate_limited` | Groq quota still reached after the SDK retries; the question is not resent |
-| 502 | `provider_error` | Key refused, or the provider rejected the call |
+| 429 | `rate_limited` | Provider limit still reached after the retries (Groq: quota per minute; Together: high demand); the question is not resent |
+| 502 | `provider_error` | Key refused, no credit left (Together 402), model access denied (Together 403), unknown model (Together 404), or the provider rejected the call |
 | 503 | `setup_error` | The chat model cannot be built (`.env`, missing key) |
 | 503 | `provider_unavailable` | Network failure or provider down |
 | 504 | `timeout` | The provider did not answer in time |

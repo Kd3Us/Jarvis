@@ -9,6 +9,7 @@
   itself: ``GROQ_MAX_RETRIES`` with a client built by ``build_groq_client``).
 - Reads ``finish_reason`` so a cut answer ("length") can be flagged.
 - Default ``max_tokens`` is ``AGENT_MAX_TOKENS`` (see below).
+- One ``llm_call`` log line per call (numbers and identifiers only; ``ttft_ms=-``: not streamed).
 - Sends ``reasoning_effort`` only when it is set (``build_agent_llm`` takes it
   from ``config.LLM_REASONING_EFFORT``).
 - On HTTP 413 or 429, logs only the numbers of Groq's answer (``limit_numbers``:
@@ -21,10 +22,10 @@ Build the client and the provider with ``build_groq_client`` and
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -32,6 +33,7 @@ import groq
 from services.params import GenerationParams
 
 from providers.base import LLMProvider, LLMResponse, ToolCall, Usage
+from providers.openai_format import parse_arguments, to_openai_messages, tool_schemas
 
 log = logging.getLogger(__name__)
 
@@ -97,18 +99,6 @@ def _log_limit_error(exc: groq.APIStatusError, max_tokens: int) -> None:
                 exc.status_code, max_tokens, details or "numbers=absent")
 
 
-def _parse_arguments(raw: str | None) -> tuple[dict[str, Any], str]:
-    if raw is None or raw.strip() == "":
-        return {}, ""
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        return {}, f"JSON invalide ({exc.msg})"
-    if not isinstance(parsed, dict):
-        return {}, "les arguments doivent être un objet JSON"
-    return parsed, ""
-
-
 class GroqLLMProvider(LLMProvider):
     def __init__(
         self,
@@ -116,39 +106,17 @@ class GroqLLMProvider(LLMProvider):
         model: str,
         params: GenerationParams | None = None,
         reasoning_effort: str | None = None,
+        role: str = "agents",
     ) -> None:
         self.client = client
         self.model = model
         self.params = params or GenerationParams.from_request({"max_tokens": AGENT_MAX_TOKENS})
         self.reasoning_effort = reasoning_effort or None
+        self.role = role   # only for the llm_call log line
 
     @staticmethod
     def to_groq_messages(messages: list[dict]) -> list[dict]:
-        converted = []
-        for message in messages:
-            role = message["role"]
-            if role == "assistant":
-                out = {"role": "assistant", "content": message.get("content") or ""}
-                if message.get("tool_calls"):
-                    out["tool_calls"] = [
-                        {
-                            "id": call.id,
-                            "type": "function",
-                            "function": {
-                                "name": call.name,
-                                "arguments": json.dumps(call.arguments, ensure_ascii=False),
-                            },
-                        }
-                        for call in message["tool_calls"]
-                    ]
-                converted.append(out)
-            elif role == "tool":
-                converted.append(
-                    {"role": "tool", "tool_call_id": message["tool_call_id"], "content": message["content"]}
-                )
-            else:
-                converted.append(dict(message))
-        return converted
+        return to_openai_messages(messages)
 
     def complete(
         self, messages: list[dict], params=None, tools: list[dict] | None = None
@@ -159,10 +127,11 @@ class GroqLLMProvider(LLMProvider):
             **(params or self.params).as_api_kwargs(),
         }
         if tools:
-            kwargs["tools"] = [{"type": "function", "function": schema} for schema in tools]
+            kwargs["tools"] = tool_schemas(tools)
         if self.reasoning_effort:
             kwargs["reasoning_effort"] = self.reasoning_effort
 
+        start = time.perf_counter()
         try:
             try:
                 response = self.client.chat.completions.create(**kwargs)
@@ -175,7 +144,12 @@ class GroqLLMProvider(LLMProvider):
             if exc.status_code in LIMIT_STATUSES:
                 _log_limit_error(exc, kwargs["max_tokens"])
             raise
-        return self._to_llm_response(response)
+        result = self._to_llm_response(response)
+        log.info("llm_call provider=groq role=%s model=%s ttft_ms=- total_ms=%d prompt_tokens=%d "
+                 "completion_tokens=%d finish_reason=%s",
+                 self.role, self.model, round((time.perf_counter() - start) * 1000),
+                 result.usage.prompt_tokens, result.usage.completion_tokens, result.finish_reason or "-")
+        return result
 
     @staticmethod
     def _to_llm_response(response) -> LLMResponse:
@@ -183,7 +157,7 @@ class GroqLLMProvider(LLMProvider):
         message = choice.message
         tool_calls = []
         for call in message.tool_calls or []:
-            arguments, error = _parse_arguments(call.function.arguments)
+            arguments, error = parse_arguments(call.function.arguments)
             tool_calls.append(ToolCall(call.id, call.function.name, arguments, error))
         usage = getattr(response, "usage", None)
         return LLMResponse(

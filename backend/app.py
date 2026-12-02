@@ -3,8 +3,9 @@
 Run from the repo root:  streamlit run backend/app.py
 
 - The uploaded PDF stays in memory (never written to disk) and goes to run_analysis.
-- The model comes from build_agent_llm(), built only when the user starts an
-  analysis. Tests inject a fake provider through st.session_state["llm"].
+- The model comes from providers.factory (LLM_PROVIDER, one model per role, JAR-02), built
+  only when the user starts an analysis. Tests inject a fake provider through
+  st.session_state["llm"] (then used by every agent).
 - The result lives in st.session_state: a button never reruns the analysis.
   A new PDF clears the previous result and its approval.
 - Text from the model, the PDF or a saved file goes through escape_markdown:
@@ -70,13 +71,15 @@ def clear_result() -> None:
 
 
 def get_llm():
-    """Provider of the session: injected by tests, else built once from the .env."""
+    """Provider of the session: injected by tests, else built once from the .env (orchestrator
+    role), with the providers of the other roles in st.session_state["llm_for_role"]."""
     if "llm" not in st.session_state:
         from dotenv import load_dotenv
-        from providers.groq_provider import build_agent_llm
+        from providers.factory import RoleLLMs, build_llm
 
         load_dotenv(REPO_ROOT / ".env")
-        st.session_state.llm = build_agent_llm()
+        st.session_state.llm = build_llm("orchestrateur")
+        st.session_state.llm_for_role = RoleLLMs()
     return st.session_state.llm
 
 
@@ -104,6 +107,17 @@ def checked_document():
     return documents
 
 
+def running_label() -> str:
+    """Status line while the analysis runs (the 3-minute estimate is measured on free Groq only)."""
+    import config
+
+    try:
+        groq_active = config.provider() == config.PROVIDER_GROQ
+    except ValueError:
+        groq_active = False
+    return "Analyse en cours : environ 3 minutes sur le compte Groq gratuit…" if groq_active else "Analyse en cours…"
+
+
 def start_analysis(documents: dict[str, bytes]) -> None:
     try:
         llm = get_llm()
@@ -112,12 +126,15 @@ def start_analysis(documents: dict[str, bytes]) -> None:
         st.error(setup_error_message(exc))
         return
 
-    with st.status("Analyse en cours : environ 3 minutes sur le compte Groq gratuit…", expanded=True) as status:
+    with st.status(running_label(), expanded=True) as status:
         def on_progress(agent: str, call_number: int) -> None:
             status.write(escape_markdown(progress_label(agent, call_number)))
 
         try:
-            result = run_analysis(REQUEST, ProgressLLM(llm, on_progress), documents=documents)
+            progress = ProgressLLM(llm, on_progress)
+            roles = st.session_state.get("llm_for_role")
+            llm_for_role = (lambda role: progress.wrap(roles(role))) if roles is not None else None
+            result = run_analysis(REQUEST, progress, documents=documents, llm_for_role=llm_for_role)
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             status.update(label="Analyse interrompue", state="error", expanded=False)

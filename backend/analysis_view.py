@@ -49,6 +49,18 @@ AUTH_MESSAGE = "Clé Groq invalide ou refusée : vérifiez GROQ_KEY dans le fich
 MISSING_KEY_MESSAGE = (
     "Clé Groq absente : ajoutez GROQ_KEY dans le fichier .env (voir .env.example), puis relancez l'écran."
 )
+# Together (JAR-02): no free quota per minute; a 429 means high demand on the model
+TOGETHER_RATE_LIMIT_MESSAGE = (
+    "Together limite temporairement les requêtes (forte demande sur le modèle). "
+    "L'analyse n'est pas relancée automatiquement : attendez un instant avant de la relancer vous-même."
+)
+TOGETHER_AUTH_MESSAGE = (
+    "Clé Together invalide ou refusée : vérifiez TOGETHER_API_KEY dans le fichier .env, puis relancez l'écran."
+)
+TOGETHER_MISSING_KEY_MESSAGE = (
+    "Clé Together absente : ajoutez TOGETHER_API_KEY dans le fichier .env (voir .env.example), "
+    "puis relancez l'écran."
+)
 SETUP_MESSAGE = "Impossible de préparer le modèle : vérifiez le fichier .env, puis relancez l'écran."
 GENERIC_ERROR_MESSAGE = "Une erreur inattendue est survenue. Rechargez la page ; rien n'a été relancé."
 
@@ -57,6 +69,7 @@ __all__ = [
     "UNKNOWN_AGENT",
     "ProgressLLM",
     "answer_text",
+    "auth_message",
     "check_upload",
     "error_message",
     "escape_markdown",
@@ -66,6 +79,7 @@ __all__ = [
     "is_saved",
     "pending_rows",
     "progress_label",
+    "rate_limit_message",
     "report_available",
     "setup_error_message",
     "trace_problems",
@@ -184,15 +198,35 @@ def error_message(result: AnalysisResult) -> str | None:
     if not result.error_code:
         return None
     if result.error_code == ErrorCode.RATE_LIMIT.value:
-        return RATE_LIMIT_MESSAGE
+        return rate_limit_message()
     if result.error_code == ErrorCode.AUTH_INVALID.value:
-        return AUTH_MESSAGE
+        return auth_message()
     # DOCUMENT_REFUSE and the other codes: the answer is already the readable message
     return result.answer or GENERIC_ERROR_MESSAGE
 
 
+def _together_active() -> bool:
+    """True when the active provider is Together (an invalid LLM_PROVIDER counts as the default)."""
+    import config
+
+    try:
+        return config.provider() == config.PROVIDER_TOGETHER
+    except ValueError:
+        return config.DEFAULT_PROVIDER == config.PROVIDER_TOGETHER
+
+
+def rate_limit_message() -> str:
+    return TOGETHER_RATE_LIMIT_MESSAGE if _together_active() else RATE_LIMIT_MESSAGE
+
+
+def auth_message() -> str:
+    return TOGETHER_AUTH_MESSAGE if _together_active() else AUTH_MESSAGE
+
+
 def setup_error_message(exc: Exception) -> str:
     """Message for a failure while building the model; never the raw text of an unknown error."""
+    if isinstance(exc, ValueError) and "TOGETHER_API_KEY" in str(exc):
+        return TOGETHER_MISSING_KEY_MESSAGE
     if isinstance(exc, ValueError) and "GROQ_KEY" in str(exc):
         return MISSING_KEY_MESSAGE
     return SETUP_MESSAGE
@@ -228,13 +262,21 @@ class ProgressLLM(LLMProvider):
     Arguments, responses and exceptions go through untouched. The agent is
     recognised by its system prompt; an unknown one gets ``UNKNOWN_AGENT``. A
     failing ``on_progress`` is logged and ignored: it never breaks the analysis.
+
+    JAR-02: ``wrap(other)`` wraps the provider of another model role with the same
+    callback and the same call counter (one numbering for the whole analysis). The
+    settings of the wrapped provider (``params``, ``final_max_tokens``,
+    ``request_token_limit``...) are read through the wrapper.
     """
 
     def __init__(self, llm: LLMProvider, on_progress: Callable[[str, int], None],
-                 specialists: list[dict] | None = None) -> None:
+                 specialists: list[dict] | None = None, _shared: ProgressLLM | None = None) -> None:
         self.llm = llm
         self.on_progress = on_progress
-        self.calls = 0
+        self._counter = _shared._counter if _shared is not None else [0]
+        if _shared is not None:
+            self._agents = _shared._agents
+            return
         specs = ACTIVE_SPECIALISTS if specialists is None else specialists
         self._agents = {spec["system_prompt"]: spec["name"] for spec in specs}
         try:
@@ -242,8 +284,23 @@ class ProgressLLM(LLMProvider):
         except OSError:
             log.warning("progress_orchestrator_prompt_unreadable")
 
+    @property
+    def calls(self) -> int:
+        return self._counter[0]
+
+    def wrap(self, llm: LLMProvider) -> ProgressLLM:
+        """The same progress report around ``llm`` (provider of another model role)."""
+        return ProgressLLM(llm, self.on_progress, _shared=self)
+
+    def __getattr__(self, name: str):
+        # Only called for attributes the wrapper does not have: the wrapped provider's settings
+        llm = self.__dict__.get("llm")
+        if llm is None or name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(llm, name)
+
     def complete(self, messages, params=None, tools=None):
-        self.calls += 1
+        self._counter[0] += 1
         self._notify(messages)
         return self.llm.complete(messages, params=params, tools=tools)
 

@@ -3,6 +3,9 @@
 Deux rôles : **Pilote** (clique) et **Voix** (parle). Une seule personne peut tenir les deux.
 Toutes les commandes se lancent dans Windows PowerShell, depuis la racine du repo.
 Architecture : [ARCHITECTURE.md](ARCHITECTURE.md). Choix : [DECISIONS.md](DECISIONS.md).
+Depuis JAR-02, le fournisseur par défaut est Together AI (clé `TOGETHER_API_KEY` ; Groq reste
+possible avec `LLM_PROVIDER=groq` et `GROQ_KEY`) : les mentions de Groq ci-dessous décrivent
+l'état précédent, en attendant la mise à jour de ce script.
 
 ## 1. Liste de vérification (la veille, puis 15 minutes avant)
 

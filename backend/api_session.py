@@ -7,7 +7,9 @@
   The text extracted from the last uploaded PDF is kept in memory (``documents``) so the chat
   can read it again, until the next analysis, a loaded analysis or the API stops.
 - The analysis model is built once, on the first analysis, by ``llm_factory``; the chat
-  model once, on the first question, by ``chat_llm_factory``.
+  model once, on the first question, by ``chat_llm_factory``. With ``role_llms_factory``
+  (JAR-02, real providers only), the orchestrator and each specialist use the model of
+  their role (``run_analysis(llm_for_role=...)``), built at the same time.
 - The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ».
 - No automatic retry: a failed analysis stays failed until the user starts a new one.
 """
@@ -57,10 +59,13 @@ class AnalysisFailed(Exception):
 
 class AnalysisSession:
     def __init__(self, llm_factory: Callable[[], LLMProvider],
-                 chat_llm_factory: Callable[[], LLMProvider] | None = None) -> None:
+                 chat_llm_factory: Callable[[], LLMProvider] | None = None,
+                 role_llms_factory: Callable[[], Callable[[str], LLMProvider]] | None = None) -> None:
         self._lock = threading.Lock()
         self._llm_factory = llm_factory
         self._llm: LLMProvider | None = None
+        self._role_llms_factory = role_llms_factory
+        self._llm_for_role: Callable[[str], LLMProvider] | None = None
         self._chat_llm_factory = chat_llm_factory
         self._chat_llm: LLMProvider | None = None
         self.status = STATUS_EMPTY
@@ -111,6 +116,8 @@ class AnalysisSession:
         with self._lock:
             if self._llm is None:
                 self._llm = self._llm_factory()
+                if self._role_llms_factory is not None:
+                    self._llm_for_role = self._role_llms_factory()
             return self._llm
 
     def start(self, name: str, data: bytes, llm: LLMProvider) -> None:
@@ -138,7 +145,10 @@ class AnalysisSession:
 
     def _run(self, name: str, data: bytes, llm: LLMProvider) -> None:
         try:
-            result = run_analysis(REQUEST, ProgressLLM(llm, self._on_progress), documents={name: data})
+            progress = ProgressLLM(llm, self._on_progress)
+            roles = self._llm_for_role
+            llm_for_role = (lambda role: progress.wrap(roles(role))) if roles is not None else None
+            result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role)
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             result = AnalysisResult(answer=GENERIC_ERROR_MESSAGE, error_code=ErrorCode.UNKNOWN.value)

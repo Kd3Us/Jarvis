@@ -11,7 +11,7 @@ from agents.agent import RunState
 from agents.calculator_tool import CALCULATOR_TOOL
 from agents.documents import documents_available, load_document
 from agents.findings import FICTITIOUS_MARKER, Finding
-from agents.loop import REQUEST_TOKEN_LIMIT
+from agents.loop import PROVIDER_BUDGET
 from agents.orchestrator import STATUS_DONE, AgentTool, load_orchestrator_prompt
 from agents.specialists import benchmark
 from agents.specialists.benchmark import SPEC
@@ -84,7 +84,7 @@ def test_the_fictitious_references_are_gone():
 
 @pytest.mark.unit
 def test_token_budget_max_tokens_and_calculation_limit():
-    assert SPEC["budget_tokens"] == REQUEST_TOKEN_LIMIT
+    assert SPEC["budget_tokens"] == PROVIDER_BUDGET   # JAR-02: limit of the provider
     assert SPEC["max_tokens"] == 1000
     assert SPEC["max_appels_par_tour"] == {"calculer": 4}
 

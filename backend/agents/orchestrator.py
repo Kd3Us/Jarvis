@@ -13,10 +13,11 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import config
 from providers.base import LLMProvider, Usage
 from services.error_translator import translate
 from services.params import DEFAULT_LIMITS
@@ -32,7 +33,14 @@ from agents.documents import (
     load_document,
 )
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
-from agents.loop import MAX_TOOL_RESULT_CHARS, PENDING_MESSAGE, PendingAction, TraceStep
+from agents.loop import (
+    MAX_TOOL_RESULT_CHARS,
+    PENDING_MESSAGE,
+    PROVIDER_BUDGET,
+    REQUEST_TOKEN_LIMIT,
+    PendingAction,
+    TraceStep,
+)
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
 
@@ -50,13 +58,19 @@ FICTITIOUS_DATA_KEY = "donnees_fictives"
 # Without any non-fictitious finding, the code then removes its findings tool.
 REQUIRES_FINDINGS_KEY = "necessite_constats"
 # Optional SPEC key (MVP-20): limit of the forecast (prompt + max_tokens) of every request
-# of the specialist, normally agents.loop.REQUEST_TOKEN_LIMIT. Over it the loop reduces
-# the context, then only offers enregistrer_constats (avoids a Groq 413 that loses findings).
+# of the specialist. Over it the loop reduces the context, then only offers
+# enregistrer_constats (avoids a Groq 413 that loses findings). A positive integer, or
+# PROVIDER_BUDGET ("fournisseur", JAR-02): the provider's request_token_limit (Together
+# 32 000), else agents.loop.REQUEST_TOKEN_LIMIT (7000, Groq tokens per minute).
 TOKEN_BUDGET_KEY = "budget_tokens"
-# Optional SPEC key (MVP-20): max_tokens of the specialist's normal calls (1 to 4096).
+# Optional SPEC key (MVP-20): max_tokens of the specialist's normal calls (1 to 4096). Ignored
+# when the provider sets max_tokens per role (overrides_spec_max_tokens: Together, JAR-02).
 MAX_TOKENS_KEY = "max_tokens"
 # Optional SPEC key (MVP-20): {tool name: calls run per model answer}, e.g. {"calculer": 6}.
 CALL_LIMITS_KEY = "max_appels_par_tour"
+# Optional SPEC key (JAR-02): model role of the specialist (config.SPEC_MODEL_ROLES), "agents"
+# by default. Used only when run_analysis gets ``llm_for_role``.
+MODEL_ROLE_KEY = "role_modele"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
 DEFAULT_SPECIALIST_MAX_TURNS = 6
 ORCHESTRATOR_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "orchestrator.md"
@@ -127,13 +141,18 @@ def validate_spec(spec: dict) -> None:
     for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY):
         if key in spec and not isinstance(spec[key], bool):
             raise ValueError(f"specialist spec {key!r} must be True or False")
-    if TOKEN_BUDGET_KEY in spec and not _is_positive_int(spec[TOKEN_BUDGET_KEY]):
-        raise ValueError(f"specialist spec {TOKEN_BUDGET_KEY!r} must be a positive integer")
+    if TOKEN_BUDGET_KEY in spec and not (
+        _is_positive_int(spec[TOKEN_BUDGET_KEY]) or spec[TOKEN_BUDGET_KEY] == PROVIDER_BUDGET
+    ):
+        raise ValueError(f"specialist spec {TOKEN_BUDGET_KEY!r} must be a positive integer "
+                         f"or {PROVIDER_BUDGET!r}")
     if MAX_TOKENS_KEY in spec and not (
         _is_positive_int(spec[MAX_TOKENS_KEY]) and spec[MAX_TOKENS_KEY] <= DEFAULT_LIMITS.max_max_tokens
     ):
         raise ValueError(f"specialist spec {MAX_TOKENS_KEY!r} must be an integer from 1 to "
                          f"{DEFAULT_LIMITS.max_max_tokens}")
+    if MODEL_ROLE_KEY in spec and spec[MODEL_ROLE_KEY] not in config.SPEC_MODEL_ROLES:
+        raise ValueError(f"specialist spec {MODEL_ROLE_KEY!r} must be one of {', '.join(config.SPEC_MODEL_ROLES)}")
     if CALL_LIMITS_KEY in spec:
         limits = spec[CALL_LIMITS_KEY]
         if not isinstance(limits, dict) or not limits or not all(
@@ -248,7 +267,10 @@ class AgentTool(Tool):
         llm: LLMProvider,
         state: RunState,
         max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
+        llm_for_role: Callable[[str], LLMProvider] | None = None,
     ) -> None:
+        """``llm_for_role`` (JAR-02): when given, the specialist runs on the provider of its
+        ``role_modele`` (``agents`` by default) instead of ``llm``."""
         validate_spec(spec)
         super().__init__(
             name=AGENT_TOOL_PREFIX + spec["name"],
@@ -256,9 +278,23 @@ class AgentTool(Tool):
             parameters=MISSION_PARAMETERS,
         )
         self.spec = spec
-        self.llm = llm
+        self.llm = llm_for_role(model_role(spec)) if llm_for_role is not None else llm
         self.state = state
         self.max_turns = max_turns
+
+    def _token_budget(self) -> int | None:
+        """The SPEC budget; PROVIDER_BUDGET -> the provider's limit, else REQUEST_TOKEN_LIMIT."""
+        budget = self.spec.get(TOKEN_BUDGET_KEY)
+        if budget != PROVIDER_BUDGET:
+            return budget
+        limit = getattr(self.llm, "request_token_limit", None)
+        return limit if _is_positive_int(limit) else REQUEST_TOKEN_LIMIT
+
+    def _max_tokens(self) -> int | None:
+        """The SPEC max_tokens, unless the provider sets max_tokens per role (None: its own)."""
+        if getattr(self.llm, "overrides_spec_max_tokens", False) is True:
+            return None
+        return self.spec.get(MAX_TOKENS_KEY)
 
     def execute(self, arguments: dict) -> dict:
         registry = ToolRegistry()
@@ -271,8 +307,8 @@ class AgentTool(Tool):
                       record_findings=not nothing_to_read,
                       stop_after_findings=not self.spec.get(CONTINUE_AFTER_FINDINGS_KEY, False),
                       fictitious_data=fictitious,
-                      token_budget=self.spec.get(TOKEN_BUDGET_KEY),
-                      max_tokens=self.spec.get(MAX_TOKENS_KEY),
+                      token_budget=self._token_budget(),
+                      max_tokens=self._max_tokens(),
                       call_limits=self.spec.get(CALL_LIMITS_KEY))
 
         before = len(self.state.findings)
@@ -294,6 +330,11 @@ class AgentTool(Tool):
                               self.state.pending[pending_before:], fictitious=fictitious)
 
 
+def model_role(spec: dict) -> str:
+    """Model role of a specialist: its ``role_modele``, else ``agents``."""
+    return spec.get(MODEL_ROLE_KEY, config.ROLE_AGENTS)
+
+
 # --- Orchestrator -----------------------------------------------------------------------
 
 
@@ -307,16 +348,22 @@ def build_orchestrator(
     specialists: list[dict],
     max_turns: int = DEFAULT_ORCHESTRATOR_MAX_TURNS,
     specialist_max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
+    llm_for_role: Callable[[str], LLMProvider] | None = None,
 ) -> Agent:
-    """Orchestrator whose only tools are the specialists (no findings tool)."""
+    """Orchestrator whose only tools are the specialists (no findings tool).
+
+    ``llm_for_role`` (JAR-02): the orchestrator runs on the ``orchestrateur`` provider and
+    every specialist on the provider of its ``role_modele``; without it, all use ``llm``.
+    """
     registry = ToolRegistry()
     for spec in specialists:
-        tool = AgentTool(spec, llm, state, specialist_max_turns)
+        tool = AgentTool(spec, llm, state, specialist_max_turns, llm_for_role=llm_for_role)
         if tool.name in registry.names():
             raise ValueError(f"duplicate specialist name {spec['name']!r}")
         registry.register(tool)
+    orchestrator_llm = llm_for_role(config.ROLE_ORCHESTRATOR) if llm_for_role is not None else llm
     return Agent(
-        ORCHESTRATOR_NAME, load_orchestrator_prompt(), registry, llm, max_turns, record_findings=False
+        ORCHESTRATOR_NAME, load_orchestrator_prompt(), registry, orchestrator_llm, max_turns, record_findings=False
     )
 
 
@@ -348,6 +395,7 @@ def run_analysis(
     max_turns: int = DEFAULT_ORCHESTRATOR_MAX_TURNS,
     specialist_max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
     documents: Mapping[str, bytes] | None = None,
+    llm_for_role: Callable[[str], LLMProvider] | None = None,
 ) -> AnalysisResult:
     """Single entry point for the interface.
 
@@ -361,10 +409,14 @@ def run_analysis(
     analysis only. A refused file (size, pages, unreadable) stops the analysis
     before any model call: ``error_code == DOCUMENT_ERROR_CODE`` and the answer
     is the readable reason.
+
+    ``llm_for_role`` (JAR-02): ``role -> provider`` (``providers.factory.RoleLLMs``); the
+    orchestrator and each specialist then use the model of their role. None: ``llm`` for all.
     """
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
     state = RunState()
-    orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns)
+    orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns,
+                                      llm_for_role=llm_for_role)
 
     try:
         loaded = _load_documents(documents or {})

@@ -23,6 +23,7 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 | D15 | Prévision des requêtes à partir des tokens réels, seuil de 7 000 |
 | D16 | Une seule entreprise : Mirabel, PDF généré, `.gitattributes` |
 | D17 | Benchmark sur les ratios sectoriels INPI-BCE, sans repli fictif pour l'instant (repli reporté) |
+| D18 | Fournisseur Together AI par défaut, un modèle par rôle, appels en streaming |
 
 ---
 
@@ -443,3 +444,80 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
   `RunState` : reporté) ; garder `donnees_fictives: True` (les constats réels seraient
   marqués fictifs) ; NAF → SIREN → ratios par entreprise (plus de requêtes, données
   d'entreprises nommées) ; `requests` (dépendance inutile).
+
+## D18. Fournisseur Together AI par défaut, un modèle par rôle, appels en streaming
+
+- **Contexte** : sur l'offre gratuite de Groq, une analyse prenait environ 3 minutes et se
+  heurtait à deux limites : le quota par minute (8 000 tokens, erreurs 413 « Request too
+  large » quand une requête seule le dépassait, d'où le seuil de 7 000 de D15 et la
+  troncature des résultats) et le quota journalier (1 000 requêtes, analyses impossibles
+  jusqu'au lendemain). Le script `backend/try_together.py` (lancé par l'équipe, aucun appel
+  dans les tests) a comparé les modèles de Together AI :
+  - Together est compatible OpenAI ;
+  - `Qwen/Qwen4-Max` refuse tout appel non streamé (HTTP 400 `streaming_required`) et gère
+    l'appel d'outils en streaming ; il renvoie son raisonnement dans `reasoning` ou
+    `reasoning_content` et le compte dans `max_tokens` ;
+  - `deepseek-ai/DeepSeek-V4.1-Flash-1017` gère l'appel d'outils (sans et avec streaming) et
+    la vision (lecture d'un bilan en image) ;
+  - `thinkingmachines/Inkling-2-Small` gère l'appel d'outils, mais a rappelé l'outil au
+    deuxième tour au lieu de conclure (accepté en plusieurs tours) ;
+  - `hexgrad/Kokoro-82M` (voix française `ff_siwis`, texte long sans limite de longueur
+    observée) et `openai/whisper-large-v3` (langue `fr`) fonctionnent ;
+  - latences mesurées (premier fragment et total, 3 essais de Qwen4 Max ; durées de la
+    vision, de la synthèse vocale et de la transcription) : À compléter.
+- **Choix** :
+  - `LLM_PROVIDER` = `together` (défaut) ou `groq` ; seule la clé du fournisseur choisi est
+    exigée (`TOGETHER_API_KEY` ou `GROQ_KEY`) ;
+  - `providers/together_provider.py`, bibliothèque standard (`http.client`), même interface
+    et même `LLMResponse` que `groq_provider.py` : la boucle d'agent ne change pas. Chaque
+    appel est streamé (`stream_options.include_usage`, renvoyé une fois sans s'il est
+    refusé) et réassemblé (texte, appels d'outils fusionnés par `index`, `finish_reason`,
+    usage). Le raisonnement est seulement compté : il n'entre jamais dans l'historique, la
+    réponse ni les journaux (un bloc `<think>` est retiré du texte) ;
+  - délais : connexion 10 s, 60 s avant le premier fragment et entre deux fragments, 180 s
+    pour la réponse entière ; flux coupé, événement `error` ou fin sans `[DONE]` = échec ;
+  - réessais : 429, 5xx, 524, 529, délais, connexion, flux coupé ; 3 réessais pour les
+    agents, 2 pour le chat ; jamais 400, 401, 402, 403, 404. Ensuite, sur une erreur de
+    disponibilité (pas sur 429), un seul essai avec le modèle de repli
+    (`LLM_FALLBACK_MODEL`, DeepSeek par défaut, vide = désactivé), journalisé `llm_fallback` ;
+  - rôles de modèles, uniquement dans `config.py` et surchargeables : agents, orchestrateur,
+    synthèse et chat = `Qwen/Qwen4-Max` ; recherche (agent Interne, clé SPEC
+    `role_modele`) = `thinkingmachines/Inkling-2-Small` ; image et repli =
+    `deepseek-ai/DeepSeek-V4.1-Flash-1017` ; synthèse vocale = `hexgrad/Kokoro-82M` voix
+    `ff_siwis` ; dictée = `openai/whisper-large-v3` langue `fr` (ces trois derniers pour les
+    tickets suivants). `run_analysis(llm_for_role=...)` donne à chaque agent le fournisseur de
+    son rôle ;
+  - `max_tokens` par rôle sur Together (Qwen4 Max les consomme pour raisonner) : 4 096 pour
+    les agents, l'orchestrateur, la recherche et la synthèse, 2 048 pour le chat et l'appel
+    final du mode final. Ils remplacent les `max_tokens` des SPEC (interne 1 500, benchmark
+    1 000), qui restent en vigueur sur Groq ;
+  - budget des requêtes : `budget_tokens: "fournisseur"` dans les SPEC ; 32 000 sur Together
+    (`TOGETHER_REQUEST_TOKEN_LIMIT`, contexte de 1 000 000 tokens : garde-fou contre un
+    historique qui s'emballe, coût et délai du premier fragment proportionnels au prompt),
+    7 000 sur Groq (inchangé) ;
+  - erreurs Together : 401 clé, 402 `CREDIT_EXHAUSTED`, 403 `MODEL_ACCESS_DENIED` (modèle
+    hors plan, modèles passthrough désactivés), 404 `MODEL_NOT_FOUND`, 400 contexte dépassé
+    et 413 `REQUEST_TOO_LARGE`, 429 `RATE_LIMIT` (forte demande, message sans quota Groq),
+    5xx et flux coupé `PROVIDER_UNAVAILABLE`, 504, 524 et délais `PROVIDER_TIMEOUT` ;
+  - un journal par appel : `llm_call provider=… role=… model=… ttft_ms=… total_ms=…
+    prompt_tokens=… completion_tokens=… finish_reason=…`, nombres et identifiants seulement,
+    pour mesurer chaque rôle sur de vraies analyses.
+- **Garanti par le code (testé, `test_together_provider.py`, `test_provider_factory.py`,
+  `test_config_models.py`, `test_model_roles.py`, `test_provider_budget.py`,
+  `test_together_errors.py`)** : réassemblage sur un faux flux en mémoire ; raisonnement
+  absent de l'historique et des journaux ; aucun réessai ni repli sur 400, 401, 402, 403,
+  404 ; clé jamais dans une erreur, un journal ou un `repr` ; aucun identifiant de modèle
+  Together hors de `config.py` ; tests existants exécutés avec `LLM_PROVIDER=groq` et sans
+  `TOGETHER_API_KEY` (`jarvis_tests/conftest.py`, qui bloque aussi `http.client`).
+- **Limite** : les prompts partent chez un fournisseur tiers (modèles « passthrough » de
+  Together, à autoriser dans l'organisation) : données fictives seulement. Plus d'offre
+  gratuite : une analyse coûte des crédits (402 quand ils sont épuisés). Durée d'une analyse
+  et coût à mesurer avec le journal `llm_call` (À compléter). Le modèle de repli peut
+  répondre moins bien que le modèle principal. `llm_agent.py` (ancien chat de la partie 1)
+  appelle encore Groq directement avec des modèles écrits en dur : hors périmètre de JAR-02.
+  Les scripts `try_agent.py` et `try_orchestrator.py` restent sur Groq ; le front affiche
+  encore des textes qui citent Groq (ticket séparé).
+- **Alternatives écartées** : SDK `openai` ou `together` (nouvelles dépendances) ; appels non
+  streamés (refusés par Qwen4 Max) ; un seul modèle pour tous les agents (la recherche et le
+  repli gagnent à un modèle différent) ; supprimer le budget de requêtes (plus de garde-fou
+  contre un historique qui grossit à chaque tour).
