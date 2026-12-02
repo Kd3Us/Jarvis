@@ -21,8 +21,8 @@ const TOOL_LABEL: Record<string, string> = {
 
 const SUGGESTIONS = [
   'Quel est le point le plus préoccupant, et d’où vient son chiffre ?',
-  'Quelles actions attendent encore une validation ?',
-  'Quels constats reposent sur des données fictives ?',
+  'Que dois-je faire en premier pour redresser ma trésorerie ?',
+  'Comment me situe-je par rapport aux entreprises de mon secteur ?',
 ]
 
 type Problem = { code: string; message: string }
