@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, decide, getView, loadExample, loadSaved, startAnalysis } from './api'
+import { ApiError, decide, getView, loadSaved, startAnalysis } from './api'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
@@ -34,8 +34,9 @@ export default function App() {
   const [chatKey, setChatKey] = useState(0)
   // Kept here so loading another analysis from the toolbar leaves the panel open
   const [chatOpen, setChatOpen] = useState(false)
-  // The band's slot where the chat puts its « Interroger Jarvis » button
-  const [tabSlot, setTabSlot] = useState<HTMLElement | null>(null)
+  // « Nouveau bilan » : on revient à l'accueil. Le serveur garde l'analyse précédente,
+  // on ne l'affiche simplement plus (un rechargement de la page la remontre).
+  const [home, setHome] = useState(false)
   const savedInput = useRef<HTMLInputElement>(null)
   const previousStatus = useRef<View['status'] | null>(null)
 
@@ -84,7 +85,8 @@ export default function App() {
 
   const running = view?.status === 'en_cours'
   const locked = running || busy || chatBusy
-  const result = view?.result ?? null
+  // À l'accueil, on fait comme s'il n'y avait pas encore de résultat
+  const result = home ? null : (view?.result ?? null)
   const hasChat = view !== null && !running && result !== null
 
   async function act(work: () => Promise<View>, onSuccess?: () => void): Promise<boolean> {
@@ -110,6 +112,7 @@ export default function App() {
     setRefusal(null)
     try {
       setView(await startAnalysis(file))
+      setHome(false)
       setVisas({})
       setChatKey((k) => k + 1)
       setChatOpen(false)   // the chat comes back with the results, closed
@@ -130,11 +133,20 @@ export default function App() {
     act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow() })))
 
   const newConversation = () => {
+    setHome(false)   // une analyse chargée s'affiche, même depuis l'accueil
     setVisas({})
     setChatKey((k) => k + 1)
   }
 
-  const onExample = () => act(loadExample, newConversation)
+  // Retour à l'accueil : PDF, messages et chat repartent de zéro
+  const goHome = () => {
+    setHome(true)
+    setFile(null)
+    setRefusal(null)
+    setProblem(null)
+    setChatOpen(false)
+    window.scrollTo(0, 0)
+  }
 
   // Welcome screen: the large drop zone of the page takes the PDF, the toolbar keeps « Charger »
   const welcome = view !== null && !running && result === null
@@ -147,15 +159,27 @@ export default function App() {
   let hero
   if (view && running) hero = <RunningHero view={view} />
   else if (view && result) {
-    hero = <ResultsHero view={view} result={result} aside={<div ref={setTabSlot} className="chat-slot" />} />
+    hero = <ResultsHero view={view} result={result} />
   } else hero = <EmptyHero />
 
   return (
-    <div className={`app${hasChat && chatOpen ? ' app--chat-open' : ''}`}>
+    // Sur tous les écrans, la page défile en entier, comme la maquette
+    <div className="app">
+      {/* 1. Halos décoratifs du fond */}
+      <div className="ambient ambient--one" aria-hidden="true" />
+      <div className="ambient ambient--two" aria-hidden="true" />
       <div className="workspace">
         <header className="band">
           <div className="bar">
+            {/* 2. Logo + nom du produit */}
             <p className="brand">
+              <span className="brand__mark" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24">
+                  <path d="M7 5.5h10v8.25c0 3-1.75 4.75-4.75 4.75S7.5 17 7.5 14.5" fill="none"
+                    stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+                  <path d="M4.5 8h5M4.5 11h3" stroke="#8dd1b6" strokeLinecap="round" strokeWidth="1.5" />
+                </svg>
+              </span>
               <span className="brand__name">Jarvis</span>
               <span className="brand__product">Analyse de bilan</span>
             </p>
@@ -163,12 +187,12 @@ export default function App() {
               file={file}
               locked={locked}
               showPdf={!welcome}
-              showExample={result !== null || running}
               canSave={!!result?.can_save && !running}
+              showHome={result !== null && !running}
+              onHome={goHome}
               onFile={onFile}
               onRefuse={onRefuse}
               onLaunch={launch}
-              onExample={onExample}
               onPickSaved={() => savedInput.current?.click()}
             />
             <input ref={savedInput} type="file" accept="application/json,.json" className="visually-hidden"
@@ -207,18 +231,27 @@ export default function App() {
           {view && running && <Running view={view} />}
           {view && !running && result && <Results result={result} />}
           {welcome && (
-            <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch}
-              onExample={onExample} />
+            <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch} />
           )}
+
+          {/* 3. Pied de page */}
+          <footer className="footer">
+            <p>© {new Date().getFullYear()} Jarvis</p>
+            <p>Vos données restent confidentielles.</p>
+          </footer>
         </main>
 
         {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
       </div>
 
-      {/* Third column on a wide screen (the note narrows, nothing is covered), full screen otherwise */}
-      {hasChat && (
-        <Chat key={chatKey} disabled={running || busy} onBusy={setChatBusy}
-          open={chatOpen} onOpenChange={setChatOpen} tabSlot={tabSlot} />
+      {/* 4. Chat : bulle flottante en bas à droite, panneau flottant au-dessus */}
+      {/* La bulle est toujours là, comme dans la maquette. Avant les résultats, le serveur répond
+          « Lancez une analyse… ». La clé change quand les résultats arrivent : le chat est recréé
+          et relit son état (il ne le lit qu'une fois, au montage). */}
+      {/* Après « Nouveau bilan », pas de chat sur l'analyse qu'on vient de quitter */}
+      {view !== null && !home && (
+        <Chat key={hasChat ? `pret-${chatKey}` : 'attente'} disabled={running || busy} onBusy={setChatBusy}
+          open={chatOpen} onOpenChange={setChatOpen} />
       )}
       <p className="visually-hidden" aria-live="polite">{announce}</p>
     </div>

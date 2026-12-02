@@ -4,40 +4,51 @@
    or on --sea for the --on-sea colors. */
 
 :root {
-  --sea: #0b3a53;          /* band */
-  --sea-2: #0f4a69;        /* raised items on the band */
-  --sea-3: #072a3d;        /* hover of sea buttons */
-  --on-sea: #ffffff;       /* 12.2:1 on --sea */
-  --on-sea-muted: #c4d7e3; /* 8.3:1 on --sea */
+  /* 1. Couleurs principales (maquette Figma) */
+  --bg: #f8faf9;           /* fond de la page */
+  --brand: #123f50;        /* logo, en-tête et bulle du chat */
+  --accent: #477769;       /* liens, petites touches de vert */
 
-  --page: #ffffff;
-  --side: #edf2f5;         /* chat column, quiet surfaces */
-  --ink: #132330;          /* 15.6:1 */
-  --muted: #4a5a68;        /* 7.2:1, 6.4:1 on --side */
-  --rule: #d6dee4;
-  --rule-strong: #7d8e9e;  /* borders of fields and buttons, 3.4:1 */
+  --sea: #173f37;          /* boutons principaux (vert foncé) */
+  --sea-2: #2f695a;        /* éléments clairs posés sur --sea */
+  --sea-3: #12352f;        /* survol des boutons principaux */
+  --on-sea: #ffffff;       /* texte sur --sea */
+  --on-sea-muted: #c9dbd4; /* texte discret sur --sea */
 
-  --bad: #a3271d;          /* 7:1 */
-  --good: #1a6a3a;         /* 6.7:1 */
-  --todo: #7a4f00;         /* 7.4:1 */
-  --bad-wash: #f8e5e2;
-  --good-wash: #e3f1e8;
-  --todo-wash: #f6ecd8;
+  /* 2. Surfaces, texte et traits */
+  --page: #ffffff;         /* cartes et panneaux blancs */
+  --side: #f4f8f6;         /* surfaces calmes (encadrés, fond du chat) */
+  --ink: #17221f;          /* texte principal */
+  --muted: #5f6e69;        /* texte secondaire */
+  --rule: #e6ece9;         /* traits fins */
+  --rule-strong: #8fa59d;  /* bordures des champs et des boutons */
 
-  --warn: #8a4b00;         /* incomplete analysis, quota, pending decision: 6.9:1 on --warn-wash */
+  /* 3. Les trois types de constats */
+  --bad: #b44737;
+  --good: #267252;
+  --todo: #9a6a0b;
+  --bad-wash: #f8e8e4;
+  --good-wash: #e4f2eb;
+  --todo-wash: #f6eedc;
+
+  /* 4. Alertes (inchangées) */
+  --warn: #8a4b00;
   --warn-wash: #fbeedc;
 
-  --specimen: #f6e7a1;     /* hatching of fictitious data */
+  --specimen: #f6e7a1;
   --specimen-light: #faf1c8;
-  --specimen-edge: #725d0d; /* 6.2:1 on --specimen */
+  --specimen-edge: #725d0d;
 
-  --focus: #1d63d6;
+  /* 5. Focus clavier : bien visible sur fond clair */
+  --focus: #2f695a;
   --focus-on-sea: #ffffff;
 
-  --font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
-  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  /* 6. Polices installées à l'étape 1 */
+  --font: 'DM Sans', system-ui, sans-serif;
+  --font-title: 'Newsreader', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* Scale 1.25 on an 18px base (projector) */
+  /* 7. Tailles et mise en page (inchangées) */
   --step--1: 0.8rem;
   --step-0: 1rem;
   --step-1: 1.25rem;
@@ -45,11 +56,9 @@
   --step-3: 1.953rem;
   --step-4: 2.441rem;
 
-  /* The reading column is centred on the same measure in the band, the note and the decision bar */
   --measure: 66rem;
   --gutter: max(3rem, calc((100% - var(--measure)) / 2));
-  --radius: 9px;
-  --chat-width: clamp(22rem, 30vw, 28rem);
+  --radius: 14px;          /* coins plus arrondis, comme la maquette */
 }
 
 @media (max-width: 1280px) {

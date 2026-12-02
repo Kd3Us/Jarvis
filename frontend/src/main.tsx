@@ -1,11 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are bundled from node_modules: nothing is loaded from the Internet at run time
-import '@fontsource/atkinson-hyperlegible-next/400.css'
-import '@fontsource/atkinson-hyperlegible-next/600.css'
-import '@fontsource/atkinson-hyperlegible-next/700.css'
-import '@fontsource/atkinson-hyperlegible-next/800.css'
-import '@fontsource/atkinson-hyperlegible-mono/400.css'
+// 1. Texte courant : DM Sans
+import '@fontsource/dm-sans/400.css'
+import '@fontsource/dm-sans/500.css'
+import '@fontsource/dm-sans/600.css'
+import '@fontsource/dm-sans/700.css'
+// 2. Grands titres : Newsreader, droit et italique (« Jarvis vous l'explique. »)
+import '@fontsource/newsreader/500.css'
+import '@fontsource/newsreader/500-italic.css'
+// 3. Petites étiquettes (ÉTAPE 01, sources) : IBM Plex Mono
+import '@fontsource/ibm-plex-mono/500.css'
+import '@fontsource/ibm-plex-mono/600.css'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/layout.css'

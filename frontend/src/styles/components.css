@@ -11,7 +11,7 @@
   width: 1px;
   align-self: stretch;
   margin: 0.2rem 0.25rem;
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--rule);
 }
 
 .drop-compact {
@@ -25,7 +25,7 @@
 }
 
 .drop-compact.is-over {
-  outline-color: var(--on-sea);
+  outline-color: var(--sea);
 }
 
 .drop-compact__file {
@@ -44,7 +44,7 @@
 }
 
 .drop-compact__size {
-  color: var(--on-sea-muted);
+  color: var(--muted);
 }
 
 .tool--dashed {
@@ -55,97 +55,276 @@
 
 .welcome {
   display: grid;
-  gap: 1.6rem;
-}
-
-.welcome__start {
-  display: grid;
-  gap: 0.9rem;
-  justify-items: start;
-}
-
-.drop {
+  gap: 1.75rem;
   width: 100%;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 1rem 1.4rem;
-  padding: 1.6rem 1.6rem;
-  border: 2px dashed var(--rule-strong);
-  border-radius: 14px;
-  background: var(--side);
-  transition: border-color 120ms ease, background-color 120ms ease;
+  max-width: 47rem;
+  margin: 0 auto;
 }
 
-.drop.is-over {
-  border-color: var(--sea);
-  border-style: solid;
-  background: #e1ebf1;
+/* 1. La carte blanche, avec un léger quadrillage en fond */
+.sheet {
+  position: relative;
+  overflow: hidden;
+  padding: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 24px 80px rgba(32, 55, 48, 0.1), 0 2px 10px rgba(32, 55, 48, 0.04);
+  backdrop-filter: blur(24px);
+}
+
+.sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(24, 64, 54, 0.023) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(24, 64, 54, 0.023) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, black, transparent 80%);
+}
+
+.sheet > * {
+  position: relative;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  padding: 0.25rem 0.5rem 0;
+}
+
+.sheet__step {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sheet__num {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--sea-2);
+}
+
+.sheet__name {
+  padding-left: 0.75rem;
+  border-left: 1px solid #d7e1dd;
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.sheet__tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* 2. La zone de dépôt */
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 17rem;
+  padding: 1.5rem;
+  border: 1px dashed #bfcfc8;
+  border-radius: 20px;
+  background: #fbfcfc;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 300ms ease, background-color 300ms ease;
+}
+
+.drop:hover {
+  border-color: #adc5bc;
+  background: #f8fbfa;
 }
 
 .drop.has-file {
-  border-style: solid;
-  border-color: var(--sea);
+  border-color: #bed1ca;
+  background: #f8fbfa;
+}
+
+.drop.is-over {
+  border-color: #568b7b;
+  background: #f1f8f5;
+}
+
+.drop.is-disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 .drop__icon {
   display: grid;
   place-items: center;
-  width: 3.4rem;
-  height: 3.4rem;
-  border-radius: 50%;
-  background: var(--sea);
-  color: var(--on-sea);
-}
-
-.drop__text {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 1.1rem;
+  border: 1px solid #e1e8e5;
+  border-radius: 16px;
+  background: var(--page);
+  color: #376f60;
+  box-shadow: 0 8px 24px rgba(40, 91, 76, 0.08);
 }
 
 .drop__name {
-  font-size: var(--step-1);
-  font-weight: 700;
+  max-width: 100%;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: #263631;
   overflow-wrap: anywhere;
 }
 
 .drop__hint {
-  font-size: var(--step--1);
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
   color: var(--muted);
 }
 
-.welcome__launch {
-  min-width: 14rem;
+.drop__browse {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.welcome__try {
+.drop__browse:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.drop__browse--replace {
+  margin-top: 1.1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #b7ccc5;
+  text-underline-offset: 4px;
+}
+
+.drop__limits {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.4rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.drop__limits span + span::before {
+  content: '·';
+  margin-right: 0.5rem;
+}
+
+/* 3. Le gros bouton « Lancer l'analyse » */
+.sheet__launch {
+  display: flex;
   align-items: center;
-  gap: 0.6rem 0.9rem;
-  padding-top: 1.2rem;
-  border-top: 1px solid var(--rule);
+  justify-content: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3.2rem;
+  margin-top: 0.75rem;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sea);
+  color: var(--on-sea);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(23, 63, 55, 0.18);
+  transition: background-color 120ms ease;
+}
+
+.sheet__launch:hover:not(:disabled) {
+  background: var(--sea-3);
+}
+
+.sheet__launch:disabled {
+  background: #dbe3e0;
+  color: #6f7d78;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* 4. La légende « La grammaire Jarvis » */
+.grammar {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.grammar__title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.grammar__title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #dfe6e3;
 }
 
 .legend {
   list-style: none;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.8rem 2rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .legend__item {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e6ece9;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.legend__name {
+  display: block;
+  font-size: 0.7rem;
+  color: #33443e;
+}
+
+.legend__text {
+  font-size: 0.65rem;
+  color: var(--muted);
 }
 
 @media (max-width: 700px) {
-  .drop {
+  .legend {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: start;
+  }
+
+  .sheet__tag {
+    display: none;
   }
 }
 
@@ -248,7 +427,7 @@
   }
 }
 
-/* --- Summary of the band: the way to each section, and the chat button -------------------- */
+/* --- Summary of the band: the way to each section ------------------------------------------ */
 
 .toc {
   list-style: none;
@@ -264,25 +443,21 @@
   align-items: baseline;
   gap: 0.5rem;
   padding: 0.4rem 0.9rem;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
-  background: var(--sea-2);
-  color: var(--on-sea);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--page);
+  color: var(--ink);
   font-weight: 600;
   text-decoration: none;
 }
 
 .toc__link:hover {
-  border-color: var(--on-sea);
+  border-color: var(--sea-2);
 }
 
 .toc__link b {
   font-size: 1.3rem;
   line-height: 1;
-}
-
-.chat-slot:empty {
-  display: none;
 }
 
 /* --- Sections of findings ------------------------------------------------------------------ */
@@ -340,29 +515,33 @@
   font-weight: 700;
 }
 
-/* The sign: a round glyph, always next to its word */
+/* The sign: a round glyph on a pale wash, always next to its word */
 .sign {
   --c: var(--ink);
+  --w: var(--side);
   flex: none;
   display: inline-grid;
   place-items: center;
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background: var(--c);
-  color: #fff;
+  background: var(--w);
+  color: var(--c);
 }
 
 .sign--bon {
   --c: var(--good);
+  --w: var(--good-wash);
 }
 
 .sign--mauvais {
   --c: var(--bad);
+  --w: var(--bad-wash);
 }
 
 .sign--action {
   --c: var(--todo);
+  --w: var(--todo-wash);
 }
 
 .sign svg {
@@ -621,37 +800,52 @@
   color: var(--warn);
 }
 
-/* --- Running ------------------------------------------------------------------------------- */
+/* --- Running : l'analyse en cours, dans le même style que l'accueil ------------------------ */
 
+.running {
+  width: 100%;
+  max-width: 47rem;
+  margin: 0 auto;
+}
+
+/* 1. Le chronomètre, dans l'encadré à droite du titre */
 .running__clock {
-  font-size: 3.2rem;
-  font-weight: 700;
+  margin-top: 0.6rem;
+  font-family: var(--font-title);
+  font-size: 2.6rem;
+  font-weight: 500;
   line-height: 1;
   letter-spacing: -0.03em;
+  color: #29423a;
   white-space: nowrap;
 }
 
-.running {
-  display: grid;
-  gap: 1rem;
-  max-width: 40rem;
+.running__doc {
+  margin-top: 1rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
-.running__now {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  font-size: var(--step-1);
+.running__doc strong {
+  color: var(--ink);
   font-weight: 600;
 }
 
-/* The one motion of the waiting screen: the model is working */
+/* 2. « En direct » dans l'en-tête de la carte */
+.running__live {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--sea-2);
+}
+
 .running__pulse {
   flex: none;
-  width: 0.8rem;
-  height: 0.8rem;
+  width: 0.45rem;
+  height: 0.45rem;
   border-radius: 50%;
-  background: var(--sea);
+  background: #4d8c79;
   animation: pulse 1.6s ease-in-out infinite;
 }
 
@@ -661,52 +855,157 @@
   }
 }
 
+/* 3. L'étape en cours */
+.running__now {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.4rem 1.5rem;
+  border: 1px solid #bed1ca;
+  border-radius: 20px;
+  background: #f8fbfa;
+}
+
+.running__spinner {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 3px solid #d9e7e1;
+  border-top-color: var(--sea-2);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.running__label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.running__text {
+  margin-top: 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #263631;
+}
+
+/* Une barre qui glisse en bas : ça travaille, sans afficher de faux pourcentage */
+.running__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #e4efe9;
+}
+
+.running__bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  border-radius: 3px;
+  background: var(--sea-2);
+  animation: slide 1.6s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    left: -35%;
+  }
+
+  to {
+    left: 100%;
+  }
+}
+
+/* 4. La liste des agents */
 .running__agents {
   list-style: none;
   padding: 0;
-  border-top: 1px solid var(--rule);
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
 }
 
-.running__agents li {
+.running__row {
   display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  padding: 0.6rem 0.9rem;
-  border-bottom: 1px solid var(--rule);
-  border-left: 4px solid transparent;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #e6ece9;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.7);
 }
 
-.running__agents li.is-current {
-  border-left-color: var(--sea);
-  background: var(--side);
+.running__row.is-current {
+  border-color: #bed1ca;
+  background: #f1f8f5;
+}
+
+.running__index {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--muted);
 }
 
 .running__agent {
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #263631;
 }
 
 .running__calls {
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
 .running__state {
   margin-left: auto;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--sea);
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--sea);
+  color: var(--on-sea);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-@media (max-height: 820px) and (min-width: 901px) {
+@media (max-width: 700px) {
+  .running__now {
+    padding: 1.1rem;
+  }
+
   .running__clock {
-    font-size: 2.4rem;
+    font-size: 2rem;
   }
 }
 
 /* --- Decision bar (human validation) ------------------------------------------------------- */
 
+/* Collée en bas de l'écran pendant qu'on lit la note. À droite, on laisse la place à la bulle du chat */
 .decision {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
   flex: none;
-  padding: 0.75rem var(--gutter);
+  padding: 0.75rem max(var(--gutter), 6rem) 0.75rem var(--gutter);
   background: var(--page);
   border-top: 3px solid var(--rule-strong);
   box-shadow: 0 -6px 18px rgba(19, 35, 48, 0.1);
@@ -805,27 +1104,29 @@
   }
 }
 
-/* --- Chat: the « Interroger Jarvis » button of the band ------------------------------------ */
+/* --- Chat : la bulle flottante en bas à droite -------------------------------------------- */
 
 .chat-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-height: 2.8rem;
-  padding: 0.5rem 1.1rem 0.5rem 0.9rem;
-  border: 1.5px solid var(--on-sea);
-  border-radius: 10px;
-  background: var(--on-sea);
-  color: var(--sea);
-  font-weight: 700;
-  white-space: nowrap;
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border: 0;
+  border-radius: 20px;
+  background: var(--brand);
+  color: #fff;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  box-shadow: 0 16px 35px rgba(18, 63, 80, 0.28);
+  transition: transform 300ms ease, background-color 300ms ease;
 }
 
 .chat-tab:hover {
-  background: #e3edf3;
+  transform: translateY(-4px);
+  background: #0d3544;
 }
 
 .chat-tab[hidden],
@@ -833,25 +1134,35 @@
   display: none;
 }
 
-.chat-tab__icon {
-  flex: none;
-}
-
-.chat-tab__status {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-/* Answer waiting while the panel was closed: stamped like the approval mark */
-.chat-tab.has-signal .chat-tab__status {
+.chat-tab__dot {
   position: absolute;
-  top: -0.9rem;
-  right: -0.6rem;
-  padding: 0 0.5rem;
-  border: 2px solid currentColor;
-  border-radius: 6px;
+  top: 0;
+  right: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: #78c6a7;
+}
+
+/* « Jarvis réfléchit… », « Réponse prête » : une étiquette au-dessus de la bulle */
+.chat-tab__status {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.6rem);
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
   background: var(--page);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(20, 48, 41, 0.1);
+}
+
+.chat-tab.has-signal .chat-tab__status {
+  border: 2px solid currentColor;
   color: var(--good);
   font-weight: 800;
   transform: rotate(-3deg);
@@ -862,52 +1173,149 @@
   color: var(--bad);
 }
 
-/* --- Chat panel: a full height column on a wide screen, full screen below ------------------ */
+/* --- Chat : le panneau flottant ------------------------------------------------------------ */
 
 .chat-panel {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--side);
-  border-left: 1px solid var(--rule);
+  width: 23rem;
+  max-height: min(40rem, calc(100dvh - 3rem));
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 24px;
+  background: var(--page);
+  box-shadow: 0 28px 90px rgba(20, 48, 41, 0.22), 0 4px 16px rgba(20, 48, 41, 0.08);
+  transform-origin: bottom right;
+  animation: chat-enter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@media (max-width: 1099.98px) {
-  .chat-panel {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    border-left: 0;
+@keyframes chat-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
+@media (max-width: 600px) {
+  .chat-panel {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: auto;
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+
+/* 1. En-tête foncé */
 .chat-panel__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.75rem 0.9rem 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--rule);
+  padding: 0.9rem 0.8rem 0.9rem 1.1rem;
+  background: var(--brand);
+  color: #fff;
+}
+
+.chat-panel__head :focus-visible {
+  outline-color: #fff;
+}
+
+.chat-panel__who {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.chat-panel__avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.chat-panel__avatar::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+  background: #78c6a7;
 }
 
 .chat-panel__title {
-  font-size: 1.1rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.chat-panel__sub {
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .chat-panel__actions {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.2rem;
+}
+
+.chat-panel__reset {
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.62rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-panel__reset:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.chat-panel__reset:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .chat-panel__close {
-  width: 2.5rem;
-  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
 }
 
+.chat-panel__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* 2. Corps : la conversation */
 .chat-panel__body {
   position: relative; /* offsetTop of the last answer is measured from here */
   flex: 1;
@@ -915,11 +1323,22 @@
   overflow-y: auto;
   display: grid;
   align-content: start;
-  gap: 1rem;
-  padding: 1rem 1.25rem 1.4rem;
+  gap: 0.9rem;
+  padding: 1.1rem 1rem;
+  background: #f7f9f8;
+  font-size: 0.78rem;
 }
 
-.chat-panel__body > .muted {
+.chat-panel__body .small {
+  font-size: 0.7rem;
+}
+
+.chat-panel__label {
+  text-align: center;
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -930,19 +1349,7 @@
   background: var(--warn-wash);
 }
 
-.chat-panel__foot {
-  display: grid;
-  gap: 0.6rem;
-  padding: 0.85rem 1.25rem 1rem;
-  border-top: 1px solid var(--rule);
-}
-
-.chat-panel__foot .notice {
-  gap: 0.2rem;
-  padding: 0.6rem 0.8rem;
-}
-
-/* Suggested questions: one click fills the field, Enter sends */
+/* Questions suggérées : un clic remplit le champ, Entrée envoie */
 .chat-suggest {
   display: grid;
   gap: 0.45rem;
@@ -958,16 +1365,21 @@
 .chat-suggest__item {
   width: 100%;
   padding: 0.55rem 0.8rem;
-  border: 1px solid #b9c7d1;
-  border-radius: 10px;
+  border: 1px solid #dfe8e4;
+  border-radius: 12px;
   background: var(--page);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 500;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .chat-suggest__item:hover:not(:disabled) {
-  border-color: var(--sea);
+  border-color: #b9cfc7;
+  background: #f2f8f5;
 }
 
 .chat-suggest__item:disabled {
@@ -975,97 +1387,122 @@
   cursor: not-allowed;
 }
 
-/* The thread: an avatar, a name, a text; the answers on white cards */
+/* Les bulles : vous à droite en vert foncé, Jarvis à gauche en blanc */
 .chat__thread {
   list-style: none;
   padding: 0;
   display: grid;
-  gap: 1.1rem;
+  gap: 1rem;
 }
 
 .chat__message {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  column-gap: 0.7rem;
-  row-gap: 0.15rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
 }
 
-.chat__message > :not(.chat__avatar) {
-  grid-column: 2;
-}
-
-.chat__avatar {
-  grid-row: 1 / span 3;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.chat__message--user .chat__avatar {
-  border: 1.5px solid #9fb0bd;
-  background: var(--page);
-  font-size: 0.58rem;
-}
-
-.chat__message--assistant .chat__avatar {
-  background: var(--sea);
-  color: var(--on-sea);
-}
-
-.chat__who {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--muted);
+.chat__message--user {
+  align-items: flex-end;
 }
 
 .chat__text {
-  font-weight: 600;
+  max-width: 86%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 16px 16px 5px 16px;
+  background: var(--sea);
+  color: var(--on-sea);
+  line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .chat__message--assistant .answer {
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--rule);
-  border-radius: 4px 14px 14px 14px;
+  max-width: 92%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #e5ebe8;
+  border-radius: 16px 16px 16px 5px;
   background: var(--page);
+  color: #40514b;
+  line-height: 1.5;
+  box-shadow: 0 3px 12px rgba(30, 59, 51, 0.04);
 }
 
 .chat__tools {
-  font-size: var(--step--1);
+  font-size: 0.62rem;
   color: var(--muted);
 }
 
+/* 3. Pied : attente, erreurs, champ de saisie */
+.chat-panel__foot {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-top: 1px solid #e7ecea;
+  background: var(--page);
+  font-size: 0.78rem;
+}
+
+.chat-panel__foot .notice {
+  gap: 0.2rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.chat-panel__foot .notice__title {
+  font-size: 0.78rem;
+}
+
+.chat-panel__foot .small {
+  font-size: 0.68rem;
+}
+
 .chat__waiting {
-  border-color: var(--sea);
+  border-color: var(--sea-2);
   background: var(--page);
 }
 
 .chat__form {
   display: grid;
+  gap: 0.4rem;
+}
+
+.chat__box {
+  display: flex;
+  align-items: flex-end;
   gap: 0.5rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.9rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 16px;
+  background: #f9fbfa;
+}
+
+.chat__box:focus-within {
+  border-color: var(--sea-2);
+  background: var(--page);
+  box-shadow: 0 0 0 3px rgba(47, 105, 90, 0.18);
+}
+
+.chat__box:has(.chat__field[aria-invalid='true']) {
+  border-color: var(--bad);
 }
 
 .chat__field {
-  width: 100%;
-  min-height: 4.6rem;
-  max-height: 12rem;
-  padding: 0.6rem 0.8rem;
-  border: 1.5px solid var(--rule-strong);
-  border-radius: 12px;
-  background: var(--page);
+  flex: 1;
+  min-width: 0;
+  min-height: 2.4rem;
+  max-height: 6rem;
+  padding: 0.45rem 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font: inherit;
   line-height: 1.4;
-  resize: vertical;
+  resize: none;
+  outline: none;
 }
 
 .chat__field::placeholder {
-  color: #66737e;
+  color: #6f7d78;
 }
 
 .chat__field:disabled {
@@ -1073,19 +1510,44 @@
   cursor: not-allowed;
 }
 
-.chat__field[aria-invalid='true'] {
-  border-color: var(--bad);
+.chat__send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sea);
+  color: var(--on-sea);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.chat__send:hover:not(:disabled) {
+  background: var(--sea-3);
+}
+
+.chat__send:disabled {
+  background: #d6dfdc;
+  color: #6f7d78;
+  cursor: not-allowed;
 }
 
 .chat__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.3rem 0.8rem;
+  justify-content: space-between;
+  gap: 0.2rem 0.8rem;
+  padding: 0 0.3rem;
 }
 
-.chat__row #chat-help {
-  flex: 1 1 12rem;
+.chat__row .small {
+  font-size: 0.6rem;
 }
 
 .chat__count {
@@ -1096,8 +1558,4 @@
 .chat__count.is-over {
   color: var(--bad);
   font-weight: 700;
-}
-
-.chat__send {
-  margin-left: auto;
 }

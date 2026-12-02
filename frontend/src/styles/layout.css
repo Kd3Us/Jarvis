@@ -1,25 +1,13 @@
 /* Page frame.
 
-   Desktop: the frame fills the screen. The content column stacks the band (toolbar + summary),
-   the note (the only part that scrolls) and, when a decision is pending, the decision bar. The bar
-   takes its own height below the note: it never covers a line of it. The chat panel is a full
-   height column on the right (1 100 px and more), a full screen panel below.
-
-   Narrow (900 px and less): the page scrolls as a whole. The alerts still come right under the
-   band; the decision bar follows the note. */
+   The page scrolls as a whole, like the Figma mock-up: the band (toolbar + summary), then the
+   note. When a decision is pending, the decision bar sticks to the bottom of the screen.
+   The chat is a floating panel (components.css). */
 
 .app {
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
+  min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-}
-
-@media (min-width: 1100px) {
-  .app--chat-open {
-    grid-template-columns: minmax(0, 1fr) var(--chat-width);
-  }
 }
 
 .workspace {
@@ -31,10 +19,36 @@
 
 /* --- Band ---------------------------------------------------------------------------------- */
 
+/* 1. Halos du fond (derrière tout le reste) */
+.ambient {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 999px;
+  filter: blur(4px);
+  opacity: 0.55;
+}
+
+.ambient--one {
+  width: 520px;
+  height: 520px;
+  top: -280px;
+  left: 8%;
+  background: radial-gradient(circle, rgba(205, 232, 220, 0.7) 0%, rgba(248, 250, 249, 0) 70%);
+}
+
+.ambient--two {
+  width: 620px;
+  height: 620px;
+  right: -260px;
+  top: 28%;
+  background: radial-gradient(circle, rgba(217, 232, 224, 0.56) 0%, rgba(248, 250, 249, 0) 68%);
+}
+
+/* 2. En-tête clair */
 .band {
   flex: none;
-  background: var(--sea);
-  color: var(--on-sea);
+  color: var(--ink);
   padding: 0 var(--gutter) 1.6rem;
 }
 
@@ -43,24 +57,53 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
+  min-height: 5rem;
   padding: 0.8rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+/* 3. Logo */
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.75rem;
   margin-right: auto;
-  font-size: 1.1rem;
+  font-size: 0.95rem;
+}
+
+.brand__mark {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 13px;
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(13, 64, 84, 0.18);
+}
+
+.brand__mark::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(141, 209, 182, 0.28);
+  border-radius: 999px;
 }
 
 .brand__name {
-  font-weight: 800;
+  font-weight: 600;
+  letter-spacing: -0.035em;
 }
 
 .brand__product {
-  color: var(--on-sea-muted);
+  padding-left: 0.75rem;
+  border-left: 1px solid #dbe3e0;
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 
 .hero {
@@ -85,26 +128,27 @@
   flex-wrap: wrap;
   gap: 0.2rem 1.5rem;
   font-size: 0.88rem;
-  color: var(--on-sea-muted);
+  color: var(--muted);
 }
 
 .hero__meta strong {
-  color: var(--on-sea);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .hero__title {
+  font-family: var(--font-title);
   font-size: 2.3rem;
   line-height: 1.12;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-weight: 500;
+  letter-spacing: -0.03em;
   max-width: 36ch;
   text-wrap: balance;
 }
 
 .hero__lead {
   font-size: var(--step-0);
-  color: var(--on-sea-muted);
+  color: var(--muted);
   max-width: 60ch;
 }
 
@@ -112,9 +156,6 @@
 
 .note {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scroll-behavior: smooth;
   padding: 1.25rem var(--gutter) 3rem;
   display: flex;
   flex-direction: column;
@@ -129,6 +170,19 @@
 
 .alerts:empty {
   display: none;
+}
+
+/* 4. Pied de page, toujours en bas de la note */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: auto;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.7rem;
+  color: var(--muted);
 }
 
 /* A short screen (projector at 1280 x 720): the band gets compact so the alerts stay in view */
@@ -157,16 +211,6 @@
 }
 
 @media (max-width: 900px) {
-  .app {
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
-  }
-
-  .note {
-    overflow: visible;
-  }
-
   .toolbar__sep {
     display: none;
   }
@@ -190,29 +234,167 @@
   }
 }
 
-/* Chat open on a 1280 px screen: the toolbar stays on one line (the page title says the product) */
-@media (min-width: 1100px) and (max-width: 1500px) {
-  .app--chat-open .brand__product {
+/* --- Accueil (maquette Figma) ------------------------------------------------------------ */
+
+/* 1. Titre à gauche, encadré « La méthode Jarvis » à droite */
+.hero--welcome {
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: end;
+  gap: 2.5rem 4.5rem;
+  padding-top: 2.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.hero--welcome .hero__aside {
+  grid-row: 1;
+  align-self: end;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #dce7e1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 18px rgba(28, 63, 54, 0.04);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #41675c;
+}
+
+.kicker__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #4d8c79;
+  box-shadow: 0 0 0 4px rgba(99, 161, 142, 0.2);
+}
+
+.kicker__dot--live {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.hero__title--big {
+  max-width: none;
+  font-size: 4rem;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+
+/* « Jarvis vous l'explique. » en italique, souligné d'un trait à la main */
+.hero__accent {
+  position: relative;
+  display: block;
+  width: fit-content;
+  font-style: italic;
+  color: #4e7067;
+}
+
+.hero__accent::after {
+  content: '';
+  position: absolute;
+  right: 1%;
+  bottom: -5px;
+  left: 2%;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg width='500' height='7' viewBox='0 0 500 7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 5C120 1 343 1 498 4' stroke='%2382ad9e' stroke-width='2' stroke-linecap='round' opacity='.55' fill='none'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+
+.hero--welcome .hero__lead {
+  margin-top: 1.25rem;
+  max-width: 36rem;
+  line-height: 1.75;
+}
+
+/* 2. Encadré « La méthode Jarvis » */
+.method {
+  position: relative;
+  padding-left: 1.4rem;
+  border-left: 2px solid #77a696;
+}
+
+.method::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: #77a696;
+}
+
+.method__label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.method__quote {
+  margin-top: 0.75rem;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  line-height: 1.25;
+  color: #29423a;
+}
+
+.method__list {
+  list-style: none;
+  padding: 0;
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.method__list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.method__list li::before {
+  content: '';
+  width: 1.1rem;
+  height: 1px;
+  background: #9bb9ae;
+}
+
+/* 3. Écrans plus petits */
+@media (max-width: 1023px) {
+  .hero--welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .method {
     display: none;
   }
 
-  .app--chat-open .tool {
-    padding-inline: 0.55rem;
-    font-size: 0.8rem;
+  /* Le chronomètre reste visible, sous le titre */
+  .method--clock {
+    display: block;
   }
 
-  .app--chat-open .toolbar {
-    gap: 0.35rem;
-  }
-
-  .app--chat-open .hero__meta {
-    font-size: 0.82rem;
+  .hero__title--big {
+    font-size: 3.2rem;
   }
 }
 
-/* Chat open on a short screen: the counts are already in the title and in each section head */
-@media (min-width: 1100px) and (max-height: 820px) {
-  .app--chat-open .toc {
-    display: none;
+@media (max-width: 700px) {
+  .hero__title--big {
+    font-size: 2.45rem;
   }
 }
