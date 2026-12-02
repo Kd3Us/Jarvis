@@ -6,12 +6,13 @@
 
 html {
   font-size: 112.5%; /* 18px */
+  scroll-behavior: smooth; /* the links of the summary glide to their section */
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
-  background: var(--page);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
   font-size: var(--step-0);
@@ -42,10 +43,6 @@ textarea {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
   border-radius: 4px;
-}
-
-.band :focus-visible {
-  outline-color: var(--focus-on-sea);
 }
 
 .visually-hidden {
@@ -130,39 +127,42 @@ textarea {
   cursor: not-allowed;
 }
 
-/* --- Buttons on the sea-blue band --------------------------------------------------------- */
+/* --- Boutons « pilule » de l'en-tête ------------------------------------------------------ */
 
 .tool {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   min-height: 2.4rem;
-  padding: 0.35rem 0.85rem;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--on-sea);
+  padding: 0.35rem 1rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  color: #52615d;
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .tool:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.tool--solid {
-  background: var(--on-sea);
-  border-color: var(--on-sea);
+  border-color: var(--sea-2);
+  background: var(--page);
   color: var(--sea);
 }
 
+.tool--solid {
+  background: var(--sea);
+  border-color: var(--sea);
+  color: var(--on-sea);
+}
+
 .tool--solid:hover:not(:disabled) {
-  background: #e3edf3;
+  background: var(--sea-3);
+  color: var(--on-sea);
 }
 
 .tool:disabled {

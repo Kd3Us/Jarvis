@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent, type MouseEvent } from 'react'
 
 interface Props {
   file: File | null
@@ -14,8 +14,19 @@ function size(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`
 }
 
+function UploadIcon() {
+  return (
+    <svg width="27" height="27" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+      <path d="M12 15.5V5.5M8.25 9.25 12 5.5l3.75 3.75" stroke="currentColor" strokeLinecap="round"
+        strokeLinejoin="round" strokeWidth="1.7" />
+      <path d="M5 14.5v3.75h14V14.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
+        strokeWidth="1.7" />
+    </svg>
+  )
+}
+
 function FileIcon({ big = false }: { big?: boolean }) {
-  const px = big ? 30 : 17
+  const px = big ? 27 : 17
   return (
     <svg width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -88,24 +99,50 @@ export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
     )
   }
 
+  // Le bouton est dans la zone cliquable : on arrête le clic ici pour ne pas ouvrir la fenêtre deux fois
+  function openFromButton(event: MouseEvent) {
+    event.stopPropagation()
+    input.current?.click()
+  }
+
   return (
-    <div className={`drop${over ? ' is-over' : ''}${file ? ' has-file' : ''}`} {...dropHandlers}>
+    <>
+      {/* 1. Le champ fichier reste hors de la zone, pour que son clic ne remonte pas jusqu'à elle */}
       {picker}
-      <span className="drop__icon"><FileIcon big /></span>
-      {file ? (
-        <p className="drop__text">
-          <span className="drop__name">{file.name}</span>
-          <span className="drop__hint">{size(file.size)}, gardé en mémoire, jamais enregistré</span>
-        </p>
-      ) : (
-        <p className="drop__text">
-          <span className="drop__name">Glissez le PDF du bilan ici</span>
-          <span className="drop__hint">Un PDF, 5 Mo et 20 pages au plus</span>
-        </p>
-      )}
-      <button type="button" className="button" disabled={disabled} onClick={() => input.current?.click()}>
-        {file ? 'Choisir un autre PDF' : 'Choisir un PDF'}
-      </button>
-    </div>
+
+      {/* 2. Toute la zone est cliquable à la souris ; au clavier, on passe par le bouton */}
+      <div className={`drop${over ? ' is-over' : ''}${file ? ' has-file' : ''}${disabled ? ' is-disabled' : ''}`}
+        {...dropHandlers}
+        onClick={() => {
+          if (!disabled) input.current?.click()
+        }}>
+        <span className="drop__icon">{file ? <FileIcon big /> : <UploadIcon />}</span>
+        {file ? (
+          <>
+            <p className="drop__name">{file.name}</p>
+            <p className="drop__hint">{size(file.size)} · Prêt à être analysé</p>
+            <button type="button" className="drop__browse drop__browse--replace" disabled={disabled}
+              onClick={openFromButton}>
+              Remplacer le fichier
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="drop__name">Glissez le PDF de votre bilan ici</p>
+            <p className="drop__hint">
+              ou{' '}
+              <button type="button" className="drop__browse" disabled={disabled} onClick={openFromButton}>
+                parcourez vos fichiers
+              </button>
+            </p>
+            <p className="drop__limits">
+              <span>PDF uniquement</span>
+              <span>5 Mo max.</span>
+              <span>20 pages max.</span>
+            </p>
+          </>
+        )}
+      </div>
+    </>
   )
 }

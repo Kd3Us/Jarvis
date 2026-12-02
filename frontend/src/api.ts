@@ -54,8 +54,6 @@ export const startAnalysis = (file: File): Promise<View> =>
     file,
   )
 
-export const loadExample = (): Promise<View> => post<View>('/api/analysis/example')
-
 export const loadSaved = async (file: File): Promise<View> =>
   post<View>('/api/analysis/saved', { 'Content-Type': 'application/json' }, await file.text())
 

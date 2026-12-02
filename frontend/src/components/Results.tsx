@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { headline, inReadingOrder, sectionId } from '../format'
 import { SECTION_TITLE } from '../labels'
 import type { Result, View } from '../types'
@@ -31,11 +31,9 @@ function findingCount(result: Result): number {
 interface HeroProps {
   view: View
   result: Result
-  // The « Interroger Jarvis » button is placed here by the chat (a portal)
-  aside: ReactNode
 }
 
-export function ResultsHero({ view, result, aside }: HeroProps) {
+export function ResultsHero({ view, result }: HeroProps) {
   const error = result.error
   const count = findingCount(result)
   const title = !error ? headline(result.groups)
@@ -65,7 +63,6 @@ export function ResultsHero({ view, result, aside }: HeroProps) {
           ))}
         </ul>
       )}
-      <div className="hero__aside">{aside}</div>
     </div>
   )
 }
