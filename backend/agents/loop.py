@@ -340,8 +340,8 @@ class AgentLoop:
         event, content = self._outcome(call, seen, result, final, per_answer)
         duration_ms = round((time.perf_counter() - start) * 1000)
         result.trace.append(TraceStep(self.agent_name, event, call.name, dict(call.arguments), duration_ms))
-        log.info("agent_tool agent=%s tool=%s event=%s duration_ms=%d",
-                 self.agent_name, call.name, event, duration_ms)
+        log.info("tool_call tool=%s agent=%s duration_ms=%d ok=%s",
+                 call.name, self.agent_name, duration_ms, "true" if event == EVENT_OK else "false")
         return event, content
 
     def _outcome(self, call: ToolCall, seen: Counter, result: AgentResult, final: bool,

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -413,6 +414,7 @@ def run_analysis(
     ``llm_for_role`` (JAR-02): ``role -> provider`` (``providers.factory.RoleLLMs``); the
     orchestrator and each specialist then use the model of their role. None: ``llm`` for all.
     """
+    start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
     state = RunState()
     orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns,
@@ -446,9 +448,10 @@ def run_analysis(
         # Added by the code, whatever the model wrote; stays the last line
         answer = f"{answer}\n\n{fictitious_line(fictitious)}"
 
-    log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d",
+    log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
+             "duration_ms=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
-             len(state.findings), len(state.pending), len(infos))
+             len(state.findings), len(state.pending), len(infos), round((time.perf_counter() - start) * 1000))
     return _result(answer, error_code, state, infos, specialists)
 
 

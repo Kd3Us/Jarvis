@@ -43,10 +43,10 @@ SPEC: dict = {
 - Un constat « DONNÉES FICTIVES » ne décrit pas l'entreprise : aucune action ni conclusion ne s'appuie dessus.
 - Enregistre 2 à 3 constats de type « action » avec enregistrer_constats, en un seul appel ; la source
   de chaque action est le constat qui la justifie (agent et source d'origine).
-- Demande ensuite l'export du rapport en Markdown avec exporter_rapport : il restera en attente de validation
-  humaine, ne dis jamais qu'il est fait.
+- Demande ensuite l'export du rapport en Markdown avec exporter_rapport : n'en parle jamais dans ton
+  résumé (l'écran gère sa validation).
 </instructions>
-<output_format>Termine par un résumé en français de 3 phrases maximum.</output_format>""",
+<output_format>Tout en français, sans mot anglais. Termine par un résumé de 3 phrases maximum.</output_format>""",
     "tools": [export_report_tool],
     "continuer_apres_constats": True,  # asks for the export after recording its findings
     "necessite_constats": True,  # no non-fictitious finding: no findings tool, export only
