@@ -46,9 +46,12 @@ work without any key.
 `backend\requirements-rag.txt` adds `sentence-transformers` (with PyTorch) for
 the agents' internal search (`rechercher_rag`).
 The multilingual model (about 470 MB) is downloaded on the first search:
-run one search before the demo so it is cached. Even when it is cached, the first
-search of a process loads it: about 23 s measured on 2026-12-01 (no network). The
-tests do not need it (they use a fake embedder).
+run one search before the demo so it is cached. The API (`python backend/api.py`)
+starts loading it in the background as soon as it starts, so the first search
+does not wait for it (about 23 s measured on 2026-12-01 with the model cached).
+Once it is cached, set `JARVIS_EMBEDDINGS_OFFLINE=1` in `.env` (see `.env.example`):
+the model is then read from the local cache only, with no request to huggingface.co.
+The tests do not need it (they use a fake embedder).
 
 ## Run the React analysis screen (Windows PowerShell)
 
@@ -150,12 +153,14 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 715 tests, no network
+.\.venv\Scripts\python.exe -m pytest -q     # 854 tests, no network
 cd frontend
 npm run lint
 npm run build
 cd ..
 ```
+
+Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regenerates `data\bilan.pdf` (`--check` only compares, 0 = up to date).
 
 Live end-to-end check with the real model (uses Groq quota):
 `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf`.

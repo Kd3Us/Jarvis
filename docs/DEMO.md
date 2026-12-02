@@ -9,9 +9,11 @@ Architecture : [ARCHITECTURE.md](ARCHITECTURE.md). Choix : [DECISIONS.md](DECISI
 La veille :
 
 - [ ] `.\.venv\Scripts\python.exe -m ruff check .` et `.\.venv\Scripts\python.exe -m pytest -q`
-      passent (715 tests).
+      passent (854 tests).
 - [ ] **Analyse de secours prête** : une analyse réussie de `data\bilan.pdf`, enregistrée
-      hors du repo dans `..\analyse_demo.json`. Elle consomme du quota :
+      hors du repo dans `..\analyse_demo.json`. **À refaire avec le nouveau bilan de Mirabel
+      Équipements (MVP-21)** : une analyse enregistrée avec l'ancien bilan (Orion Logistique)
+      ne correspond plus au PDF déposé. Elle consomme du quota :
       `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf --save ..\analyse_demo.json`
       (ou bouton « Enregistrer l'analyse » de la barre du haut, puis déplacer le fichier).
 - [ ] La relire : `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
@@ -39,7 +41,7 @@ La veille :
 | Temps | Pilote | Voix |
 |---|---|---|
 | 0:00 | Écran d'accueil affiché. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé à Groq : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui d'Orion Logistique. » |
+| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé à Groq : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
 | 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, agent courant, appels par agent. | « Comptez environ 3 minutes : nous sommes sur l'offre gratuite de Groq, limitée à 8 000 tokens par minute. » |
 | 1:00 | Bascule sur l'onglet `ARCHITECTURE.md`, schéma 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
 | 2:00 | Reste sur l'onglet, section 5 « Garde-fous ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |

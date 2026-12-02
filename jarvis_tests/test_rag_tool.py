@@ -41,7 +41,8 @@ def test_tool_reminds_that_retrieved_text_is_data(tool):
 
 @pytest.mark.unit
 def test_tool_result_fits_in_the_loop_limit(tool):
-    result = tool.execute({"requete": "remise marge paiement client", "nombre": 5})
+    # MVP-20: 3 passages at most (was 5)
+    result = tool.execute({"requete": "remise marge paiement client", "nombre": 3})
     assert len(json.dumps(result, ensure_ascii=False)) <= MAX_TOOL_RESULT_CHARS
 
 

@@ -63,5 +63,5 @@ def test_valid_pdf_returns_its_text(extractor):
     pdf_bytes = (DATA_DIR / "bilan.pdf").read_bytes()
     text = extractor.extract_text(pdf_bytes)
     # Le libellé ET ses montants doivent être sur la même ligne
-    assert "Immobilisations incorporelles 40 000 40 000" in text
-    assert "RÉSULTAT NET 192 750 135 000" in text
+    assert "Immobilisations incorporelles 30 000 30 000" in text
+    assert "RÉSULTAT NET 67 200 234 000" in text

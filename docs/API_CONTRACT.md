@@ -274,7 +274,8 @@ The frontend polls `GET /api/analysis` while `status` is `en_cours`.
 - `fictive` marks a finding of an agent on demo data. `source` keeps the full
   `DONNÉES FICTIVES …` prefix; `source_affichee` is the same source without it, for a
   screen that shows a badge instead. The report keeps the prefix.
-- `error.code` is an `ErrorCode` value (`RATE_LIMIT`, `AUTH_INVALID`, `DOCUMENT_REFUSE`, …)
+- `error.code` is an `ErrorCode` value (`RATE_LIMIT`, `AUTH_INVALID`, `REQUEST_TOO_LARGE`,
+  `DOCUMENT_REFUSE`, …)
   and `error.message` the readable message (quota message for `RATE_LIMIT`).
 - `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
   never contains it.

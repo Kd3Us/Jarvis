@@ -10,6 +10,7 @@ class ErrorCode(str, Enum):
     RATE_LIMIT = "RATE_LIMIT"
     PROVIDER_TIMEOUT = "PROVIDER_TIMEOUT"
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
+    REQUEST_TOO_LARGE = "REQUEST_TOO_LARGE"
 
 
 # ---------- Erreurs Jarvis ----------
@@ -42,9 +43,16 @@ class ProviderUnavailableError(JarvisError):
     user_message = "Le service est injoignable, vérifiez votre connexion."
 
 
+class RequestTooLargeError(JarvisError):
+    """HTTP 413 : une requête dépasse à elle seule la limite de tokens par minute du modèle."""
+    code = ErrorCode.REQUEST_TOO_LARGE
+    user_message = "Requête trop volumineuse pour la limite de tokens du modèle : relancez l'analyse."
+
+
 # ---------- Traduction des erreurs du provider ----------
 AUTH_STATUS: frozenset[int] = frozenset({401, 403})
 RATE_LIMIT_STATUS: int = 429
+REQUEST_TOO_LARGE_STATUS: int = 413
 TIMEOUT_STATUS: frozenset[int] = frozenset({408, 504})
 
 
@@ -63,11 +71,15 @@ def from_status(status_code: int) -> JarvisError:
     'ProviderTimeoutError'
     >>> type(from_status(503)).__name__
     'ProviderUnavailableError'
+    >>> type(from_status(413)).__name__
+    'RequestTooLargeError'
     """
     if status_code in AUTH_STATUS:
         return AuthError()
     if status_code == RATE_LIMIT_STATUS:
         return RateLimitError()
+    if status_code == REQUEST_TOO_LARGE_STATUS:
+        return RequestTooLargeError()
     if status_code in TIMEOUT_STATUS:
         return ProviderTimeoutError()
     if status_code >= 500:
