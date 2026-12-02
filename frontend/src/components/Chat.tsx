@@ -253,10 +253,10 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
             <p className="muted">{state.reason}</p>
           ) : (
             <>
-              <p className="chat-panel__label">Conversation confidentielle</p>
+              <p className="chat-panel__label">Conversation</p>
               <p className="muted small">
                 Jarvis répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat,
-                ni valider, ni exporter : la validation reste un clic, dans la barre « Validation humaine ».
+                ni valider, ni exporter : la validation reste un clic, dans la barre du bas.
               </p>
               {!state.document_readable && (
                 <p className="chat-panel__note small">

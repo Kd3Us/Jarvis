@@ -241,7 +241,7 @@ export default function App() {
           {/* 3. Pied de page */}
           <footer className="footer">
             <p>© {new Date().getFullYear()} Jarvis</p>
-            <p>Vos données restent confidentielles.</p>
+            <p>Rien n’est exporté sans votre accord.</p>
           </footer>
         </main>
 

@@ -150,7 +150,9 @@ Notes:
   not alerts. Then « Ce qui va mal », « Ce qui va bien », « Quoi faire » (figure in the
   margin, source, formula, agent, « Fictif » badge on findings from demo data), the
   synthesis and limits, and « Détails techniques », folded by default: the trace of the
-  agents and tools, with the errors in the trace.
+  agents and tools, with the errors in the trace. « Détails techniques » is shown only when
+  the address has `?debug=1` (http://127.0.0.1:5173/?debug=1); without it, nothing is
+  rendered and nothing mentions it. The « Analyse partielle » notice is always shown.
 - **Decision bar**, under the note (never over it), while there is a human decision:
   « Votre accord est requis pour générer le rapport », « Refuser » / « Approuver et
   générer ». Approved, it offers « Télécharger le rapport (Markdown) »;

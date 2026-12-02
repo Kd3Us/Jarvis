@@ -11,8 +11,9 @@ function eventClass(event: string): string {
   return 'event'
 }
 
-// « Détails techniques », closed by default (a native <details>: keyboard and screen readers
-// handle it). It holds the trace and the tool errors, even those the agents got past.
+// « Détails techniques », shown only with ?debug=1 (Results.tsx), closed by default (a native
+// <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
+// even those the agents got past.
 export function Trace({ result }: { result: Result }) {
   const steps = result.trace
   const problems = steps.filter((s) => PROBLEM_EVENTS.has(s.event)).length

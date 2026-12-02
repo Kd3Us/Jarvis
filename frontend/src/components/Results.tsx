@@ -152,6 +152,12 @@ export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: 
 
 // --- Body: the three sections, the synthesis, the trace ---------------------------------------
 
+// « Détails techniques » only with ?debug=1 in the address (support, technical demo).
+// Without it nothing is rendered: no block, no empty space, no mention.
+function debugMode(): boolean {
+  return new URLSearchParams(window.location.search).get('debug') === '1'
+}
+
 export function Results({ result }: { result: Result }) {
   const error = result.error
   const count = findingCount(result)
@@ -167,7 +173,7 @@ export function Results({ result }: { result: Result }) {
         </section>
       )}
 
-      <Trace result={result} />
+      {debugMode() && <Trace result={result} />}
     </>
   )
 }

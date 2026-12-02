@@ -32,6 +32,8 @@ La veille :
       l'analyse précédente gardée en mémoire.
 - [ ] Terminal 2 : `cd frontend`, puis `npm run preview`.
 - [ ] Ouvrir http://127.0.0.1:5173 : l'écran affiche « Analyse du bilan d'une entreprise ».
+      Pour montrer la trace à 3:55 sans recharger, ouvrir plutôt http://127.0.0.1:5173/?debug=1 :
+      « Détails techniques » n'apparaît qu'avec ce paramètre.
 - [ ] `data\bilan.pdf` est prêt dans l'explorateur de fichiers, pour le glisser.
 - [ ] `docs\ARCHITECTURE.md` est ouvert sur GitHub dans un autre onglet (schéma).
 - [ ] Aucune analyse réelle ni question au chat dans les 2 minutes précédentes (quota par minute).
@@ -51,13 +53,16 @@ La veille :
 | 2:45 | Revient sur l'écran Jarvis. Attend la fin. | « Interne et Benchmark tournent encore sur des données fictives : regardez comment le code les signale. » |
 | ~3:30 | Résultats affichés. Montre le titre du bandeau (il ne fait que compter les constats), puis « Synthèse et limites » sous les trois sections. | « Trois sections. La dernière ligne sur les données fictives est ajoutée par le code, pas par le modèle. » |
 | 3:45 | Montre la source d'un constat de Bilan. Puis un constat d'Interne avec le petit badge « Fictif » (survol : « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source : le document et la partie lue. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
-| 3:55 | En bas de la note, déplie **Détails techniques**, puis montre la **Trace des agents et des outils** (voir 2.1) et une ligne `calculer` de Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
+| 3:55 | « Détails techniques » n'apparaît qu'avec `?debug=1` dans l'adresse : si besoin, ajoute-le (http://127.0.0.1:5173/?debug=1) et recharge, l'API garde l'analyse. En bas de la note, déplie **Détails techniques**, puis montre la **Trace des agents et des outils** (voir 2.1) et une ligne `calculer` de Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
 | 4:10 | Dans la barre du bas « Votre accord est requis pour générer le rapport », clique **Approuver et générer** : la barre affiche « Approuvé » et le bouton **Télécharger le rapport (Markdown)**. Clique-le. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
 | 4:25 | Clique **Interroger Jarvis**, à droite dans le bandeau du haut : le panneau s'ouvre à droite, le rapport reste lisible. Clique la première question suggérée, appuie sur Entrée (voir 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
 | ~4:45 | Montre la réponse et la source entre parenthèses. | « Citer ses sources et dire quand une information manque, c'est son prompt qui le demande, le code ne le vérifie pas. Ce que le code garantit, c'est qu'il ne touche à rien. » |
 | 4:55 | Fin. | « Questions ? » |
 
 ### 2.1 Quoi montrer dans la trace
+
+La trace n'est visible qu'en ajoutant `?debug=1` à l'adresse (http://127.0.0.1:5173/?debug=1),
+dans « Détails techniques », en bas de la note. Sans ce paramètre, l'écran n'en montre rien.
 
 - Chaque ligne est écrite **à la fin** de son appel : les outils d'un agent apparaissent
   avant la ligne `orchestrateur` / `agent_<nom>` qui l'a lancé.
@@ -77,7 +82,7 @@ La veille :
   constat et le dit (pas de repli fictif).
 - Ligne `synthese` / `exporter_rapport` avec l'événement `en attente` : l'export n'a pas été
   exécuté. Après l'approbation, une ligne `approuvée` s'ajoute.
-- Une ligne `erreur`, si elle apparaît (listée en tête des « Détails techniques », jamais en
+- Une ligne `erreur`, si elle apparaît (listée en tête des « Détails techniques », avec `?debug=1`, jamais en
   alerte en haut de la note) : l'erreur a été renvoyée au modèle, qui a continué. Ce n'est
   pas un plantage. Si l'analyse est vraiment incomplète, l'avis « Analyse partielle »
   s'affiche en haut.
