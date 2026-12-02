@@ -24,6 +24,7 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 | D16 | Une seule entreprise : Mirabel, PDF généré, `.gitattributes` |
 | D17 | Benchmark sur les ratios sectoriels INPI-BCE, sans repli fictif pour l'instant (repli reporté) |
 | D18 | Fournisseur Together AI par défaut, un modèle par rôle, appels en streaming |
+| D19 | Un spécialiste enregistre toujours : dernier tour en mode final, 8 tours, CA obligatoire, mots anglais remplacés |
 
 ---
 
@@ -521,3 +522,10 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
   streamés (refusés par Qwen4 Max) ; un seul modèle pour tous les agents (la recherche et le
   repli gagnent à un modèle différent) ; supprimer le budget de requêtes (plus de garde-fou
   contre un historique qui grossit à chaque tour).
+
+## D19. Un spécialiste enregistre toujours : dernier tour en mode final, 8 tours, CA obligatoire, mots anglais remplacés
+
+- **Contexte** : analyse réelle incomplète, l'agent Interne a utilisé ses 6 tours (colonnes de `lire_table` devinées, calculs étalés) sans jamais enregistrer ; le Benchmark a omis le CA (tranche « * » choisie en silence) ; « despite » est apparu dans un constat malgré la règle du français.
+- **Choix** : le dernier tour autorisé passe en mode final (`LAST_TURN_NOTICE`, seul `enregistrer_constats` est proposé, journal `agent_last_turn`) ; 8 tours par spécialiste au lieu de 6 ; Interne lit les tables entières (petites) ; `chiffre_affaires_euros` est requis par le schéma de `lire_reference_secteur` ; despite, however, whereas sont remplacés par malgré, cependant, alors que dans le texte des constats et la réponse (journal `english_words_replaced`).
+- **Garanti par le code (testé, `test_last_turn_and_language.py`)** : dernier tour en mode final, appel sans CA refusé et renvoyé au modèle, liste de mots remplacée mot entier, source, chiffre et formule jamais modifiés.
+- **Limite** : au dernier tour, le modèle peut encore répondre sans enregistrer (aucun choix d'outil imposé) ; la liste de mots est fermée ; jusqu'à 2 appels de plus par spécialiste.

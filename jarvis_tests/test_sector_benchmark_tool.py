@@ -276,7 +276,7 @@ def test_the_tool_schema_takes_a_naf_code_and_an_optional_revenue():
     tool, _ = build()
     schema = tool.schema()
     assert schema["name"] == "lire_reference_secteur"
-    assert schema["parameters"]["required"] == ["code_naf"]
+    assert schema["parameters"]["required"] == ["code_naf", "chiffre_affaires_euros"]
     assert schema["parameters"]["properties"]["chiffre_affaires_euros"]["type"] == "number"
     assert schema["parameters"]["additionalProperties"] is False
 

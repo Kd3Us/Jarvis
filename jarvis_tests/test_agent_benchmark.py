@@ -179,8 +179,8 @@ def test_unavailable_source_the_agent_says_so_records_nothing_and_the_analysis_s
 def test_a_malformed_code_goes_back_to_the_model_which_can_correct_it():
     spec = spec_with_fake_source([ROW])
     llm = RoutedFakeLLM([spec], orchestrator=[text("x")], benchmark=[
-        tool_call("lire_reference_secteur", call_id="r1", code_naf="4669"),
-        tool_call("lire_reference_secteur", call_id="r2", code_naf="46.69C"),
+        tool_call("lire_reference_secteur", call_id="r1", code_naf="4669", chiffre_affaires_euros=5000000),
+        tool_call("lire_reference_secteur", call_id="r2", code_naf="46.69C", chiffre_affaires_euros=5000000),
         text("fin"),
     ])
     state = RunState(findings=[BILAN_FINDING])
