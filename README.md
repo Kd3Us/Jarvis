@@ -15,6 +15,8 @@ backend/
   api_session.py      The one analysis (and its chat conversation) kept in memory by the API
   app.py              Streamlit analysis screen (fallback)
   analysis_view.py    What the screens show, as pure functions
+  externals_api/      HTTP clients of public APIs (standard library, no key)
+  tools/              Tools given to the agents (tables, RAG, calculator, sector benchmark)
   llm_agent.py        LLM / VLM / STT calls
   user_interface.py   Streamlit chat (part 1)
   requirements.txt
@@ -137,6 +139,28 @@ finished analysis ») and docs/DECISIONS.md (D14).
   and the question stays in the input field. Right after an analysis, expect the quota to
   slow the first answer down.
 
+## External source: sector ratios (Benchmark agent)
+
+The Benchmark agent compares the company to the **real** ratios of its sector: the INPI-BCE
+sector ratios published on data.economie.gouv.fr (dataset `ratios_inpi_bce_sectors`, public,
+no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS.md (D17).
+
+- The balance sheet gives no APE or NAF code: the agent reads the « Activité : » sentence
+  (`lire_activite`) and proposes a NAF rev. 2 code (46.69C for the demo company). The tool
+  checks its format and only sends its four-digit class (4669); the findings say « code NAF
+  proposé par l'agent d'après l'activité du bilan (non officiel) ».
+- One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
+  one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
+  « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice AAAA, CA
+  2M-10M, N entreprises ». The exercice is the latest one that has the company's revenue band;
+  the data is several years older than the balance sheet.
+- **Source unavailable** (timeout, network, HTTP error, unreadable answer, class absent): there
+  is no fictitious fallback. The agent records no comparison and says so in its summary; the
+  analysis is not marked incomplete. The log gets `benchmark_unavailable reason=<code>`
+  (no address, no data).
+- **Licence**: to be confirmed before the demo (expected: Etalab Licence Ouverte, which asks to
+  cite the source). No real data is copied in the repo; the tests use invented answers.
+
 ## Fallback: Streamlit screen
 
 ```powershell
@@ -153,7 +177,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 854 tests, no network
+.\.venv\Scripts\python.exe -m pytest -q     # 943 tests, no network
 cd frontend
 npm run lint
 npm run build

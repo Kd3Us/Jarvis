@@ -281,7 +281,8 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
    keeps running after `enregistrer_constats`. Only for an agent that must act
    after recording (the provisional `synthese` asks for the export afterwards).
 6. Optional key `"donnees_fictives": True` while your agent still uses fake
-   data (section 13). Remove it (or set `False`) once your agent reads real data.
+   data (section 13). Remove it (or set `False`) once your agent reads real data
+   (done for `benchmark`, MVP-14: `False`).
 7. Optional key `"necessite_constats": True` (default `False`) for an agent
    that only works from the existing findings (today: `synthese`). When no
    non-fictitious finding exists, the code removes its `enregistrer_constats`
@@ -442,7 +443,9 @@ SPEC = {..., "tools": [*DOCUMENT_TOOLS, my_other_tool]}
 ## 13. Fictitious data (provisional agents)
 
 A specialist that still uses fake data has `"donnees_fictives": True` in its
-SPEC (today: `bilan`, `interne`, `benchmark`). The common code then guarantees,
+SPEC (today: `interne` only; `bilan` reads the uploaded PDF and `benchmark` real
+sector ratios, MVP-14). The flag is static: an agent on real data has no
+fictitious fallback (DECISIONS.md, D17). The common code then guarantees,
 whatever the model writes:
 
 - **Source prefix**: every finding it records gets a source starting with
@@ -480,7 +483,7 @@ whatever the model writes:
 | **Agent Bilan** | In `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, your_tools]`, read the parts with `lire_document`, cite its `source` (`"bilan.pdf, partie 1/1"`) and the item. Remove `donnees_fictives`. Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
 | **Calculator** | Expose `tools/calculator.py` as a `Tool` (e.g. `calculer(formule)` returning `{formule, resultat, source}`, formula length limited) and add it to the agents that compute. | Let the model compute ratios by itself |
 | **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). The internal data describes Mirabel Équipements SAS, the company of `data/bilan.pdf` (MVP-21): keep both telling the same story. Keep `donnees_fictives: True`: the data is invented, it does not come from the analysed company. | Paste documents in the system prompt |
-| **Benchmark / external source** | Sector references for the company's sector (inferred from the activity written in the balance sheet, which gives no APE or NAF code), each with its source; keep `donnees_fictives: True` while they are fictitious. | Present fictitious references as real |
+| **Benchmark / external source** | Done in MVP-14 (D17). `lire_activite` gives the « Activité : » sentence of the uploaded documents (300 characters, with its source; the balance sheet gives no APE or NAF code); the agent proposes a NAF rev. 2 code (46.69C for Mirabel). `lire_reference_secteur` (`tools/sector_benchmark.py`) validates it (`00.00A`), sends only its class (`4669`) to `externals_api/data_economie.py` (constant address, `urllib`, 5 s, one attempt, cache 24 h) and returns one row (four indicators in q25 / q50 / q75, 1 200 characters at most) with the source to copy as is. Source unavailable: `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no fictitious fallback. `donnees_fictives: False`. Tests: invented answers, `urlopen` blocked by `jarvis_tests/conftest.py`. | Read an address from `.env`, call the network in a test, put a value of the model in a query without validating it, present fictitious references as real |
 | **Screen** | `build_agent_llm()` (once, after loading the `.env`), `run_analysis(request, llm, documents={name: bytes})` with the uploaded files in memory (`UploadedFile.getvalue()`), then show: `answer`, findings with `source`, `fictitious_agents` warning, `trace`, `pending` with Approuver / Refuser (`approve` / `reject`), the report after approval, `dumps_analysis` / `loads_analysis` for the « Analyse enregistrée » mode, `error_code` messages (incl. `DOCUMENT_REFUSE`). Keep the result in `st.session_state` so a button does not rerun the analysis. Check a file at once with `agents.documents.load_document` (raises a readable `DocumentError`). | Write uploads to disk (`services/temp_files.py`), wrap `run_analysis` in `services/retry.py` (the SDK already retries 5 times), build `Groq(...)` yourself |
 
 Before opening your PR: `pytest` and `ruff check .`, and one live check with

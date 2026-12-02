@@ -2,4 +2,3 @@
 pytest
 ruff
 httpx
-request
