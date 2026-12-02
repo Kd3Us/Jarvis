@@ -10,7 +10,7 @@ function clock(seconds: number): string {
 export function RunningHero({ view }: { view: View }) {
   return (
     <div className="hero hero--welcome">
-      {/* 1. Titre, dans le même style que l'accueil */}
+      {/* 1. Title, in the same style as the welcome screen */}
       <div>
         <p className="kicker">
           <span className="kicker__dot kicker__dot--live" aria-hidden="true" />
@@ -25,7 +25,7 @@ export function RunningHero({ view }: { view: View }) {
         </p>
       </div>
 
-      {/* 2. Chronomètre et document, dans l'encadré de droite */}
+      {/* 2. Stopwatch and document, in the right-hand box */}
       <aside className="method method--clock hero__aside">
         <p className="method__label">Temps écoulé</p>
         <p className="running__clock">{clock(view.elapsed_s)}</p>
@@ -45,7 +45,7 @@ export function Running({ view }: { view: View }) {
   return (
     <section className="running" aria-labelledby="running-title">
       <div className="sheet">
-        {/* 1. En-tête de la carte */}
+        {/* 1. Card header */}
         <div className="sheet__head">
           <div className="sheet__step">
             <span className="sheet__num">ÉTAPE 02</span>
@@ -57,7 +57,7 @@ export function Running({ view }: { view: View }) {
           </p>
         </div>
 
-        {/* 2. Ce que Jarvis fait maintenant, d'après le dernier événement réel de l'API */}
+        {/* 2. What Jarvis is doing now, from the last real event of the API */}
         <div className="running__now">
           <span className="running__spinner" aria-hidden="true" />
           <div>
@@ -67,7 +67,7 @@ export function Running({ view }: { view: View }) {
           <span className="running__bar" aria-hidden="true" />
         </div>
 
-        {/* 3. Les étapes terminées, dans l'ordre */}
+        {/* 3. The finished steps, in order */}
         {done.length > 0 && (
           <ol className="running__agents" aria-label="Étapes terminées">
             {done.map((label) => (

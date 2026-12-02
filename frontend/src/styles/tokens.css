@@ -4,26 +4,26 @@
    or on --sea for the --on-sea colors. */
 
 :root {
-  /* 1. Couleurs principales (maquette Figma) */
-  --bg: #f8faf9;           /* fond de la page */
-  --brand: #123f50;        /* logo, en-tête et bulle du chat */
-  --accent: #477769;       /* liens, petites touches de vert */
+  /* 1. Main colors (Figma mock-up) */
+  --bg: #f8faf9;           /* page background */
+  --brand: #123f50;        /* logo, header and chat bubble */
+  --accent: #477769;       /* links, small touches of green */
 
-  --sea: #173f37;          /* boutons principaux (vert foncé) */
-  --sea-2: #2f695a;        /* éléments clairs posés sur --sea */
-  --sea-3: #12352f;        /* survol des boutons principaux */
-  --on-sea: #ffffff;       /* texte sur --sea */
-  --on-sea-muted: #c9dbd4; /* texte discret sur --sea */
+  --sea: #173f37;          /* main buttons (dark green) */
+  --sea-2: #2f695a;        /* light elements placed on --sea */
+  --sea-3: #12352f;        /* hover of the main buttons */
+  --on-sea: #ffffff;       /* text on --sea */
+  --on-sea-muted: #c9dbd4; /* muted text on --sea */
 
-  /* 2. Surfaces, texte et traits */
-  --page: #ffffff;         /* cartes et panneaux blancs */
-  --side: #f4f8f6;         /* surfaces calmes (encadrés, fond du chat) */
-  --ink: #17221f;          /* texte principal */
-  --muted: #5f6e69;        /* texte secondaire */
-  --rule: #e6ece9;         /* traits fins */
-  --rule-strong: #8fa59d;  /* bordures des champs et des boutons */
+  /* 2. Surfaces, text and lines */
+  --page: #ffffff;         /* white cards and panels */
+  --side: #f4f8f6;         /* calm surfaces (boxes, chat background) */
+  --ink: #17221f;          /* main text */
+  --muted: #5f6e69;        /* secondary text */
+  --rule: #e6ece9;         /* thin lines */
+  --rule-strong: #8fa59d;  /* borders of fields and buttons */
 
-  /* 3. Les trois types de constats */
+  /* 3. The three types of findings */
   --bad: #b44737;
   --good: #267252;
   --todo: #9a6a0b;
@@ -31,7 +31,7 @@
   --good-wash: #e4f2eb;
   --todo-wash: #f6eedc;
 
-  /* 4. Alertes (inchangées) */
+  /* 4. Alerts (unchanged) */
   --warn: #8a4b00;
   --warn-wash: #fbeedc;
 
@@ -39,16 +39,16 @@
   --specimen-light: #faf1c8;
   --specimen-edge: #725d0d;
 
-  /* 5. Focus clavier : bien visible sur fond clair */
+  /* 5. Keyboard focus: clearly visible on a light background */
   --focus: #2f695a;
   --focus-on-sea: #ffffff;
 
-  /* 6. Polices installées à l'étape 1 */
+  /* 6. Fonts installed in step 1 */
   --font: 'DM Sans', system-ui, sans-serif;
   --font-title: 'Newsreader', Georgia, serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* 7. Tailles et mise en page (inchangées) */
+  /* 7. Sizes and layout (unchanged) */
   --step--1: 0.8rem;
   --step-0: 1rem;
   --step-1: 1.25rem;
@@ -58,7 +58,7 @@
 
   --measure: 66rem;
   --gutter: max(3rem, calc((100% - var(--measure)) / 2));
-  --radius: 14px;          /* coins plus arrondis, comme la maquette */
+  --radius: 14px;          /* more rounded corners, like the mock-up */
 }
 
 @media (max-width: 1280px) {

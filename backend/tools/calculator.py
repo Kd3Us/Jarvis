@@ -2,7 +2,7 @@ import ast
 
 
 class CalculatorError(Exception):
-    """Erreur levée quand la formule ne peut pas être calculée."""
+    """Error raised when the formula cannot be calculated."""
 
 
 class Calculator:
@@ -12,7 +12,7 @@ class Calculator:
             raise CalculatorError("La formule est vide.")
 
         try:
-            tree = ast.parse(formula, mode="eval") 
+            tree = ast.parse(formula, mode="eval")
         except SyntaxError:
             raise CalculatorError("La formule est invalide : " + formula)
 
@@ -30,7 +30,7 @@ class Calculator:
                 return -value
             if isinstance(node.op, ast.UAdd):
                 return value
-            
+
         if isinstance(node, ast.BinOp):
             left = self._evaluate(node.left)
             right = self._evaluate(node.right)

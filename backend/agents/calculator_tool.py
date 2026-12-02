@@ -1,4 +1,4 @@
-"""Outil « calculer » : donne au modèle la calculatrice sûre (MVP-11). Réutilisable par tous les agents."""
+"""``calculer`` tool: gives the model the safe calculator (MVP-11). Reusable by every agent."""
 
 from tools.calculator import Calculator
 

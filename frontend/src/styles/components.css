@@ -61,7 +61,7 @@
   margin: 0 auto;
 }
 
-/* 1. La carte blanche, avec un léger quadrillage en fond */
+/* 1. The white card, with a light grid in the background */
 .sheet {
   position: relative;
   overflow: hidden;
@@ -128,7 +128,7 @@
   color: var(--muted);
 }
 
-/* 2. La zone de dépôt */
+/* 2. The drop zone */
 .drop {
   display: flex;
   flex-direction: column;
@@ -233,7 +233,7 @@
   margin-right: 0.5rem;
 }
 
-/* 3. Le gros bouton « Lancer l'analyse » */
+/* 3. The big « Lancer l'analyse » button */
 .sheet__launch {
   display: flex;
   align-items: center;
@@ -264,7 +264,7 @@
   cursor: not-allowed;
 }
 
-/* 4. La légende « La grammaire Jarvis » */
+/* 4. The « La grammaire Jarvis » legend */
 .grammar {
   display: grid;
   gap: 0.75rem;
@@ -811,7 +811,7 @@
   color: var(--warn);
 }
 
-/* --- Running : l'analyse en cours, dans le même style que l'accueil ------------------------ */
+/* --- Running: the analysis in progress, in the same style as the welcome screen ------------ */
 
 .running {
   width: 100%;
@@ -819,7 +819,7 @@
   margin: 0 auto;
 }
 
-/* 1. Le chronomètre, dans l'encadré à droite du titre */
+/* 1. The stopwatch, in the box to the right of the title */
 .running__clock {
   margin-top: 0.6rem;
   font-family: var(--font-title);
@@ -843,7 +843,7 @@
   font-weight: 600;
 }
 
-/* 2. « En direct » dans l'en-tête de la carte */
+/* 2. « En direct » in the card header */
 .running__live {
   display: flex;
   align-items: center;
@@ -866,7 +866,7 @@
   }
 }
 
-/* 3. L'étape en cours */
+/* 3. The current step */
 .running__now {
   position: relative;
   overflow: hidden;
@@ -912,13 +912,13 @@
   color: #263631;
 }
 
-/* La phrase en cours, en grand */
+/* The current sentence, in large type */
 .running__text--big {
   font-size: var(--step-1);
   line-height: 1.3;
 }
 
-/* Une barre qui glisse en bas : ça travaille, sans afficher de faux pourcentage */
+/* A bar sliding at the bottom: work is going on, without showing a fake percentage */
 .running__bar {
   position: absolute;
   left: 0;
@@ -949,7 +949,7 @@
   }
 }
 
-/* 4. Les étapes terminées */
+/* 4. The finished steps */
 .running__agents {
   list-style: none;
   padding: 0;
@@ -1022,7 +1022,7 @@
 
 /* --- Decision bar (human validation) ------------------------------------------------------- */
 
-/* Collée en bas de l'écran pendant qu'on lit la note. À droite, on laisse la place à la bulle du chat */
+/* Stuck to the bottom of the screen while the note is read. On the right, room is left for the chat bubble */
 .decision {
   position: sticky;
   bottom: 0;
@@ -1127,7 +1127,7 @@
   }
 }
 
-/* --- Chat : la bulle flottante en bas à droite -------------------------------------------- */
+/* --- Chat: the floating bubble at the bottom right ---------------------------------------- */
 
 .chat-tab {
   position: fixed;
@@ -1168,7 +1168,7 @@
   background: #78c6a7;
 }
 
-/* « Jarvis réfléchit… », « Réponse prête » : une étiquette au-dessus de la bulle */
+/* « Jarvis réfléchit… », « Réponse prête »: a label above the bubble */
 .chat-tab__status {
   position: absolute;
   right: 0;
@@ -1196,7 +1196,7 @@
   color: var(--bad);
 }
 
-/* --- Chat : le panneau flottant ------------------------------------------------------------ */
+/* --- Chat: the floating panel -------------------------------------------------------------- */
 
 .chat-panel {
   position: fixed;
@@ -1238,7 +1238,7 @@
   }
 }
 
-/* 1. En-tête foncé */
+/* 1. Dark header */
 .chat-panel__head {
   display: flex;
   align-items: center;
@@ -1338,7 +1338,7 @@
   color: #fff;
 }
 
-/* 2. Corps : la conversation */
+/* 2. Body: the conversation */
 .chat-panel__body {
   position: relative; /* offsetTop of the last answer is measured from here */
   flex: 1;
@@ -1372,7 +1372,7 @@
   background: var(--warn-wash);
 }
 
-/* Questions suggérées : un clic remplit le champ, Entrée envoie */
+/* Suggested questions: a click fills the field, Enter sends */
 .chat-suggest {
   display: grid;
   gap: 0.45rem;
@@ -1410,7 +1410,7 @@
   cursor: not-allowed;
 }
 
-/* Les bulles : vous à droite en vert foncé, Jarvis à gauche en blanc */
+/* The bubbles: you on the right in dark green, Jarvis on the left in white */
 .chat__thread {
   list-style: none;
   padding: 0;
@@ -1456,7 +1456,7 @@
   color: var(--muted);
 }
 
-/* 3. Pied : attente, erreurs, champ de saisie */
+/* 3. Footer: waiting, errors, input field */
 .chat-panel__foot {
   display: grid;
   gap: 0.6rem;

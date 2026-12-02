@@ -17,7 +17,7 @@ backend/
   analysis_view.py    What the screens show, as pure functions
   externals_api/      HTTP clients of public APIs (standard library, no key)
   tools/              Tools given to the agents (tables, RAG, calculator, sector benchmark)
-  llm_agent.py        LLM / VLM / STT calls
+  llm_agent.py        Groq conversation agent of the part 1 Streamlit chat (kept for now)
   user_interface.py   Streamlit chat (part 1)
   requirements.txt
 frontend/             React + TypeScript + Vite analysis screen
@@ -230,7 +230,6 @@ Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regen
 
 Live end-to-end check with the real Groq model (uses Groq quota, not updated for Together):
 `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf`.
-Together models check (JAR-02 measuring script): `.\.venv\Scripts\python.exe backend\try_together.py`.
 
 ## CI
 

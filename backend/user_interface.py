@@ -12,7 +12,7 @@ class UserInterface:
 
 
 	def get_persistant_conversation_agent(self):
-		
+
 		if "conversation_agent_object" not in st.session_state:
 			st.session_state.conversation_agent_object = ConversationAgent()
 

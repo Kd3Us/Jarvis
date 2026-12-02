@@ -11,26 +11,26 @@ from services.error_translator import (
 
 T = TypeVar("T")
 
-# Erreurs passagères : on a le droit de réessayer (critère du ticket : 429 et timeout)
+# Transient errors: retrying is allowed (ticket criterion: 429 and timeout)
 RETRYABLE_ERRORS: tuple[type[JarvisError], ...] = (RateLimitError, ProviderTimeoutError)
 
 
 class RetryPolicy:
-    """Réessais bornés avec attente croissante (backoff exponentiel).
+    """Bounded retries with a growing wait (exponential backoff).
 
-    - Réessaie seulement les erreurs de ``retry_on`` (par défaut : 429 et timeout).
-    - Ne réessaie jamais les autres erreurs, par exemple AuthError.
-    - S'arrête après ``max_attempts`` appels et relance la dernière erreur.
-    - Attente entre deux appels : base_delay, puis x2 à chaque fois, plafonnée à max_delay.
-    - ``run()`` traduit lui-même les erreurs du SDK avec ``translate()`` : une
-      erreur Groq brute (429, timeout) est donc bien réessayée.
-    - Avec 3 tentatives, il y a 2 pauses (0.5 s puis 1 s).
-    
+    - Retries only the errors of ``retry_on`` (by default: 429 and timeout).
+    - Never retries the other errors, for example AuthError.
+    - Stops after ``max_attempts`` calls and re-raises the last error.
+    - Wait between two calls: base_delay, then x2 each time, capped at max_delay.
+    - ``run()`` translates the SDK errors itself with ``translate()``: a raw
+      Groq error (429, timeout) is therefore retried as well.
+    - With 3 attempts, there are 2 pauses (0.5 s then 1 s).
+
     >>> from services.error_translator import AuthError
     >>> pauses = []
     >>> policy = RetryPolicy(max_attempts=3, base_delay=0.5, sleep=pauses.append)
 
-    Réussit au 3e essai après deux erreurs 429 :
+    Succeeds on the 3rd attempt after two 429 errors:
 
     >>> appels = []
     >>> def instable():
@@ -45,7 +45,7 @@ class RetryPolicy:
     >>> pauses
     [0.5, 1.0]
 
-    Jamais de réessai sur AuthError :
+    Never any retry on AuthError:
 
     >>> pauses.clear()
     >>> appels.clear()
@@ -60,7 +60,7 @@ class RetryPolicy:
     >>> len(appels), pauses
     (1, [])
 
-    S'arrête au nombre maximum de tentatives :
+    Stops at the maximum number of attempts:
 
     >>> appels.clear()
     >>> def toujours_timeout():
@@ -72,7 +72,7 @@ class RetryPolicy:
     ...     print("abandon après", len(appels), "essais")
     abandon après 3 essais
 
-    Une erreur brute du SDK Groq est traduite, puis réessayée :
+    A raw error of the Groq SDK is translated, then retried:
 
     >>> import groq, httpx
     >>> req = httpx.Request("POST", "https://api.groq.com")
@@ -101,10 +101,10 @@ class RetryPolicy:
         self.base_delay = base_delay
         self.max_delay = max_delay
         self.retry_on = retry_on
-        self.sleep = sleep  # injecté : les tests n'attendent pas pour de vrai
+        self.sleep = sleep  # injected: the tests do not really wait
 
     def delay_for(self, attempt: int) -> float:
-        """Attente après l'essai numéro ``attempt`` (1, 2, 3...).
+        """Wait after attempt number ``attempt`` (1, 2, 3...).
 
         >>> policy = RetryPolicy(base_delay=0.5, max_delay=3)
         >>> [policy.delay_for(n) for n in range(1, 6)]
@@ -113,7 +113,7 @@ class RetryPolicy:
         return min(self.base_delay * 2 ** (attempt - 1), self.max_delay)
 
     def run(self, func: Callable[..., T], *args, **kwargs) -> T:
-        """Appelle ``func`` et réessaie selon la politique."""
+        """Call ``func`` and retry according to the policy."""
         for attempt in range(1, self.max_attempts + 1):
             try:
                 return func(*args, **kwargs)
