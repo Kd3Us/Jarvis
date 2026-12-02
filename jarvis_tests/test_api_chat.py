@@ -45,7 +45,7 @@ from test_saved_analysis import successful_analysis
 CHAT = "/api/analysis/chat"
 RESET = "/api/analysis/chat/reset"
 QUESTION = "Quel est le point faible principal ?"
-SAMPLE_WORD = "Orion Logistique"
+SAMPLE_WORD = "Concours bancaires courants"
 
 
 # --- helpers ----------------------------------------------------------------------------------

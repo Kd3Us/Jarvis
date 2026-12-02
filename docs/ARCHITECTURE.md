@@ -80,7 +80,7 @@ Le code n'impose aucun ordre (section 4).
 | Agent | Rôle | Outils | Données | Tours max |
 |---|---|---|---|---|
 | Orchestrateur | Choisit les agents et leurs missions, rédige la réponse en 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Résultats des agents | 8 |
-| Bilan | Lit le bilan déposé, choisit ses ratios, les calcule | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | Le PDF déposé, réellement lu (pour la démo, `data/bilan.pdf` : Orion Logistique SAS, entreprise fictive) | 6 |
+| Bilan | Lit le bilan déposé, choisit ses ratios, les calcule | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | Le PDF déposé, réellement lu (pour la démo, `data/bilan.pdf` : Mirabel Équipements SAS, entreprise fictive, la même que celle des données internes) | 6 |
 | Interne | Explique les chiffres par les données internes : ventes, remises, clients, délais de paiement, e-mails et notes | `lire_table`, `rechercher_rag`, `calculer`, `enregistrer_constats` | **Fictives** : tables et documents de `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | 6 |
 | Benchmark | Compare l'entreprise aux références du secteur | `lire_reference_secteur`, `enregistrer_constats` | **Fictives**, écrites en dur dans [benchmark.py](../backend/agents/specialists/benchmark.py) (`donnees_fictives: True`) | 6 |
 | Synthèse | Transforme les constats en actions, demande l'export | `enregistrer_constats` (retiré sans constat non fictif), `exporter_rapport` (validation humaine) | Constats non fictifs déjà enregistrés | 6 |
@@ -90,7 +90,7 @@ La seule liste des agents actifs est `ACTIVE_SPECIALISTS`
 
 ### Chat sur le compte rendu (lecture seule)
 
-Après une analyse terminée, le bouton « Interroger Jarvis » (en bas à droite de l'écran React)
+Après une analyse terminée, le bouton « Interroger Jarvis » (dans le bandeau du haut de l'écran React, à droite)
 ouvre un panneau latéral non modal ([Chat.tsx](../frontend/src/components/Chat.tsx)). Sur grand
 écran (1 100 px et plus), le panneau devient une troisième colonne et le rapport se resserre ;
 sur écran étroit, il prend tout l'écran. Fermer le panneau garde la conversation, le texte en
@@ -173,15 +173,25 @@ Liste à mettre à jour à chaque correction.
 - **Agents Interne et Benchmark : données fictives**, écrites en dur dans leur fichier.
   Leurs constats sont marqués « DONNÉES FICTIVES » et portent le badge « Fictif ».
 - **RAG sur données fictives.** `rechercher_rag` (agent Interne et chat) cherche dans les
-  e-mails et notes fictifs de `data/internal/`. La première recherche d'un processus charge
-  le modèle d'embeddings : environ 23 s mesurées le 01/12/2026, modèle déjà en cache.
-- **Deux entreprises différentes** : les données internes décrivent *Mirabel Équipements SAS*
-  et le bilan de démo décrit *Orion Logistique SAS*.
-- **Agent Bilan, défauts observés en exécution réelle le 1er décembre 2026** :
-  - l'évolution du poids de la masse salariale est inversée. D'après `data/bilan.pdf`, il
+  e-mails et notes fictifs de `data/internal/`. L'API charge le modèle d'embeddings en
+  arrière-plan dès son démarrage (environ 23 s mesurées le 01/12/2026, modèle déjà en cache) ;
+  `JARVIS_EMBEDDINGS_OFFLINE=1` le lit sans réseau. Au plus 3 passages de 300 caractères.
+- **Taille des requêtes de l'agent Interne (MVP-20, [D15](DECISIONS.md#d15-prévision-des-requêtes-à-partir-des-tokens-réels-seuil-de-7-000)).**
+  Aucune requête ne part avec une prévision (prompt + `max_tokens`) au-dessus de 7 000 :
+  anciens résultats d'outils coupés à 200 caractères, puis mode final (seul
+  `enregistrer_constats`, 900 tokens). `max_tokens` 1 500 sur ses appels normaux, 6 `calculer`
+  au plus par réponse, une reprise après une 413. Les nouveaux résultats sont estimés
+  (caractères / 3) alors qu'ils pèsent environ 30 % de plus en tokens réels : la marge de
+  1 000 tokens couvre cet écart, sans garantie absolue. Des constats peuvent s'appuyer sur un
+  extrait coupé.
+- **Agent Bilan, défauts observés en exécution réelle le 1er décembre 2026, sur l'ancien bilan
+  de démo** (*Orion Logistique SAS*, remplacé par celui de Mirabel Équipements SAS en MVP-21,
+  [D16](DECISIONS.md#d16-une-seule-entreprise--mirabel-pdf-généré-gitattributes)) ; non
+  revérifiés sur le nouveau bilan :
+  - l'évolution du poids de la masse salariale est inversée. D'après l'ancien bilan, il
     baisse (520 000 / 1 850 000 = 28,11 % en N contre 470 000 / 1 620 000 = 29,01 % en N-1) ;
   - la rentabilité des capitaux propres a été calculée sans l'outil `calculer` : 30,00 %
-    affiché, alors que 192 750 / 642 750 × 100 = 29,99 % en N d'après `data/bilan.pdf` ;
+    affiché, alors que 192 750 / 642 750 × 100 = 29,99 % en N d'après l'ancien bilan ;
   - le délai clients a été calculé mais n'apparaît pas dans les constats, et la réponse
     finale a affirmé à tort que le bilan ne contenait pas de délais clients ;
   - les constats de Bilan n'avaient ni chiffre ni formule, alors que son prompt les demande.

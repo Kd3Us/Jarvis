@@ -20,6 +20,8 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 | D12 | Calculs confiés à l'outil `calculer` |
 | D13 | Tests écrits avant l'implémentation |
 | D14 | Chat texte sur le compte rendu, en lecture seule |
+| D15 | Prévision des requêtes à partir des tokens réels, seuil de 7 000 |
+| D16 | Une seule entreprise : Mirabel, PDF généré, `.gitattributes` |
 
 ---
 
@@ -313,3 +315,77 @@ signale une information que l'équipe n'a pas encore fournie. Architecture d'ens
 - **Alternatives écartées** : réutiliser le chat Streamlit de la partie 1
   (`user_interface.py`, persona pirate, sans outils ni contexte) ; le brouillon `/api/chat`
   avec SSE du contrat (streaming hors périmètre).
+
+## D15. Prévision des requêtes à partir des tokens réels, seuil de 7 000
+
+- **Contexte** : en exécution réelle le 01/12/2026, l'agent Interne a reçu une 413 de Groq
+  (« Request too large », quota gratuit de 8 000 tokens par minute) au tour 4. Le premier
+  garde-fou (MVP-20, étape 1 : 5 000 tokens estimés par caractères) sous-estimait le réel
+  d'environ 30 % sur cet agent (tour 3 : 6 287 réels pour 4 869 estimés), ne réduisait pas
+  la requête qui le déclenchait et ignorait `max_tokens`, que Groq compte très probablement.
+- **Choix** ([request_budget.py](../backend/agents/request_budget.py),
+  [loop.py](../backend/agents/loop.py), [interne.py](../backend/agents/specialists/interne.py)) :
+  - prévision de chaque requête = prompt + `max_tokens`. Premier appel : estimation par
+    caractères. Ensuite : `prompt_tokens` + `completion_tokens` réels de l'appel précédent,
+    plus l'estimation des seuls messages ajoutés depuis ;
+  - seuil `REQUEST_TOKEN_LIMIT` = 7 000 (1 000 de marge sous 8 000), activé par la clé de
+    SPEC `budget_tokens` (aujourd'hui l'Interne seul) ;
+  - réduction **avant l'envoi** : anciens résultats d'outils coupés à 200 caractères
+    (« [résultat tronqué] »), puis mode final (seul `enregistrer_constats`, `max_tokens`
+    900), puis résultats du dernier tour coupés ; sinon la requête n'est pas envoyée ;
+  - Interne : `max_tokens` 1 500 sur les appels normaux (réponse la plus longue observée :
+    685 tokens ; avec 4 096, il passait en mode final dès le tour 2 sans aucun calcul) et
+    6 `calculer` au plus par réponse ;
+  - une 413 reçue par un agent qui enregistre des constats est réessayée une fois, contexte
+    réduit et mode final ;
+  - sur une 413 ou une 429, le journal garde seulement les nombres de la réponse de Groq
+    (limite, demandé…) et le `max_tokens` envoyé, jamais son texte ;
+  - `incomplete` reflète l'état final : un agent qui échoue puis réussit à la relance ne
+    rend plus l'analyse incomplète ; l'échec reste dans la trace.
+- **Garanti par le code (testé)** : aucune requête d'un agent avec `budget_tokens` ne part
+  avec une prévision au-dessus du seuil ; les deux exécutions réelles, rejouées avec un faux
+  client qui simule les tokens de Groq (+30 %) et ses 413, passent sans 413 ; au-delà de
+  6 `calculer` dans une réponse, les suivants ne sont pas exécutés.
+- **Limite** : les messages ajoutés sont estimés par caractères (environ 30 % sous le réel
+  pour les tableaux et extraits de l'Interne) : la marge de 1 000 tokens couvre environ
+  3 300 tokens réels de nouveaux résultats par tour, pas plus. Un constat peut citer un
+  extrait coupé à 200 caractères. Le comptage de `max_tokens` par Groq reste à confirmer
+  avec le journal `groq_limit_error`. Les 429 (quota par minute épuisé sur plusieurs
+  requêtes) restent possibles : le SDK attend puis réessaie.
+- **Alternatives écartées** : garder l'estimation par caractères avec un coefficient fixe
+  (faux pour l'agent Bilan, juste à 4-7 %) ; résumer les anciens résultats par un appel au
+  modèle (un appel et des tokens de plus) ; baisser `max_tokens` pour tous les agents.
+
+## D16. Une seule entreprise : Mirabel, PDF généré, .gitattributes
+
+- **Contexte** : les données internes décrivaient *Mirabel Équipements SAS* (distribution
+  d'équipements de cuisine professionnelle) et le bilan de démo *Orion Logistique SAS*.
+  Ce bilan ne mentionnait aucune activité, alors que l'agent Benchmark devra en déduire le
+  secteur, et pypdf signalait « incorrect startxref pointer » : ses fins de ligne étaient
+  passées en CRLF, ce qui décalait la table xref (conversion par git sous Windows,
+  probablement).
+- **Choix** (MVP-21) :
+  - on garde Mirabel : les données internes et leurs tests ne changent pas ;
+  - `data/bilan.pdf` est refait aux chiffres de Mirabel par
+    [make_bilan_pdf.py](../backend/make_bilan_pdf.py) (bibliothèque standard seulement,
+    sortie identique octet pour octet à chaque exécution, `--check` pour comparer) ;
+  - CA net et achats consommés = sommes de `ventes_mensuelles.csv` ; créances clients =
+    CA × délai pondéré du CRM / 365 (79,06 jours en N, 45,87 en N-1) ; les autres postes
+    sont inventés et listés dans [data/internal/README.md](../data/internal/README.md) ;
+  - l'activité est écrite en clair, sans code APE ni NAF : la déduction du secteur revient
+    au Benchmark ;
+  - impôt à 25 % fixe, affiché dans le libellé (simplification) ;
+  - `.gitattributes` traite les PDF comme binaires : aucune conversion de fin de ligne ;
+  - `donnees_fictives` reste vrai pour l'Interne : même entreprise, mais données inventées.
+- **Garanti par le code (testé, `test_bilan_pdf.py`)** : le fichier versionné est
+  exactement la sortie du générateur ; aucun `\r`, table xref et longueurs de flux exactes ;
+  lecture par pypdf en mode strict sans avertissement ; 2 pages et une seule partie pour
+  `lire_document` ; actif = passif, résultats enchaînés ; CA, achats et délai clients
+  cohérents avec les données internes ; aucun code NAF ou APE.
+- **Limite** : les défauts de l'agent Bilan relevés le 01/12/2026 l'ont été sur l'ancien
+  bilan et ne sont pas revérifiés ; l'analyse de secours de la démo est à refaire (quota
+  Groq). Les postes inventés contraignent tout futur e-mail ou toute future note.
+- **Alternatives écartées** : tout aligner sur Orion (réécrire les données internes et
+  environ 85 assertions de tests, et refaire le PDF quand même) ; réparer l'ancien PDF en
+  repassant ses fins de ligne en LF (sans activité ni chiffres de Mirabel) ; ReportLab
+  (nouvelle dépendance).

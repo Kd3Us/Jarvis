@@ -11,6 +11,8 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
 - Text from the model, the PDF or a saved file goes out as plain JSON strings.
 - Chat about the finished analysis (``agents/chat.py``): read-only tools, one question at
   a time; while it runs every state-changing POST gets ``409 chat_busy``.
+- The served ``app`` preloads the embeddings model of ``rechercher_rag`` in a background
+  thread at start (MVP-20); ``create_app()`` alone does not (tests).
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -106,6 +109,15 @@ def build_default_llm() -> LLMProvider:
 
     load_dotenv(REPO_ROOT / ".env")
     return build_agent_llm()
+
+
+def preload_rag_in_background() -> None:
+    """Load the .env (``JARVIS_EMBEDDINGS_OFFLINE``), then build the RAG tool in a daemon thread."""
+    from dotenv import load_dotenv
+    from tools.rag import start_rag_preload
+
+    load_dotenv(REPO_ROOT / ".env")
+    start_rag_preload()
 
 
 def build_default_chat_llm() -> LLMProvider:
@@ -256,10 +268,20 @@ async def guard(request: Request, call_next):
 
 
 def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
-               chat_llm_factory: Callable[[], LLMProvider] | None = None) -> FastAPI:
+               chat_llm_factory: Callable[[], LLMProvider] | None = None,
+               preload_rag: bool = False) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
-    provider on the first question (tests inject fake ones)."""
-    app = FastAPI(title="Jarvis API", docs_url=None, redoc_url=None, openapi_url=None)
+    provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
+    the embeddings model when the server starts, without waiting for it."""
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if preload_rag:
+            preload_rag_in_background()
+        yield
+
+    app = FastAPI(title="Jarvis API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.preload_rag = preload_rag
     session = AnalysisSession(llm_factory or (lambda: build_default_llm()),
                               chat_llm_factory or (lambda: build_default_chat_llm()))
     app.state.session = session
@@ -455,7 +477,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     return app
 
 
-app = create_app()
+app = create_app(preload_rag=True)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from providers.base import LLMProvider, Usage
 from services.error_translator import translate
+from services.params import DEFAULT_LIMITS
 
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
 from agents.documents import (
@@ -48,6 +49,14 @@ FICTITIOUS_DATA_KEY = "donnees_fictives"
 # Optional SPEC key: True when the specialist only works from existing findings (synthese).
 # Without any non-fictitious finding, the code then removes its findings tool.
 REQUIRES_FINDINGS_KEY = "necessite_constats"
+# Optional SPEC key (MVP-20): limit of the forecast (prompt + max_tokens) of every request
+# of the specialist, normally agents.loop.REQUEST_TOKEN_LIMIT. Over it the loop reduces
+# the context, then only offers enregistrer_constats (avoids a Groq 413 that loses findings).
+TOKEN_BUDGET_KEY = "budget_tokens"
+# Optional SPEC key (MVP-20): max_tokens of the specialist's normal calls (1 to 4096).
+MAX_TOKENS_KEY = "max_tokens"
+# Optional SPEC key (MVP-20): {tool name: calls run per model answer}, e.g. {"calculer": 6}.
+CALL_LIMITS_KEY = "max_appels_par_tour"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
 DEFAULT_SPECIALIST_MAX_TURNS = 6
 ORCHESTRATOR_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "orchestrator.md"
@@ -93,6 +102,10 @@ def _is_filled_string(value: object) -> bool:
     return isinstance(value, str) and value.strip() != ""
 
 
+def _is_positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def validate_spec(spec: dict) -> None:
     """Raise ValueError if ``spec`` is not a valid specialist declaration.
 
@@ -114,6 +127,19 @@ def validate_spec(spec: dict) -> None:
     for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY):
         if key in spec and not isinstance(spec[key], bool):
             raise ValueError(f"specialist spec {key!r} must be True or False")
+    if TOKEN_BUDGET_KEY in spec and not _is_positive_int(spec[TOKEN_BUDGET_KEY]):
+        raise ValueError(f"specialist spec {TOKEN_BUDGET_KEY!r} must be a positive integer")
+    if MAX_TOKENS_KEY in spec and not (
+        _is_positive_int(spec[MAX_TOKENS_KEY]) and spec[MAX_TOKENS_KEY] <= DEFAULT_LIMITS.max_max_tokens
+    ):
+        raise ValueError(f"specialist spec {MAX_TOKENS_KEY!r} must be an integer from 1 to "
+                         f"{DEFAULT_LIMITS.max_max_tokens}")
+    if CALL_LIMITS_KEY in spec:
+        limits = spec[CALL_LIMITS_KEY]
+        if not isinstance(limits, dict) or not limits or not all(
+            _is_filled_string(name) and _is_positive_int(limit) for name, limit in limits.items()
+        ):
+            raise ValueError(f"specialist spec {CALL_LIMITS_KEY!r} must map tool names to positive integers")
 
     names: set[str] = set()
     for tool in spec["tools"]:
@@ -244,7 +270,10 @@ class AgentTool(Tool):
         agent = Agent(self.spec["name"], self.spec["system_prompt"], registry, self.llm, self.max_turns,
                       record_findings=not nothing_to_read,
                       stop_after_findings=not self.spec.get(CONTINUE_AFTER_FINDINGS_KEY, False),
-                      fictitious_data=fictitious)
+                      fictitious_data=fictitious,
+                      token_budget=self.spec.get(TOKEN_BUDGET_KEY),
+                      max_tokens=self.spec.get(MAX_TOKENS_KEY),
+                      call_limits=self.spec.get(CALL_LIMITS_KEY))
 
         before = len(self.state.findings)
         pending_before = len(self.state.pending)
@@ -430,13 +459,16 @@ def _result(answer: str, error_code: str, state: RunState, infos: list[DocumentI
 
 __all__: list[str] = [
     "AGENT_TOOL_PREFIX",
+    "CALL_LIMITS_KEY",
     "CONTINUE_AFTER_FINDINGS_KEY",
     "FICTITIOUS_DATA_KEY",
     "FICTITIOUS_SOURCE_PREFIX",
+    "MAX_TOKENS_KEY",
     "NO_FINDINGS_NOTICE",
     "NO_SYNTHESIS_LINE",
     "ORCHESTRATOR_NAME",
     "REQUIRES_FINDINGS_KEY",
+    "TOKEN_BUDGET_KEY",
     "AgentTool",
     "AnalysisResult",
     "build_orchestrator",
