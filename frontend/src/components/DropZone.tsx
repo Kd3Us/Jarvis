@@ -1,4 +1,6 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import type { Dictionary } from '../i18n/dictionary'
+import { useT } from '../i18n/useT'
 
 interface Props {
   file: File | null
@@ -9,9 +11,9 @@ interface Props {
   variant: 'large' | 'compact'
 }
 
-function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} Ko`
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`
+function size(bytes: number, t: Dictionary): string {
+  if (bytes < 1024 * 1024) return t.drop.kilobytes(Math.max(1, Math.round(bytes / 1024)))
+  return t.drop.megabytes(bytes / (1024 * 1024))
 }
 
 function UploadIcon() {
@@ -36,15 +38,16 @@ function FileIcon({ big = false }: { big?: boolean }) {
   )
 }
 
-// One PDF only. The limits (5 Mo, 20 pages) and the readable reasons are checked by the server.
+// One PDF only. The limits (5 MB, 20 pages) and the readable reasons are checked by the server.
 export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
+  const { t } = useT()
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
 
   function take(files: FileList | null) {
     if (!files || files.length === 0) return
     if (files.length > 1) {
-      onRefuse('Déposez un seul fichier PDF à la fois.')
+      onRefuse(t.drop.oneFile)
       return
     }
     onFile(files[0])
@@ -84,16 +87,16 @@ export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
         {picker}
         {file && (
           <p className="drop-compact__file" title={file.name}>
-            <span className="visually-hidden">PDF choisi : </span>
+            <span className="visually-hidden">{t.drop.chosen}</span>
             <span className="drop-compact__name">{file.name}</span>
-            <span className="drop-compact__size">{size(file.size)}</span>
+            <span className="drop-compact__size">{size(file.size, t)}</span>
           </p>
         )}
         <button type="button" className="tool tool--dashed" disabled={disabled}
-          title="Un PDF, 5 Mo et 20 pages au plus. Vous pouvez aussi le glisser ici."
+          title={t.drop.compactTitle}
           onClick={() => input.current?.click()}>
           <FileIcon />
-          {file ? 'Changer de PDF' : 'Déposer un PDF'}
+          {file ? t.drop.change : t.drop.upload}
         </button>
       </div>
     )
@@ -120,25 +123,25 @@ export function DropZone({ file, disabled, onFile, onRefuse, variant }: Props) {
         {file ? (
           <>
             <p className="drop__name">{file.name}</p>
-            <p className="drop__hint">{size(file.size)} · Prêt à être analysé</p>
+            <p className="drop__hint">{size(file.size, t)} · {t.drop.ready}</p>
             <button type="button" className="drop__browse drop__browse--replace" disabled={disabled}
               onClick={openFromButton}>
-              Remplacer le fichier
+              {t.drop.replace}
             </button>
           </>
         ) : (
           <>
-            <p className="drop__name">Glissez le PDF de votre bilan ici</p>
+            <p className="drop__name">{t.drop.dragHere}</p>
             <p className="drop__hint">
-              ou{' '}
+              {t.drop.or}{' '}
               <button type="button" className="drop__browse" disabled={disabled} onClick={openFromButton}>
-                parcourez vos fichiers
+                {t.drop.browse}
               </button>
             </p>
             <p className="drop__limits">
-              <span>PDF uniquement</span>
-              <span>5 Mo max.</span>
-              <span>20 pages max.</span>
+              {t.drop.limits.map((limit) => (
+                <span key={limit}>{limit}</span>
+              ))}
             </p>
           </>
         )}

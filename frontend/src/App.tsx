@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, decide, getView, loadSaved, startAnalysis } from './api'
-import { SETUP_ERROR_MESSAGE } from './errors'
+import { pageError, UNEXPECTED_CODE } from './errors'
+import { useT } from './i18n/useT'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
+import { LanguageToggle } from './components/LanguageToggle'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
 import { Running, RunningHero } from './components/Running'
 import { Toolbar } from './components/Toolbar'
@@ -11,33 +13,40 @@ import type { View } from './types'
 
 const POLL_MS = 1000
 
-type Refusal = { name: string; message: string }
+// Errors are kept as code + server message and turned into text at render time:
+// switching the language translates an alert already on screen
+type Problem = { code: string; message: string }
 
-function messageOf(error: unknown): string {
-  if (!(error instanceof ApiError)) return 'Une erreur inattendue est survenue. Rechargez la page.'
-  // The server message names the .env file and the key: meant for the developer, not the client
-  return error.code === 'setup_error' ? SETUP_ERROR_MESSAGE : error.message
+// `name: null`: refused by the drop zone itself (more than one file), `message: null`: its own text
+type Refusal = { name: string | null; message: string | null }
+
+type Announce = 'stopped' | 'done' | null
+
+function problemOf(error: unknown): Problem {
+  if (error instanceof ApiError) return { code: error.code, message: error.message }
+  return { code: UNEXPECTED_CODE, message: '' }
 }
 
-function timeNow(): string {
-  return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+function timeNow(locale: string): string {
+  return new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
 export default function App() {
+  const { t } = useT()
   const [view, setView] = useState<View | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
   const [visas, setVisas] = useState<Record<number, string>>({})
   const [pollTick, setPollTick] = useState(0)
-  const [announce, setAnnounce] = useState('')
+  const [announce, setAnnounce] = useState<Announce>(null)
   const [chatBusy, setChatBusy] = useState(false)
   // A new analysis or a loaded one starts a new conversation: the chat is mounted again
   const [chatKey, setChatKey] = useState(0)
   // Kept here so loading another analysis from the toolbar leaves the panel open
   const [chatOpen, setChatOpen] = useState(false)
-  // « Nouveau bilan »: back to the welcome screen. The server keeps the previous analysis,
+  // « New balance sheet »: back to the welcome screen. The server keeps the previous analysis,
   // it is simply no longer shown (reloading the page shows it again).
   const [home, setHome] = useState(false)
   const savedInput = useRef<HTMLInputElement>(null)
@@ -48,7 +57,7 @@ export default function App() {
     let cancelled = false
     getView()
       .then((next) => !cancelled && setView(next))
-      .catch((error) => !cancelled && setProblem(messageOf(error)))
+      .catch((error) => !cancelled && setProblem(problemOf(error)))
     return () => {
       cancelled = true
     }
@@ -67,7 +76,7 @@ export default function App() {
         })
         .catch((error) => {
           if (cancelled) return
-          setProblem(messageOf(error))
+          setProblem(problemOf(error))
           window.setTimeout(() => setPollTick((t) => t + 1), POLL_MS * 3)
         })
     }, POLL_MS)
@@ -81,7 +90,7 @@ export default function App() {
   useEffect(() => {
     const status = view?.status ?? null
     if (previousStatus.current === 'en_cours' && status === 'terminee') {
-      setAnnounce(view?.result?.error ? 'Analyse arrêtée.' : 'Analyse terminée.')
+      setAnnounce(view?.result?.error ? 'stopped' : 'done')
     }
     previousStatus.current = status
   }, [view])
@@ -100,7 +109,7 @@ export default function App() {
       onSuccess?.()
       return true
     } catch (error) {
-      setProblem(messageOf(error))
+      setProblem(problemOf(error))
       return false
     } finally {
       setBusy(false)
@@ -125,7 +134,7 @@ export default function App() {
         setRefusal({ name, message: error.message })
         setFile(null)
       } else {
-        setProblem(messageOf(error))
+        setProblem(problemOf(error))
       }
     } finally {
       setBusy(false)
@@ -133,7 +142,7 @@ export default function App() {
   }
 
   const onDecide = (index: number, decision: 'approve' | 'reject') =>
-    act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow() })))
+    act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow(t.locale) })))
 
   const newConversation = () => {
     setHome(false)   // a loaded analysis is shown, even from the welcome screen
@@ -151,13 +160,16 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
-  // Welcome screen: the large drop zone of the page takes the PDF, the toolbar keeps « Charger »
+  // Welcome screen: the large drop zone of the page takes the PDF, the toolbar keeps « Load »
   const welcome = view !== null && !running && result === null
-  const onRefuse = (message: string) => setRefusal({ name: 'dépôt', message })
+  // The drop zone refuses only a drop of several files: its text is shown in the current language
+  const onRefuse = () => setRefusal({ name: null, message: null })
   const onFile = (next: File) => {
     setFile(next)
     setRefusal(null)
   }
+
+  const problemText = problem ? pageError(problem.code, problem.message, t) : null
 
   let hero
   if (view && running) hero = <RunningHero view={view} />
@@ -184,7 +196,7 @@ export default function App() {
                 </svg>
               </span>
               <span className="brand__name">Jarvis</span>
-              <span className="brand__product">Analyse de bilan</span>
+              <span className="brand__product">{t.app.product}</span>
             </p>
             <Toolbar
               file={file}
@@ -198,6 +210,8 @@ export default function App() {
               onLaunch={launch}
               onPickSaved={() => savedInput.current?.click()}
             />
+            {/* 3. FR / EN switch: never locked, it changes no data */}
+            <LanguageToggle />
             <input ref={savedInput} type="file" accept="application/json,.json" className="visually-hidden"
               tabIndex={-1}
               onChange={(event) => {
@@ -211,19 +225,20 @@ export default function App() {
 
         <main className="note" id="contenu">
           <div className="alerts">
-            {problem && (
+            {problemText && (
               <div className="notice notice--error" role="alert">
-                <p className="notice__title">Action impossible</p>
-                <p>{problem}</p>
+                <p className="notice__title">{t.app.problemTitle}</p>
+                <p lang={problemText.fromServer ? 'fr' : undefined}>{problemText.message}</p>
               </div>
             )}
             {refusal && (
               <div className="notice notice--error" role="alert">
                 <p className="notice__title">
-                  Fichier refusé : <span className="notice__name">{refusal.name}</span>
+                  {t.app.refusedTitle}{' '}
+                  <span className="notice__name">{refusal.name ?? t.app.dropName}</span>
                 </p>
-                <p>{refusal.message}</p>
-                {result && <p className="small">Les résultats affichés restent ceux de l’analyse précédente.</p>}
+                {refusal.message === null ? <p>{t.drop.oneFile}</p> : <p lang="fr">{refusal.message}</p>}
+                {result && <p className="small">{t.app.previousResults}</p>}
               </div>
             )}
             {view && !running && result && (
@@ -231,33 +246,35 @@ export default function App() {
                 onPickSaved={() => savedInput.current?.click()} />
             )}
           </div>
-          {view === null && !problem && <p className="muted">Connexion à l’API…</p>}
+          {view === null && !problem && <p className="muted">{t.app.connecting}</p>}
           {view && running && <Running view={view} />}
           {view && !running && result && <Results result={result} />}
           {welcome && (
             <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch} />
           )}
 
-          {/* 3. Footer */}
+          {/* 4. Footer */}
           <footer className="footer">
             <p>© {new Date().getFullYear()} Jarvis</p>
-            <p>Rien n’est exporté sans votre accord.</p>
+            <p>{t.app.footerNote}</p>
           </footer>
         </main>
 
         {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
       </div>
 
-      {/* 4. Chat: floating bubble at the bottom right, floating panel above it */}
+      {/* 5. Chat: floating bubble at the bottom right, floating panel above it */}
       {/* The bubble is always there, like in the mock-up. Before the results, the server answers
-          « Lancez une analyse… ». The key changes when the results arrive: the chat is created again
-          and reads its state again (it reads it only once, on mount). */}
-      {/* After « Nouveau bilan », no chat about the analysis that was just left */}
+          that an analysis must be started first. The key changes when the results arrive: the chat
+          is created again and reads its state again (it reads it only once, on mount). */}
+      {/* After « New balance sheet », no chat about the analysis that was just left */}
       {view !== null && !home && (
         <Chat key={hasChat ? `pret-${chatKey}` : 'attente'} disabled={running || busy} onBusy={setChatBusy}
           open={chatOpen} onOpenChange={setChatOpen} />
       )}
-      <p className="visually-hidden" aria-live="polite">{announce}</p>
+      <p className="visually-hidden" aria-live="polite">
+        {announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone : ''}
+      </p>
     </div>
   )
 }

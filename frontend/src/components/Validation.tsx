@@ -3,18 +3,8 @@
 
 import { REPORT_URL } from '../api'
 import { argumentsLine } from '../format'
+import { useT } from '../i18n/useT'
 import type { PendingAction, Result } from '../types'
-
-const TOOL_LABEL: Record<string, string> = { exporter_rapport: 'Rapport' }
-
-// « synthese » → « Synthèse »: the step that asked, kept for traceability
-const AGENT_LABEL: Record<string, string> = {
-  synthese: 'Synthèse',
-  bilan: 'Bilan',
-  interne: 'Interne',
-  benchmark: 'Benchmark',
-  orchestrateur: 'Orchestrateur',
-}
 
 interface Props {
   result: Result
@@ -40,27 +30,35 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
   visa: string | undefined
   onDecide: Props['onDecide']
 }) {
-  const label = TOOL_LABEL[action.tool] ?? action.tool
+  const { t } = useT()
+  const label = t.validation.toolLabel[action.tool] ?? action.tool
   const titleId = `decision-${action.index}`
-  const args = argumentsLine(action.arguments)
-  const detail = `Demandé par l’étape ${AGENT_LABEL[action.agent] ?? action.agent} · ${args}.`
-  const at = visa ? ` à ${visa}` : ''
+  const args = argumentsLine(action.arguments, t)
+  // « synthese » → « Synthesis »: the step that asked, kept for traceability
+  const step = t.validation.agentLabel[action.agent] ?? action.agent
+  // The arguments are written by the model (French), the rest is ours
+  const detail = (
+    <>
+      {t.validation.requestedBy(step)} · <span lang={args.fromServer ? 'fr' : undefined}>{args.text}</span>.
+    </>
+  )
+  const at = visa ? t.validation.at(visa) : ''
 
   if (action.status === 'en attente') {
     return (
       <li className="decision__row decision__row--pending" aria-labelledby={titleId}>
         <span className="decision__icon"><ClockIcon /></span>
         <p className="decision__text">
-          <strong id={titleId}>Votre accord est requis pour générer le rapport</strong>
-          <span>{detail} Le rapport n’est créé qu’après votre accord.</span>
+          <strong id={titleId}>{t.validation.pendingTitle}</strong>
+          <span>{detail} {t.validation.pendingNote}</span>
         </p>
         <div className="decision__buttons">
           <button type="button" className="button" disabled={locked} onClick={() => onDecide(action.index, 'reject')}>
-            Refuser
+            {t.validation.reject}
           </button>
           <button type="button" className="button button--primary" disabled={locked}
             onClick={() => onDecide(action.index, 'approve')}>
-            Approuver et générer
+            {t.validation.approve}
           </button>
         </div>
       </li>
@@ -70,17 +68,17 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
   if (action.status === 'approuvée') {
     return (
       <li className="decision__row decision__row--ok" aria-labelledby={titleId}>
-        <p className="visa visa--ok" role="status">Approuvé{at}</p>
+        <p className="visa visa--ok" role="status">{t.validation.approved}{at}</p>
         <p className="decision__text">
-          <strong id={titleId}>{label} approuvé</strong>
+          <strong id={titleId}>{t.validation.approvedTitle(label)}</strong>
           <span>{detail}</span>
         </p>
         {result.report_available ? (
           <a className="button button--primary" href={REPORT_URL} download>
-            Télécharger le rapport (Markdown)
+            {t.validation.download}
           </a>
         ) : (
-          <span className="muted small">Rapport pas encore disponible.</span>
+          <span className="muted small">{t.validation.notYet}</span>
         )}
       </li>
     )
@@ -88,9 +86,9 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
 
   return (
     <li className="decision__row decision__row--no" aria-labelledby={titleId}>
-      <p className="visa visa--no" role="status">Refusé{at}</p>
+      <p className="visa visa--no" role="status">{t.validation.rejected}{at}</p>
       <p className="decision__text">
-        <strong id={titleId}>{label} refusé : aucun rapport n’est créé</strong>
+        <strong id={titleId}>{t.validation.rejectedTitle(label)}</strong>
         <span>{detail}</span>
       </p>
     </li>
@@ -98,11 +96,12 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
 }
 
 export function Validation({ result, locked, visas, onDecide }: Props) {
+  const { t } = useT()
   if (result.pending.length === 0) return null
   const waiting = result.pending.some((a) => a.status === 'en attente')
   return (
     <section className={`decision${waiting ? ' decision--waiting' : ''}`} aria-labelledby="decision-title">
-      <h2 id="decision-title" className="visually-hidden">Votre validation</h2>
+      <h2 id="decision-title" className="visually-hidden">{t.validation.heading}</h2>
       <ul className="decision__list">
         {result.pending.map((action) => (
           <DecisionRow key={action.index} action={action} result={result} locked={locked}

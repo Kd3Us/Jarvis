@@ -1,9 +1,10 @@
 import { argumentsLine, plural } from '../format'
+import { useT } from '../i18n/useT'
 import type { Result } from '../types'
 
+// Event values sent by the API (French): used as keys, and shown as they are with lang="fr"
 const PROBLEM_EVENTS = new Set(['erreur', 'bloqué'])
 const WAITING_EVENTS = new Set(['en attente'])
-const numbers = new Intl.NumberFormat('fr-FR')
 
 function eventClass(event: string): string {
   if (PROBLEM_EVENTS.has(event)) return 'event event--bad'
@@ -11,30 +12,34 @@ function eventClass(event: string): string {
   return 'event'
 }
 
-// « Détails techniques », shown only with ?debug=1 (Results.tsx), closed by default (a native
+// « Technical details », shown only with ?debug=1 (Results.tsx), closed by default (a native
 // <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
 // even those the agents got past.
 export function Trace({ result }: { result: Result }) {
+  const { t } = useT()
+  const numbers = new Intl.NumberFormat(t.locale)
   const steps = result.trace
   const problems = steps.filter((s) => PROBLEM_EVENTS.has(s.event)).length
+  const columns = t.trace.columns
   return (
     <details className="trace">
       <summary>
-        <span className="trace__title">Détails techniques</span>
+        <span className="trace__title">{t.trace.title}</span>
         <span className="trace__summary">
-          {plural(steps.length, 'étape', 'étapes')}, {plural(result.llm_calls, 'appel', 'appels')} au modèle,{' '}
-          {numbers.format(result.total_tokens)} token{result.total_tokens > 1 ? 's' : ''}
+          {plural(t, steps.length, t.trace.step, t.trace.steps)},{' '}
+          {plural(t, result.llm_calls, t.trace.call, t.trace.calls)} {t.trace.toModel},{' '}
+          {numbers.format(result.total_tokens)} {t.format.isPlural(result.total_tokens) ? t.trace.tokens : t.trace.token}
         </span>
         {problems > 0 && (
-          <span className="trace__problems">{plural(problems, 'étape en erreur', 'étapes en erreur')}</span>
+          <span className="trace__problems">{plural(t, problems, t.trace.errorStep, t.trace.errorSteps)}</span>
         )}
         <span className="trace__toggle" aria-hidden="true" />
       </summary>
-      <h3 className="trace__heading">Trace des agents et des outils</h3>
+      <h3 className="trace__heading">{t.trace.heading}</h3>
       {result.trace_problems.length > 0 && (
         <div className="notice notice--warning trace__errors">
-          <p className="notice__title">Erreurs dans la trace</p>
-          <ul>
+          <p className="notice__title">{t.trace.errorsTitle}</p>
+          <ul lang="fr">
             {result.trace_problems.map((problem, i) => (
               <li key={i}>{problem}</li>
             ))}
@@ -42,35 +47,36 @@ export function Trace({ result }: { result: Result }) {
         </div>
       )}
       {steps.length === 0 ? (
-        <p className="muted trace__note">Aucune étape enregistrée.</p>
+        <p className="muted trace__note">{t.trace.noSteps}</p>
       ) : (
         <>
-          <p className="muted small trace__note">
-            Dans l’ordre. Chaque ligne est écrite à la fin de son appel : un agent apparaît après ses outils.
-          </p>
+          <p className="muted small trace__note">{t.trace.note}</p>
           <div className="trace__scroll">
             <table className="trace__table">
               <thead>
                 <tr>
-                  <th scope="col" className="num">N°</th>
-                  <th scope="col">Agent</th>
-                  <th scope="col">Outil</th>
-                  <th scope="col">Événement</th>
-                  <th scope="col">Paramètres</th>
-                  <th scope="col" className="num">Durée</th>
+                  <th scope="col" className="num">{columns.number}</th>
+                  <th scope="col">{columns.agent}</th>
+                  <th scope="col">{columns.tool}</th>
+                  <th scope="col">{columns.event}</th>
+                  <th scope="col">{columns.parameters}</th>
+                  <th scope="col" className="num">{columns.duration}</th>
                 </tr>
               </thead>
               <tbody>
-                {steps.map((step) => (
-                  <tr key={step.number} className={PROBLEM_EVENTS.has(step.event) ? 'is-problem' : undefined}>
-                    <td className="num">{step.number}</td>
-                    <td>{step.agent}</td>
-                    <td className="mono">{step.tool}</td>
-                    <td><span className={eventClass(step.event)}>{step.event}</span></td>
-                    <td className="trace__args">{argumentsLine(step.arguments)}</td>
-                    <td className="num">{numbers.format(step.duration_ms)} ms</td>
-                  </tr>
-                ))}
+                {steps.map((step) => {
+                  const args = argumentsLine(step.arguments, t)
+                  return (
+                    <tr key={step.number} className={PROBLEM_EVENTS.has(step.event) ? 'is-problem' : undefined}>
+                      <td className="num">{step.number}</td>
+                      <td lang="fr">{step.agent}</td>
+                      <td className="mono">{step.tool}</td>
+                      <td><span className={eventClass(step.event)} lang="fr">{step.event}</span></td>
+                      <td className="trace__args" lang={args.fromServer ? 'fr' : undefined}>{args.text}</td>
+                      <td className="num">{numbers.format(step.duration_ms)} ms</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

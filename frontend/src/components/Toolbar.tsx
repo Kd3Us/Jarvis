@@ -1,4 +1,5 @@
 import { SAVED_FILE_URL } from '../api'
+import { useT } from '../i18n/useT'
 import { DropZone } from './DropZone'
 
 function HomeIcon() {
@@ -29,14 +30,15 @@ interface Props {
 // a loading, a decision or a chat question runs.
 export function Toolbar(props: Props) {
   const { file, locked, showPdf, canSave, showHome } = props
+  const { t } = useT()
   return (
-    <nav className="toolbar" aria-label="Dossier">
+    <nav className="toolbar" aria-label={t.toolbar.label}>
       {/* 1. Back to the welcome screen, after a successful or stopped analysis */}
       {showHome && (
         <>
           <button type="button" className="tool" disabled={locked} onClick={props.onHome}>
             <HomeIcon />
-            Nouveau bilan
+            {t.toolbar.home}
           </button>
           <span className="toolbar__sep" aria-hidden="true" />
         </>
@@ -46,18 +48,18 @@ export function Toolbar(props: Props) {
           <DropZone variant="compact" file={file} disabled={locked} onFile={props.onFile}
             onRefuse={props.onRefuse} />
           <button type="button" className="tool tool--solid" disabled={!file || locked} onClick={props.onLaunch}>
-            Lancer l’analyse
+            {t.common.launch}
           </button>
           <span className="toolbar__sep" aria-hidden="true" />
         </>
       )}
       <button type="button" className="tool" disabled={locked} onClick={props.onPickSaved}
-        title="Rouvrir une analyse enregistrée (fichier .json)">
-        Charger une analyse
+        title={t.toolbar.loadTitle}>
+        {t.toolbar.load}
       </button>
       {canSave && (
-        <a className="tool" href={SAVED_FILE_URL} download title="Enregistrer cette analyse (fichier JSON)">
-          Enregistrer l’analyse
+        <a className="tool" href={SAVED_FILE_URL} download title={t.toolbar.saveTitle}>
+          {t.toolbar.save}
         </a>
       )}
     </nav>

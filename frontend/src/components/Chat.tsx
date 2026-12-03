@@ -1,36 +1,26 @@
 // Text chat about the analysis shown on screen, in a floating panel opened from the round
-// « Interroger Jarvis » button at the bottom right of the screen.
+// « Ask Jarvis » button at the bottom right of the screen.
 // Read-only on the server side: the assistant can neither record a finding, validate nor
 // export (validation stays a click). Every answer is plain text (Answer): no HTML, no link.
 // The panel is not modal: the note and the toolbar stay usable. Closing it keeps the
 // conversation, the draft and a pending question (the component stays mounted).
+// The answers, the unavailability reason and some error messages come from the backend, in French.
 
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, askChat, getChat, resetChat } from '../api'
-import { chatError } from '../errors'
+import { chatError, UNEXPECTED_CODE } from '../errors'
+import { useT } from '../i18n/useT'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
 
 const QUOTA_WAIT_SECONDS = 60
-
-const TOOL_LABEL: Record<string, string> = {
-  lire_document: 'relecture du PDF',
-  calculer: 'calculer',
-  rechercher_rag: 'recherche interne (données fictives)',
-}
-
-const SUGGESTIONS = [
-  'Quel est le point le plus préoccupant, et d’où vient son chiffre ?',
-  'Que dois-je faire en premier pour redresser ma trésorerie ?',
-  'Comment me situe-je par rapport aux entreprises de mon secteur ?',
-]
 
 type Problem = { code: string; message: string }
 type Signal = 'answer' | 'error' | null
 
 function problemOf(error: unknown): Problem {
   if (error instanceof ApiError) return { code: error.code, message: error.message }
-  return { code: 'unknown', message: 'Une erreur inattendue est survenue. Rechargez la page.' }
+  return { code: UNEXPECTED_CODE, message: '' }
 }
 
 // 1. Icons (taken from the mock-up)
@@ -83,6 +73,7 @@ interface Props {
 }
 
 export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
+  const { t } = useT()
   const [state, setState] = useState<ChatState | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -180,8 +171,10 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   }
 
   const lastAnswerIndex = messages ? messages.map((m) => m.role).lastIndexOf('assistant') : -1
-  const tabStatus = sending ? 'Jarvis réfléchit…' : signal === 'answer' ? 'Réponse prête'
-    : signal === 'error' ? 'Question non traitée' : null
+  const tabStatus = sending ? t.chat.thinking : signal === 'answer' ? t.chat.ready
+    : signal === 'error' ? t.chat.notHandled : null
+  const problemText = problem ? chatError(problem.code, problem.message, t) : null
+  const problemLang = problemText?.fromServer ? 'fr' : undefined
 
   return (
     <>
@@ -197,7 +190,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
       >
         <ChatIcon />
         <span className="chat-tab__dot" aria-hidden="true" />
-        <span className="visually-hidden">Interroger Jarvis</span>
+        <span className="visually-hidden">{t.chat.open}</span>
         {tabStatus && (
           <span className={`chat-tab__status${signal === 'error' ? ' chat-tab__status--error' : ''}`}>
             {tabStatus}
@@ -207,8 +200,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
 
       {/* Outside the panel, so it is heard even when the panel is closed */}
       <p className="visually-hidden" aria-live="polite">
-        {signal === 'answer' ? 'Réponse de Jarvis prête : ouvrez « Interroger Jarvis » pour la lire.'
-          : signal === 'error' ? 'La question à Jarvis n’a pas été traitée : ouvrez « Interroger Jarvis ».' : ''}
+        {signal === 'answer' ? t.chat.liveAnswer : signal === 'error' ? t.chat.liveError : ''}
       </p>
 
       <aside
@@ -228,48 +220,44 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
           <div className="chat-panel__who">
             <span className="chat-panel__avatar" aria-hidden="true"><SparkIcon /></span>
             <div>
-              <h2 id="chat-title" className="chat-panel__title">Assistant Jarvis</h2>
-              <p className="chat-panel__sub">Répond à partir de cette analyse</p>
+              <h2 id="chat-title" className="chat-panel__title">{t.chat.title}</h2>
+              <p className="chat-panel__sub">{t.chat.subtitle}</p>
             </div>
           </div>
           <div className="chat-panel__actions">
             <button type="button" className="chat-panel__reset"
               disabled={disabled || sending || !state || state.messages.length === 0}
               onClick={() => void startOver()}>
-              Nouvelle conversation
+              {t.chat.reset}
             </button>
             <button ref={closeButton} type="button" className="chat-panel__close" onClick={closePanel}>
               <CloseIcon />
-              <span className="visually-hidden">Fermer le panneau (Échap)</span>
+              <span className="visually-hidden">{t.chat.close}</span>
             </button>
           </div>
         </header>
 
         <div ref={body} className="chat-panel__body">
           {state === null ? (
-            problem ? <p className="notice notice--error" role="alert">{problem.message}</p>
-              : <p className="muted">Chargement de la discussion…</p>
+            problemText ? <p className="notice notice--error" role="alert" lang={problemLang}>{problemText.message}</p>
+              : <p className="muted">{t.chat.loading}</p>
           ) : !state.available ? (
-            <p className="muted">{state.reason}</p>
+            <p className="muted" lang="fr">{state.reason}</p>
           ) : (
             <>
-              <p className="chat-panel__label">Conversation</p>
-              <p className="muted small">
-                Jarvis répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat,
-                ni valider, ni exporter : la validation reste un clic, dans la barre du bas.
-              </p>
+              <p className="chat-panel__label">{t.chat.conversation}</p>
+              <p className="muted small">{t.chat.intro}</p>
+              {/* English only: the answers are written in French */}
+              {t.app.contentNotice && <p className="muted small">{t.app.contentNotice}</p>}
               {!state.document_readable && (
-                <p className="chat-panel__note small">
-                  Texte du PDF non disponible pour une analyse rechargée : Jarvis répond à partir du compte rendu
-                  seulement.
-                </p>
+                <p className="chat-panel__note small">{t.chat.noPdfText}</p>
               )}
 
               {state.messages.length === 0 && (
                 <div className="chat-suggest">
-                  <p className="small muted">Questions suggérées</p>
+                  <p className="small muted">{t.chat.suggested}</p>
                   <ul>
-                    {SUGGESTIONS.map((text) => (
+                    {t.chat.suggestions.map((text) => (
                       <li key={text}>
                         <button type="button" className="chat-suggest__item" disabled={disabled || sending}
                           onClick={() => {
@@ -285,17 +273,17 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
               )}
 
               {state.messages.length > 0 && (
-                <ol className="chat__thread" role="log" aria-label="Conversation">
+                <ol className="chat__thread" role="log" aria-label={t.chat.conversation}>
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
                       {/* 4. Bubbles: you on the right, Jarvis on the left */}
-                      <p className="visually-hidden">{message.role === 'user' ? 'Vous' : 'Jarvis'}</p>
+                      <p className="visually-hidden">{message.role === 'user' ? t.chat.you : 'Jarvis'}</p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}
                       {message.role === 'assistant' && (message.tools ?? []).length > 0 && (
                         <p className="chat__tools">
-                          Outils utilisés : {(message.tools ?? []).map((t) => TOOL_LABEL[t] ?? t).join(', ')}
+                          {t.chat.toolsUsed}{(message.tools ?? []).map((tool) => t.chat.toolLabel[tool] ?? tool).join(', ')}
                         </p>
                       )}
                     </li>
@@ -311,20 +299,18 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
             <div aria-live="polite">
               {sending && (
                 <div className="notice chat__waiting" role="status">
-                  <p className="notice__title">Jarvis réfléchit…</p>
-                  <p className="small">
-                    La première recherche dans les données internes peut prendre une trentaine de secondes.
-                  </p>
+                  <p className="notice__title">{t.chat.thinking}</p>
+                  <p className="small">{t.chat.waitNote}</p>
                 </div>
               )}
             </div>
 
-            {problem && (
+            {problem && problemText && (
               <div className={`notice ${problem.code === 'rate_limited' ? 'notice--quota' : 'notice--error'}`}
                 role="alert">
-                <p className="notice__title">{chatError(problem.code, problem.message).title}</p>
-                <p className="small">{chatError(problem.code, problem.message).message}</p>
-                <p className="small">Votre question est restée dans le champ.</p>
+                <p className="notice__title">{problemText.title}</p>
+                <p className="small" lang={problemLang}>{problemText.message}</p>
+                <p className="small">{t.chat.keptInField}</p>
               </div>
             )}
 
@@ -333,14 +319,14 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
               void send()
             }}>
               {/* 5. Field + send button in the same box */}
-              <label htmlFor="chat-question" className="visually-hidden">Votre question</label>
+              <label htmlFor="chat-question" className="visually-hidden">{t.chat.fieldLabel}</label>
               <div className="chat__box">
                 <textarea
                   id="chat-question"
                   ref={field}
                   className="chat__field"
                   rows={2}
-                  placeholder="Posez une question sur votre bilan…"
+                  placeholder={t.chat.placeholder}
                   value={draft}
                   disabled={disabled || sending}
                   aria-describedby="chat-help chat-count"
@@ -354,14 +340,14 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                   }}
                 />
                 <button type="submit" className="chat__send" disabled={!canSend}
-                  aria-label={quotaLeft > 0 ? `Renvoyer possible dans ${quotaLeft} s` : 'Envoyer'}>
+                  aria-label={quotaLeft > 0 ? t.chat.resendIn(quotaLeft) : t.chat.send}>
                   {quotaLeft > 0 ? `${quotaLeft} s` : <SendIcon />}
                 </button>
               </div>
               <div className="chat__row">
-                <p id="chat-help" className="muted small">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+                <p id="chat-help" className="muted small">{t.chat.help}</p>
                 <p id="chat-count" className={`small chat__count${tooLong ? ' is-over' : ''}`}>
-                  {question.length} / {max}<span className="visually-hidden"> caractères</span>
+                  {question.length} / {max}<span className="visually-hidden">{t.chat.characters}</span>
                 </p>
               </div>
             </form>
