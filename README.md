@@ -1,5 +1,7 @@
 # Jarvis
 
+Echo (code name: Jarvis)
+
 Agentic analysis of a company balance sheet: the user uploads the balance sheet (PDF),
 agents say what is good, what is bad and what to do, each finding with its source, and
 the report export waits for a human approval. Once the analysis is done, the user can ask

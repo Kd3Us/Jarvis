@@ -36,7 +36,7 @@ def _has_own_titles(answer: str) -> bool:
 
 
 def build_report_markdown(result: AnalysisResult) -> str:
-    lines = ["# Rapport d'analyse Jarvis", ""]
+    lines = ["# Rapport d'analyse Echo", ""]
     if result.documents:
         lines.append("Documents analysés : "
                      + ", ".join(f"{d.name} ({d.pages} pages)" for d in result.documents) + ".")

@@ -278,7 +278,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
                       {/* 4. Bubbles: you on the right, Jarvis on the left */}
-                      <p className="visually-hidden">{message.role === 'user' ? t.chat.you : 'Jarvis'}</p>
+                      <p className="visually-hidden">{message.role === 'user' ? t.chat.you : 'Echo'}</p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}
                       {message.role === 'assistant' && (message.tools ?? []).length > 0 && (

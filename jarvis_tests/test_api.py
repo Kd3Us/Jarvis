@@ -504,7 +504,7 @@ def test_approving_the_export_unlocks_the_markdown_report():
     assert report.headers["content-type"].startswith("text/markdown")
     assert REPORT_FILE_NAME in report.headers["content-disposition"]
     assert "attachment" in report.headers["content-disposition"]
-    assert report.text.startswith("# Rapport d'analyse Jarvis")
+    assert report.text.startswith("# Rapport d'analyse Echo")
 
 
 @pytest.mark.contract

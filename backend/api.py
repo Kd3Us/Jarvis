@@ -266,7 +266,7 @@ async def guard(request: Request, call_next):
     origin = request.headers.get("origin")
     if origin is not None and origin not in FRONTEND_ORIGINS:
         log.warning("origin_refused")
-        response = error_response(403, "origin_refused", "Requête refusée : elle ne vient pas de l'écran Jarvis local.")
+        response = error_response(403, "origin_refused", "Requête refusée : elle ne vient pas de l'écran Echo local.")
     elif request.method == "POST" and request.headers.get(JARVIS_HEADER) != "1":
         response = error_response(403, "missing_header", "Requête refusée : en-tête X-Jarvis manquant.")
     else:
@@ -316,7 +316,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
 
     @app.exception_handler(ChatBusy)
     async def on_chat_busy(_request: Request, _exc: ChatBusy) -> JSONResponse:
-        return error_response(409, "chat_busy", "Une question est en cours : attendez la réponse de Jarvis.")
+        return error_response(409, "chat_busy", "Une question est en cours : attendez la réponse d'Echo.")
 
     @app.exception_handler(NoAnalysis)
     async def on_no_analysis(_request: Request, _exc: NoAnalysis) -> JSONResponse:

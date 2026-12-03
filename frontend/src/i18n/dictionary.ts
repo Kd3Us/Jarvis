@@ -28,7 +28,7 @@ interface Noun {
   many: string
 }
 
-const FR_ADMIN = 'l’administrateur de Jarvis'
+const FR_ADMIN = 'l’administrateur d’Echo'
 
 const frAnalysisErrors: Record<AnalysisErrorCode, ErrorCopy> = {
   RATE_LIMIT: {
@@ -50,7 +50,7 @@ const frAnalysisErrors: Record<AnalysisErrorCode, ErrorCopy> = {
   MODEL_NOT_FOUND: {
     title: 'Service d’analyse mal configuré',
     message: 'Le service d’analyse configuré est introuvable.',
-    help: `${FR_ADMIN.charAt(0).toUpperCase()}${FR_ADMIN.slice(1)} doit corriger la configuration de Jarvis.`,
+    help: `${FR_ADMIN.charAt(0).toUpperCase()}${FR_ADMIN.slice(1)} doit corriger la configuration d’Echo.`,
   },
   AUTH_INVALID: {
     title: 'Accès au service d’analyse refusé',
@@ -84,7 +84,7 @@ const fr = {
   // Dates and numbers
   locale: 'fr-FR',
   meta: {
-    title: 'Jarvis, analyse de bilan',
+    title: 'Echo, analyse de bilan',
   },
   // The toggle names the language it switches to, in that language
   toggle: {
@@ -115,16 +115,16 @@ const fr = {
   empty: {
     kicker: 'Dossier d’analyse · 01',
     title: 'Votre bilan parle.',
-    titleAccent: 'Jarvis vous l’explique.',
+    titleAccent: 'Echo vous l’explique.',
     lead: 'Chaque constat est accompagné de sa source, et de son chiffre et sa formule quand ils existent. '
       + 'Vous gardez la main avant l’export du rapport.',
-    methodLabel: 'La méthode Jarvis',
+    methodLabel: 'La méthode Echo',
     methodQuote: '« Pas de conclusion sans preuve. »',
     methodList: ['Source identifiée', 'Calcul explicité', 'Décision validée'],
     heading: 'Déposer le bilan',
     step: 'ÉTAPE 01',
     stepName: 'Document source',
-    grammarTitle: 'La grammaire Jarvis',
+    grammarTitle: 'La grammaire Echo',
     legendLabel: 'Lecture des constats',
     legend: {
       mauvais: 'Ce qui va mal',
@@ -149,7 +149,7 @@ const fr = {
   },
   running: {
     kicker: 'Analyse en cours',
-    title: 'Jarvis analyse votre bilan.',
+    title: 'Echo analyse votre bilan.',
     titleAccent: 'Encore un instant.',
     lead: 'Cela prend en général entre 2 et 3 minutes. Vous pouvez rester sur cette page.',
     elapsed: 'Temps écoulé',
@@ -262,21 +262,21 @@ const fr = {
       'Que dois-je faire en premier pour redresser ma trésorerie ?',
       'Comment me situe-je par rapport aux entreprises de mon secteur ?',
     ],
-    thinking: 'Jarvis réfléchit…',
+    thinking: 'Echo réfléchit…',
     ready: 'Réponse prête',
     notHandled: 'Question non traitée',
-    liveAnswer: 'Réponse de Jarvis prête : ouvrez « Interroger Jarvis » pour la lire.',
-    liveError: 'La question à Jarvis n’a pas été traitée : ouvrez « Interroger Jarvis ».',
-    open: 'Interroger Jarvis',
-    title: 'Assistant Jarvis',
+    liveAnswer: 'Réponse d’Echo prête : ouvrez « Interroger Echo » pour la lire.',
+    liveError: 'La question à Echo n’a pas été traitée : ouvrez « Interroger Echo ».',
+    open: 'Interroger Echo',
+    title: 'Assistant Echo',
     subtitle: 'Répond à partir de cette analyse',
     reset: 'Nouvelle conversation',
     close: 'Fermer le panneau (Échap)',
     loading: 'Chargement de la discussion…',
     conversation: 'Conversation',
-    intro: 'Jarvis répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat, '
+    intro: 'Echo répond à partir de cette analyse et cite ses sources. Il ne peut ni modifier un constat, '
       + 'ni valider, ni exporter : la validation reste un clic, dans la barre du bas.',
-    noPdfText: 'Texte du PDF non disponible pour une analyse rechargée : Jarvis répond à partir du compte rendu '
+    noPdfText: 'Texte du PDF non disponible pour une analyse rechargée : Echo répond à partir du compte rendu '
       + 'seulement.',
     suggested: 'Questions suggérées',
     you: 'Vous',
@@ -294,7 +294,7 @@ const fr = {
     analysis: frAnalysisErrors,
     stopped: 'Analyse arrêtée',
     setup: `Le service d’analyse n’est pas configuré. Contactez ${FR_ADMIN}.`,
-    apiDown: 'L\'API Jarvis ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page.',
+    apiDown: 'L\'API Echo ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page.',
     chatRateTitle: 'Service très sollicité',
     chatRateMessage: 'Le service d’analyse reçoit trop de demandes. Réessayez dans une minute.',
     chatTitle: 'Question non traitée',
@@ -336,12 +336,12 @@ const fr = {
 
 export type Dictionary = typeof fr
 
-const EN_ADMIN = 'the Jarvis administrator'
+const EN_ADMIN = 'the Echo administrator'
 
 const en: Dictionary = {
   locale: 'en-GB',
   meta: {
-    title: 'Jarvis, balance sheet analysis',
+    title: 'Echo, balance sheet analysis',
   },
   toggle: {
     targetLang: 'fr',
@@ -370,16 +370,16 @@ const en: Dictionary = {
   empty: {
     kicker: 'Analysis file · 01',
     title: 'Your balance sheet speaks.',
-    titleAccent: 'Jarvis explains it.',
+    titleAccent: 'Echo explains it.',
     lead: 'Every finding comes with its source, and with its figure and formula when they exist. '
       + 'You stay in control before the report is exported.',
-    methodLabel: 'The Jarvis method',
+    methodLabel: 'The Echo method',
     methodQuote: '“No conclusion without proof.”',
     methodList: ['Source identified', 'Calculation shown', 'Decision approved'],
     heading: 'Upload the balance sheet',
     step: 'STEP 01',
     stepName: 'Source document',
-    grammarTitle: 'The Jarvis grammar',
+    grammarTitle: 'The Echo grammar',
     legendLabel: 'How to read the findings',
     legend: {
       mauvais: 'What is going wrong',
@@ -404,7 +404,7 @@ const en: Dictionary = {
   },
   running: {
     kicker: 'Analysis in progress',
-    title: 'Jarvis is analysing your balance sheet.',
+    title: 'Echo is analysing your balance sheet.',
     titleAccent: 'Just a moment.',
     lead: 'It usually takes 2 to 3 minutes. You can stay on this page.',
     elapsed: 'Elapsed time',
@@ -514,21 +514,21 @@ const en: Dictionary = {
       'What should I do first to restore my cash position?',
       'How do I compare with companies in my sector?',
     ],
-    thinking: 'Jarvis is thinking…',
+    thinking: 'Echo is thinking…',
     ready: 'Answer ready',
     notHandled: 'Question not processed',
-    liveAnswer: 'Jarvis’s answer is ready: open “Ask Jarvis” to read it.',
-    liveError: 'Your question to Jarvis was not processed: open “Ask Jarvis”.',
-    open: 'Ask Jarvis',
-    title: 'Jarvis assistant',
+    liveAnswer: 'Echo’s answer is ready: open “Ask Echo” to read it.',
+    liveError: 'Your question to Echo was not processed: open “Ask Echo”.',
+    open: 'Ask Echo',
+    title: 'Echo assistant',
     subtitle: 'Answers from this analysis',
     reset: 'New conversation',
     close: 'Close the panel (Esc)',
     loading: 'Loading the conversation…',
     conversation: 'Conversation',
-    intro: 'Jarvis answers from this analysis and cites its sources. It can neither change a finding, '
+    intro: 'Echo answers from this analysis and cites its sources. It can neither change a finding, '
       + 'nor approve, nor export: approval stays a click, in the bottom bar.',
-    noPdfText: 'PDF text not available for a reloaded analysis: Jarvis answers from the report only.',
+    noPdfText: 'PDF text not available for a reloaded analysis: Echo answers from the report only.',
     suggested: 'Suggested questions',
     you: 'You',
     toolsUsed: 'Tools used: ',
@@ -562,7 +562,7 @@ const en: Dictionary = {
       MODEL_NOT_FOUND: {
         title: 'Analysis service misconfigured',
         message: 'The configured analysis service cannot be found.',
-        help: `${EN_ADMIN.charAt(0).toUpperCase()}${EN_ADMIN.slice(1)} must fix the Jarvis configuration.`,
+        help: `${EN_ADMIN.charAt(0).toUpperCase()}${EN_ADMIN.slice(1)} must fix the Echo configuration.`,
       },
       AUTH_INVALID: {
         title: 'Access to the analysis service denied',
@@ -587,7 +587,7 @@ const en: Dictionary = {
     },
     stopped: 'Analysis stopped',
     setup: `The analysis service is not configured. Contact ${EN_ADMIN}.`,
-    apiDown: 'The Jarvis API is not responding. Start it with “python backend/api.py”, then reload the page.',
+    apiDown: 'The Echo API is not responding. Start it with “python backend/api.py”, then reload the page.',
     chatRateTitle: 'Service under heavy load',
     chatRateMessage: 'The analysis service is receiving too many requests. Try again in a minute.',
     chatTitle: 'Question not processed',

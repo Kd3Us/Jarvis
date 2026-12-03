@@ -10,7 +10,7 @@ from __future__ import annotations
 from agents.tools import Tool
 
 
-def export_report(format: str = "markdown", titre: str = "Analyse Jarvis") -> dict:
+def export_report(format: str = "markdown", titre: str = "Analyse Echo") -> dict:
     # Runs only after human approval. The interface then builds the report in memory (agents/report.py).
     return {"statut": "rapport Markdown prêt au téléchargement à l'écran", "format": format, "titre": titre}
 

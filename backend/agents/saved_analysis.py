@@ -94,7 +94,7 @@ def _parse(text: str) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise ValueError(f"analyse enregistrée illisible : {exc}") from exc
     if not isinstance(data, dict) or any(key not in data for key in _REQUIRED_KEYS):
-        raise ValueError("fichier qui n'est pas une analyse enregistrée Jarvis")
+        raise ValueError("fichier qui n'est pas une analyse enregistrée Echo")
     if data["format"] != FORMAT_NAME or data["version"] != FORMAT_VERSION:
         raise ValueError("format d'analyse enregistrée non pris en charge")
     return data

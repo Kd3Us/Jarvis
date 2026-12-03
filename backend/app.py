@@ -292,8 +292,8 @@ def show_result(result) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Jarvis — analyse", layout="wide")
-    st.title("Jarvis — analyse financière")
+    st.set_page_config(page_title="Echo — analyse", layout="wide")
+    st.title("Echo — analyse financière")
     st.caption("Déposez le bilan : les agents disent ce qui va bien, ce qui va mal et quoi faire, "
                "avec la source de chaque constat. L'export du rapport attend votre validation.")
     new_column, saved_column = st.columns(2)
