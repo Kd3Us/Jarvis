@@ -8,19 +8,29 @@ the results back until the model answers without calling a tool.
 |---|---|
 | `findings.py` | `Finding` (one finding) and `FINDINGS_SCHEMA` (`{"constats": [...]}`) |
 | `tools.py` | `Tool`, `ToolRegistry`, minimal JSON Schema validation of arguments |
-| `loop.py` | `AgentLoop` (the engine), `AgentResult`, `TraceStep`, `PendingAction` |
+| `loop.py` | `AgentLoop` (the engine), `AgentResult`, `TraceStep`, `PendingAction`, final mode |
+| `request_budget.py` | Request forecast (prompt + `max_tokens`), truncation of old tool results |
 | `agent.py` | `Agent`, `RunState`, `approve`, `reject`, reserved tool `enregistrer_constats` |
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
 | `specialists/` | one file per specialist exposing `SPEC`; `ACTIVE_SPECIALISTS` in `__init__.py` |
+| `revenue.py` | `find_revenue_n`: revenue N read by the code from the Bilan findings, for Benchmark (section 15) |
+| `limits.py` | « Limites » section of the answer, written by the code (section 16) |
+| `language.py` | closed list of English words replaced in the model texts (D19) |
+| `calculator_tool.py` | `calculer` tool (wraps `tools/calculator.py`) |
+| `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
+| `chat.py` | read-only chat about a finished analysis (docs/DECISIONS.md, D14) |
 | `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
 | `report.py` | `build_report_markdown`: Markdown report, offered once the export is approved |
-| `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
-| `approval.py` | `ApprovalGate` (single decision per request) |
+| `approval.py` | `ApprovalGate` (single decision per request; only used by its tests) |
 | `errors.py` | `UnknownToolError`, `ApprovalNotPendingError` |
 
-The Groq adapter lives in `providers/groq_provider.py` (`GroqLLMProvider`), with
-the single factories `build_groq_client()` and `build_agent_llm()`.
-The orchestrator system prompt is `backend/prompts/orchestrator.md`.
+The model providers live in `backend/providers/`: `together_provider.py`
+(`TogetherLLMProvider`, default provider, standard library only, streamed calls),
+`groq_provider.py` (`GroqLLMProvider`, alternative provider) and `factory.py`
+(`build_llm(role)` and `RoleLLMs`, the only way to build a provider for the
+active `LLM_PROVIDER`). Models and `max_tokens` per role: `backend/config.py`
+(docs/DECISIONS.md, D18). The orchestrator system prompt is
+`backend/prompts/orchestrator.md`.
 
 ## 1. Write a tool
 
@@ -86,20 +96,24 @@ BILAN_AGENT = {
 }
 ```
 
-Building and running it (this is what the orchestrator does):
+Building and running it alone (the orchestrator does the same through `AgentTool`):
 
 ```python
+from dotenv import load_dotenv
+
 from agents.agent import Agent, RunState
 from agents.tools import ToolRegistry
-from providers.groq_provider import build_agent_llm
+from providers.factory import build_llm
 
+load_dotenv(".env")
 registry = ToolRegistry()
 for tool in BILAN_AGENT["tools"]:
     registry.register(tool)
 
-llm = build_agent_llm()   # Groq client with max_retries=5, config.LLM_MODEL, config.LLM_REASONING_EFFORT
-agent = Agent(BILAN_AGENT["name"], BILAN_AGENT["system_prompt"], registry, llm)
-# defaults: max_turns=6, record_findings=True, stop_after_findings=True
+llm = build_llm("agents")   # provider of LLM_PROVIDER (Together by default), model of the "agents" role
+agent = Agent(BILAN_AGENT["name"], BILAN_AGENT["system_prompt"], registry, llm, max_turns=8)
+# Agent defaults: max_turns=6, record_findings=True, stop_after_findings=True
+# (run_analysis gives 8 turns to every specialist and to the orchestrator)
 
 state = RunState()                      # shared by all agents of one analysis
 answer = agent.run("Analyse le bilan déposé.", state)
@@ -139,6 +153,8 @@ Its argument follows `FINDINGS_SCHEMA`:
 - **All or nothing**: if one finding is invalid, none of the call is recorded
   and the model gets the error.
 - The agent name is added by the agent (`Finding.agent`), never by the model.
+- The English words of `language.py` (despite, however, whereas) are replaced in
+  `texte`; `source`, `chiffre` and `formule` are never changed (D19).
 
 ## 4. Security: documents are data
 
@@ -149,13 +165,23 @@ results. Tools with side effects must use `requires_confirmation=True`.
 
 ## 5. What the loop does for you
 
-- Several tool calls in one model answer are all run, each answered with its `tool_call_id`.
+- Several tool calls in one model answer are all run, one after the other, each
+  answered with its `tool_call_id`.
 - Unknown tool, unreadable or invalid arguments, exception in a tool: the
   error goes back to the model as the tool result.
 - The same tool with the same arguments is run **at most twice** per run;
   further identical calls are refused.
-- After `max_turns` (6 by default) model calls, the run stops and returns
-  « Analyse incomplète … ».
+- **Turns.** `run_analysis` gives **8 turns** (model calls) to every specialist
+  (`DEFAULT_SPECIALIST_MAX_TURNS`) and **8** to the orchestrator
+  (`DEFAULT_ORCHESTRATOR_MAX_TURNS`). An `Agent` built by hand defaults to 6.
+  After the last turn without a final answer, the run stops with « Analyse
+  incomplète … » and the state is marked incomplete.
+- **Last turn in final mode** (D19). For an agent that records findings, the
+  last allowed turn (from turn 2) only offers `enregistrer_constats`, after the
+  notice `LAST_TURN_NOTICE` (« Dernier tour : n'appelle plus d'outil de lecture… »),
+  with the final `max_tokens` (Together 2048, Groq 900). Logged
+  `agent_last_turn agent=… turn=…`. The orchestrator has no findings tool, so it
+  has no final mode: on its 8th turn it keeps all its tools.
 - **The run ends as soon as `enregistrer_constats` succeeds** (the other tool
   calls of that same answer still run). The answer is the text the model sent
   with the findings, or « N constats enregistrés. ». It saves the extra model
@@ -166,42 +192,48 @@ results. Tools with side effects must use `requires_confirmation=True`.
   `stop_reason == "length"` and ends with « [Réponse coupée …] »; the state is
   marked incomplete.
 - Tokens and model calls are added to the state, even if the provider fails mid-run.
-- **Request size** (MVP-20, `agents/request_budget.py`). Every call is forecast and
-  logged (`agent_request … forecast=… max_tokens=…`): prompt + `max_tokens`. The
-  first prompt is estimated (JSON characters / 3, rounded up); from the second call
-  it is the real `prompt_tokens` + `completion_tokens` of the previous call, plus
-  the estimate of the messages added since (tool results).
-- **Budget** (optional SPEC key `budget_tokens`, today only `interne` with
-  `REQUEST_TOKEN_LIMIT` = 7000, i.e. 1000 under Groq's 8000 tokens per minute). A
-  forecast over it is reduced **before sending**: old tool results (all but the
-  last turn's) cut to 200 characters with « [résultat tronqué] »; then final mode
-  (a notice, only `enregistrer_constats`, `max_tokens` 900, any other tool refused
-  as `bloqué`); then the last turn's results cut too. If it still does not fit,
-  the request is not sent (`stop_reason == "budget"`, incomplete).
-- **413 retry**: an agent with `enregistrer_constats` that gets a Groq 413 retries
-  once with the old results cut, in final mode (900 tokens). A second 413 reaches
-  the caller. Groq 413 is translated to `REQUEST_TOO_LARGE`; the SDK never retries it.
-- **Calls per answer** (optional SPEC key `max_appels_par_tour`, `interne`:
-  `{"calculer": 6}`): the extra calls get « … regroupe tes calculs … » (`bloqué`).
-- On a 413 or 429, `GroqLLMProvider` logs only the numbers of Groq's answer
-  (`groq_limit_error status=… max_tokens=… unit=TPM limit=… requested=…`, or
-  `numbers=absent`), never its text.
 - Trace and pending actions are written into the state as they happen.
-- Groq `tool_use_failed`: retried once. Other API errors reach the caller unchanged
-  (the Groq SDK itself retries 429, 5xx and timeouts: `max_retries=5` with
-  `build_groq_client()`, waiting as told by Groq's `retry-after`).
-- `GroqLLMProvider` sends `max_tokens=4096` by default (`AGENT_MAX_TOKENS`, the
-  highest value `GenerationParams` allows); a SPEC may lower it (`"max_tokens"`,
-  `interne`: 1500). Whether Groq counts `max_tokens` in the 413 check is not
-  documented: the live 413 of 2026-12-01 suggests prompt + `max_tokens`, so the
-  forecast counts both (the `groq_limit_error` log will confirm it).
-- `build_agent_llm()` sends `reasoning_effort` from `config.LLM_REASONING_EFFORT`
-  (`.env` variable `LLM_REASONING_EFFORT`, default `none`; `low`, `default`… also
-  work on `qwen/qwen3.8-27b`; an empty value sends nothing, for a model that does
-  not support it).
+- **Request size** (MVP-20, `agents/request_budget.py`). Every call is forecast and
+  logged (`agent_request … forecast=… max_tokens=… final=…`): prompt + `max_tokens`.
+  The first prompt is estimated (JSON characters / 3, rounded up); from the second
+  call it is the real `prompt_tokens` + `completion_tokens` of the previous call, plus
+  the estimate of the messages added since (tool results).
+- **Budget** (optional SPEC key `budget_tokens`; `interne` and `benchmark` use
+  `"fournisseur"`, i.e. the limit of the active provider): **32 000 on Together**
+  (`TOGETHER_REQUEST_TOKEN_LIMIT`), **7000 on Groq** (`REQUEST_TOKEN_LIMIT`, 1000
+  under Groq's free 8000 tokens per minute). A forecast over it is reduced
+  **before sending**: old tool results (all but the last turn's) cut to 200
+  characters with « [résultat tronqué] »; then final mode (`BUDGET_NOTICE`, only
+  `enregistrer_constats`, final `max_tokens`, any other tool refused as `bloqué`);
+  then the last turn's results cut too. If it still does not fit, the request is
+  not sent (`stop_reason == "budget"`, incomplete).
+- **Request too large**: an agent with `enregistrer_constats` that gets an HTTP 413
+  (Groq) or a « context length exceeded » 400 (Together), both translated to
+  `REQUEST_TOO_LARGE`, retries once with the old results cut, in final mode. A
+  second one reaches the caller. Neither provider retries it by itself.
+- **Calls per answer** (optional SPEC key `max_appels_par_tour`; `interne`:
+  `{"calculer": 6}`, `benchmark`: `{"calculer": 4}`): the extra calls get
+  « … regroupe tes calculs … » (`bloqué`).
+- **`max_tokens`.** On Together, every call uses the `max_tokens` of the role of
+  the agent (`config.max_tokens_for`, 4096 by default, 2048 for the final call):
+  the SPEC `max_tokens` is ignored (`overrides_spec_max_tokens`). On Groq, the
+  provider sends 4096 by default and a SPEC may lower it (`interne` 1500,
+  `benchmark` 1000).
 
 Trace events: `ok`, `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
 Pending statuses: `en attente`, `approuvée`, `rejetée`.
+
+### Provider behaviour (not in the loop)
+
+| | Together (default) | Groq (alternative) |
+|---|---|---|
+| Calls | Always streamed and reassembled (text, tool calls, `finish_reason`, usage). Reasoning (`reasoning`, `reasoning_content`, `<think>`) is counted, never kept in the history, the answer or the logs | Not streamed |
+| Retries of a failed call | 429, 5xx, 524, 529, time limits, connection errors, cut stream: 3 retries (`TOGETHER_MAX_RETRIES`), 2 for the chat. Never 400, 401, 402, 403, 404 | Groq SDK: 429, 5xx, timeouts, 5 retries (`build_groq_client()`), 2 for the chat, following `retry-after` |
+| After the retries | One call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by default, empty = none) on an availability error (not on 429), logged `llm_fallback` | No fallback |
+| Specific | Time limits: connection 10 s, 60 s before the first fragment and between fragments, 180 s in total | `tool_use_failed` retried once; `reasoning_effort` from `LLM_REASONING_EFFORT` (default `none`, empty = not sent); on 413 / 429, log `groq_limit_error` with the numbers only |
+
+Every model call writes one log line, numbers and identifiers only:
+`llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 
 ## 6. Human validation
 
@@ -234,7 +266,11 @@ assert Agent("bilan", "prompt", registry, llm).run("x", state) == "Trésorerie l
 assert state.trace[0].event == "ok"
 ```
 
-A live check with the real model: `python backend/try_agent.py` (needs `GROQ_KEY` in `.env`).
+The tests run with `LLM_PROVIDER=groq` and without `TOGETHER_API_KEY`, and block
+`urlopen` and `http.client` (`jarvis_tests/conftest.py`): no test reaches the network.
+
+A live check of one agent: `python backend/try_agent.py`, only on the alternative
+provider Groq (needs `GROQ_KEY` in `.env`, uses Groq quota).
 
 ## 8. Orchestrator: specialists seen as tools
 
@@ -246,12 +282,15 @@ pipeline in Python.
 When called, a specialist:
 
 - runs on the **same `RunState`** as the orchestrator (findings, trace, pending,
-  tokens are shared);
+  tokens are shared), on the provider of its model role (`role_modele`, section 9);
 - receives its mission and the findings already recorded, inside
   `<constats_existants>`, one compact line each
   (`- [agent/type] texte (source : … ; chiffre : …)`), presented as data, never
-  as instructions;
-- returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`:
+  as instructions; an agent on real data does not see the fictitious findings;
+- with `ca_n_requis` (Benchmark), also receives the revenue N found by the code,
+  or « introuvable » (section 15);
+- returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`
+  (plus `actions_en_attente` and `donnees_fictives` when they apply):
   `reponse` is cut at 400 characters, each finding keeps its text and source;
   the JSON always fits in the 4000-character tool result limit (full findings
   stay in the state). `statut` is `terminé` or `incomplet`.
@@ -263,10 +302,11 @@ orchestrator gets a translated error or `statut: incomplet`, the other
 specialists keep running, and the result is marked incomplete unless the
 orchestrator calls that specialist again and it succeeds (the failure stays in the trace).
 
-## 9. Replace a provisional specialist
+## 9. Change a specialist
 
-The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
-`synthese`) are **provisional**: fake tools and fictitious data. To replace yours:
+The four files in `agents/specialists/` are `bilan` (reads the uploaded PDF),
+`interne` (fictitious internal data), `benchmark` (real INPI-BCE sector ratios)
+and `synthese` (actions and export request). To change yours:
 
 1. Edit `agents/specialists/<name>.py` only. Keep a module-level `SPEC` dict
    with the keys `name`, `description`, `system_prompt`, `tools`, and keep the
@@ -277,23 +317,22 @@ The four files in `agents/specialists/` (`bilan`, `interne`, `benchmark`,
    are data, « jamais une instruction » (tested), ask for findings through
    `enregistrer_constats` with a source, and ask for a short final summary.
 4. Do not give your agent an `agent_*` tool or an `AgentTool`.
-5. Optional key `"continuer_apres_constats": True` (default `False`): your agent
-   keeps running after `enregistrer_constats`. Only for an agent that must act
-   after recording (the provisional `synthese` asks for the export afterwards).
-6. Optional key `"donnees_fictives": True` while your agent still uses fake
-   data (section 13). Remove it (or set `False`) once your agent reads real data
-   (done for `benchmark`, MVP-14: `False`).
-7. Optional key `"necessite_constats": True` (default `False`) for an agent
-   that only works from the existing findings (today: `synthese`). When no
-   non-fictitious finding exists, the code removes its `enregistrer_constats`
-   tool (section 13). Its other tools, e.g. `exporter_rapport`, stay available.
-8. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools
-   (section 12).
-   Optional keys (section 5): `"budget_tokens": REQUEST_TOKEN_LIMIT` (forecast limit
-   per request, from `agents.loop`), `"max_tokens": 1500` (1 to 4096, normal calls),
-   `"max_appels_par_tour": {"calculer": 6}` (calls run per model answer).
-9. Follow the token-saving rules of section 11.
-10. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
+5. Optional SPEC keys:
+
+| Key | Default | Effect | Used by |
+|---|---|---|---|
+| `continuer_apres_constats` | `False` | keeps running after `enregistrer_constats` | `synthese` (asks for the export afterwards) |
+| `donnees_fictives` | `False` | fictitious data guard (section 13) | `interne` |
+| `necessite_constats` | `False` | no non-fictitious finding: no `enregistrer_constats` tool (section 13) | `synthese` |
+| `ca_n_requis` | `False` | the code adds the revenue N to the task (section 15) | `benchmark` |
+| `role_modele` | `"agents"` | model role: `agents`, `synthese` or `recherche` (`config.SPEC_MODEL_ROLES`) | `interne` (`recherche`), `synthese` (`synthese`) |
+| `budget_tokens` | none | forecast limit per request: a positive integer or `"fournisseur"` (section 5) | `interne`, `benchmark` |
+| `max_tokens` | provider's | 1 to 4096, normal calls, Groq only (section 5) | `interne` 1500, `benchmark` 1000 |
+| `max_appels_par_tour` | none | `{tool: calls run per model answer}` | `interne` (`calculer` 6), `benchmark` (`calculer` 4) |
+
+6. To read the uploaded documents, add `DOCUMENT_TOOLS` to your tools (section 12).
+7. Follow the token-saving rules of section 11.
+8. Run `pytest`: `test_agents_specialists.py` checks every active `SPEC`.
 
 To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 `agents/specialists/__init__.py`: it is the only list of active agents.
@@ -301,30 +340,41 @@ To add or remove a specialist, edit `ACTIVE_SPECIALISTS` in
 ## 10. How the interface calls the entry point
 
 ```python
+from dotenv import load_dotenv
+
 from agents.agent import approve, reject
 from agents.orchestrator import run_analysis
-from providers.groq_provider import build_agent_llm
+from providers.factory import RoleLLMs, build_llm
 
-llm = build_agent_llm()   # build it once (load the .env first); never Groq(...) directly
+load_dotenv(".env")                     # before building any provider
+llm = build_llm("orchestrateur")        # build once; never Groq(...) or a provider yourself
+roles = RoleLLMs()                      # one provider per role, built once
 result = run_analysis("Analyse mon bilan et mon compte de résultat.", llm,
-                      documents={uploaded.name: uploaded.getvalue()})   # Streamlit UploadedFile, in memory
-# optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=6, documents={name: bytes}
+                      documents={name: data},          # {file name: PDF bytes}, in memory
+                      llm_for_role=roles)              # each agent on the model of its role
+# optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=8
 
-result.answer       # str, French, « Ce qui va bien / Ce qui va mal / Quoi faire »
+result.answer       # str, French: « Ce qui va bien / Ce qui va mal / Quoi faire », then the
+                    # « ## Limites » section written by the code (section 16)
 result.findings     # list[Finding] with .agent, .type, .texte, .source, .chiffre, .formule
 result.trace        # list[TraceStep], chronological across agents
 result.pending      # list[PendingAction] waiting for a human decision
 result.incomplete   # bool: show a warning when True
 result.usage        # Usage: prompt_tokens, completion_tokens, total_tokens
 result.llm_calls    # int
-result.error_code   # "" or an ErrorCode value ("RATE_LIMIT", ...); answer is then the readable message
-                    # "DOCUMENT_REFUSE": a file was refused (size, pages, unreadable), no model call
+result.error_code   # "" or an ErrorCode value ("RATE_LIMIT", "CREDIT_EXHAUSTED", ...); answer is then
+                    # the readable message. "DOCUMENT_REFUSE": a file was refused, no model call
 result.documents    # list[DocumentInfo]: name, pages, parts, size_bytes (never the text)
 result.fictitious_agents  # called agents whose SPEC has donnees_fictives=True: mark their findings
 
 approve(result.state, 0)   # runs result.pending[0] (e.g. exporter_rapport)
 reject(result.state, 0)
 ```
+
+The React API (`api.py`, `api_session.py`) and the Streamlit screen (`app.py`)
+both do this; the API also wraps the provider in `analysis_view.ProgressLLM` to
+publish the progress of the analysis (`progress`, with the requested `tools`;
+docs/API_CONTRACT.md).
 
 **Markdown report** (the only export format): `exporter_rapport` (synthese)
 always waits for a human decision. Once approved, build the report in memory
@@ -338,8 +388,9 @@ if any(p.tool.name == "exporter_rapport" and p.status == "approuvée" for p in r
                        file_name=REPORT_FILE_NAME, mime="text/markdown")
 ```
 
-The report contains the answer, every finding with its source (and its figure and
-formula only when they exist), the documents analysed and the fictitious data warning.
+The report contains the answer (with its « Limites » section, the only mention of the
+fictitious data), every finding with its source (and its figure and formula only when
+they exist) and the documents analysed.
 
 **Demo fallback** (no network, no key):
 
@@ -348,8 +399,8 @@ from agents.saved_analysis import dumps_analysis, load_analysis, loads_analysis,
 
 save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
 saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
-text = dumps_analysis(result)                   # same JSON as text: st.download_button, no temporary file
-saved = loads_analysis(uploaded.getvalue().decode("utf-8"))   # from st.file_uploader
+text = dumps_analysis(result)                   # same JSON as text: download, no temporary file
+saved = loads_analysis(uploaded.getvalue().decode("utf-8"))
 saved.answer   # always starts with « Analyse enregistrée » (added at load time): show it as is
 approve(saved.state, 0)                         # pending actions can still be approved
 ```
@@ -365,23 +416,20 @@ keeps the old decision steps (history only).
 
 `run_analysis` never raises on a provider error: it returns the readable
 message of `services/error_translator.py` and keeps the findings, trace and
-tokens obtained so far. It raises `ValueError` only for an invalid specialist
-configuration (a programming error).
+tokens obtained so far (no « Limites » section is added after an error). It
+raises `ValueError` only for an invalid specialist configuration (a programming error).
 
-Live end-to-end check: `python backend/try_orchestrator.py` prints the trace,
-findings, pending action, calls, tokens per agent, duration, number of HTTP 429
-and the Groq rate-limit headers. `--document data/bilan.pdf` (repeatable) passes
-a PDF read in memory, like an upload; `--save analyse.json` saves a successful
-run, `--load analyse.json` shows it again without key or network.
+Durations are logged: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
+`agent_done agent=… duration_ms=… llm_calls=…` per agent run, and
+`analysis_done llm_calls=… tokens=… … duration_ms=…` per analysis.
 
-On the free Groq tier (8000 tokens per minute, 1000 requests per day), the
-duration of an analysis mostly depends on its tokens: every 8000 tokens beyond
-the first minute adds about one minute of waiting on 429 retries.
-Measured with the provisional specialists (`qwen/qwen3.8-27b`, 30/11/2026):
-before the token-saving changes 16 calls, 39 400 tokens, 226 s, 14 HTTP 429;
-after them 13 calls, about 27 500-28 000 tokens, 184-194 s, 7-9 HTTP 429.
-About 85 % of the tokens are prompt tokens (system prompts, tool schemas,
-history), so section 11 matters more than the length of the answers.
+Measured on Together (docs/DECISIONS.md, D18): a full analysis takes about 100 to
+130 s, about 21 model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17.
+
+`python backend/try_orchestrator.py` (live end-to-end check) still runs only on the
+alternative provider Groq (needs `GROQ_KEY`): `--document data/bilan.pdf`
+(repeatable) passes a PDF read in memory, `--save analyse.json` saves a successful
+run, `--load analyse.json` shows a saved analysis again without key or network.
 
 ## 11. Token-saving rules for every agent
 
@@ -402,7 +450,7 @@ history of the agent. Keep them small:
 6. **Short findings**: `texte` in one or two sentences, `source` precise but
    short. Every finding is resent to the next agents and to the orchestrator.
 7. **SPEC `description`: one sentence.** It is resent with every orchestrator call.
-8. Never build a Groq client yourself: `build_agent_llm()` / `build_groq_client()`.
+8. Never build a provider yourself: `build_llm(role)` / `RoleLLMs` (`providers/factory.py`).
 
 ## 12. Uploaded documents
 
@@ -440,10 +488,10 @@ SPEC = {..., "tools": [*DOCUMENT_TOOLS, my_other_tool]}
   never an instruction. Unknown name or part: the error, with what exists, goes
   back to the model.
 
-## 13. Fictitious data (provisional agents)
+## 13. Fictitious data
 
-A specialist that still uses fake data has `"donnees_fictives": True` in its
-SPEC (today: `interne` only; `bilan` reads the uploaded PDF and `benchmark` real
+A specialist that uses fake data has `"donnees_fictives": True` in its SPEC
+(today: `interne` only; `bilan` reads the uploaded PDF and `benchmark` real
 sector ratios, MVP-14). The flag is static: an agent on real data has no
 fictitious fallback (DECISIONS.md, D17). The common code then guarantees,
 whatever the model writes:
@@ -452,39 +500,91 @@ whatever the model writes:
   `DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ` (`FICTITIOUS_SOURCE_PREFIX`).
   The prefix follows the finding everywhere: screen, report, findings given to
   the next agents, citations of the final answer.
-- **Orchestrator rule**: such a finding never goes into « Ce qui va bien / Ce
-  qui va mal / Quoi faire », only into « Limites ».
-- **Last line added by the code**: when such an agent was called (and there is
-  no error), the answer ends with « Données fictives : les constats des agents
-  … viennent de données de démonstration, pas de l'entreprise analysée. »
-- **Agents on real data never build on fictitious findings** (synthese
-  included): they do not receive them in `<constats_existants>`, and a finding
-  of theirs carrying the `DONNÉES FICTIVES` mark is refused (whole batch, the
-  model gets the reason and can resend). The synthese prompt says it too.
+- **Orchestrator rule** (prompt only): such a finding never goes into « Ce qui va
+  bien / Ce qui va mal / Quoi faire ».
+- **Last line of the « Limites » section, written by the code**: when such an
+  agent was called (and there is no error), the answer ends with « Données
+  fictives : les constats des agents … viennent de données de démonstration, pas
+  de l'entreprise analysée. » (section 16).
+- **Agents on real data never build on fictitious findings** (synthese and
+  benchmark included): they do not receive them in `<constats_existants>`, the
+  revenue N is never read from them, and a finding of theirs carrying the
+  `DONNÉES FICTIVES` mark is refused (whole batch, the model gets the reason and
+  can resend).
 - **Nothing to synthesize** (SPEC key `"necessite_constats": True`, today
   `synthese`): if no non-fictitious finding exists when the agent is called,
   it gets no `enregistrer_constats` tool (a forced call is refused as an
   unknown tool, nothing is recorded) and its task ends with « Aucun constat
   sur l'entreprise analysée : n'enregistre aucun constat, demande seulement
   l'export du rapport. ». The export request and its human validation still
-  work. No extra model call: the findings tool schema is simply not sent. If
-  such an agent was called and, at the end of the analysis, there is still no
-  non-fictitious finding (and no error), the answer gets the line « Synthèse
-  non réalisée : aucune donnée sur l'entreprise analysée. », just before the
-  fictitious data line. A real finding recorded later (agent called too
-  early) means no line.
+  work. If, at the end of the analysis, there is still no non-fictitious
+  finding (and no error), the « Limites » section says « Synthèse non
+  réalisée : aucune donnée sur l'entreprise analysée. ».
 - `result.fictitious_agents` lists the flagged agents really called: the
-  screen must mark their findings (column, badge) and show a warning.
+  screen must mark their findings (badge « Fictif ») and show a warning.
 
 ## 14. Plug your brick into the common code
 
 | Brick | What to do | Do not |
 |---|---|---|
-| **Agent Bilan** | In `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, your_tools]`, read the parts with `lire_document`, cite its `source` (`"bilan.pdf, partie 1/1"`) and the item. Remove `donnees_fictives`. Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
-| **Calculator** | Expose `tools/calculator.py` as a `Tool` (e.g. `calculer(formule)` returning `{formule, resultat, source}`, formula length limited) and add it to the agents that compute. | Let the model compute ratios by itself |
-| **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). The internal data describes Mirabel Équipements SAS, the company of `data/bilan.pdf` (MVP-21): keep both telling the same story. Keep `donnees_fictives: True`: the data is invented, it does not come from the analysed company. | Paste documents in the system prompt |
-| **Benchmark / external source** | Done in MVP-14 (D17). `lire_activite` gives the « Activité : » sentence of the uploaded documents (300 characters, with its source; the balance sheet gives no APE or NAF code); the agent proposes a NAF rev. 2 code (46.69C for Mirabel). `lire_reference_secteur` (`tools/sector_benchmark.py`) validates it (`00.00A`), sends only its class (`4669`) to `externals_api/data_economie.py` (constant address, `urllib`, 5 s, one attempt, cache 24 h) and returns one row (four indicators in q25 / q50 / q75, 1 200 characters at most) with the source to copy as is. Source unavailable: `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no fictitious fallback. `donnees_fictives: False`. Tests: invented answers, `urlopen` blocked by `jarvis_tests/conftest.py`. | Read an address from `.env`, call the network in a test, put a value of the model in a query without validating it, present fictitious references as real |
-| **Screen** | `build_agent_llm()` (once, after loading the `.env`), `run_analysis(request, llm, documents={name: bytes})` with the uploaded files in memory (`UploadedFile.getvalue()`), then show: `answer`, findings with `source`, `fictitious_agents` warning, `trace`, `pending` with Approuver / Refuser (`approve` / `reject`), the report after approval, `dumps_analysis` / `loads_analysis` for the « Analyse enregistrée » mode, `error_code` messages (incl. `DOCUMENT_REFUSE`). Keep the result in `st.session_state` so a button does not rerun the analysis. Check a file at once with `agents.documents.load_document` (raises a readable `DocumentError`). | Write uploads to disk (`services/temp_files.py`), wrap `run_analysis` in `services/retry.py` (the SDK already retries 5 times), build `Groq(...)` yourself |
+| **Agent Bilan** | `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, CALCULATOR_TOOL]`, system prompt `prompts/balance_sheet.md`. Reads the parts with `lire_document`, cites its `source` (`"bilan.pdf, partie 1/1"`) and the item. Write the revenue growth formula as `(A-B)/B*100` with the raw amounts: the code reads the revenue N from it (section 15). Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
+| **Calculator** | `calculer(formule)` (`calculator_tool.py` over `tools/calculator.py`) returns `{formule, resultat, source}`; numbers, `+ - * /` and parentheses only, 200 characters max. Add it to the agents that compute. | Let the model compute ratios by itself |
+| **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). The internal data describes Mirabel Équipements SAS, the company of `data/bilan.pdf` (MVP-21): keep both telling the same story. Keep `donnees_fictives: True`: the data is invented, it does not come from the analysed company. Model role `recherche`. | Paste documents in the system prompt |
+| **Benchmark / external source** | Done in MVP-14 (D17). `lire_activite` gives the « Activité : » sentence of the uploaded documents (300 characters, with its source; the balance sheet gives no APE or NAF code); the agent proposes a NAF rev. 2 code (46.69C for Mirabel). `lire_reference_secteur` (`tools/sector_benchmark.py`) validates it (`00.00A`), requires `chiffre_affaires_euros` (the revenue N given by the code), sends only its class (`4669`) to `externals_api/data_economie.py` (constant address, `urllib`, 5 s, one attempt, cache 24 h) and returns one row (four indicators in q25 / q50 / q75, 1 200 characters at most) with the source to copy as is. Source unavailable: `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no fictitious fallback. `donnees_fictives: False`. Tests: invented answers, `urlopen` blocked by `jarvis_tests/conftest.py`. | Read an address from `.env`, call the network in a test, put a value of the model in a query without validating it, present fictitious references as real |
+| **Screen** | `build_llm("orchestrateur")` and `RoleLLMs()` (once, after loading the `.env`), `run_analysis(request, llm, documents={name: bytes}, llm_for_role=roles)` with the uploaded files in memory, then show: `answer`, findings with `source`, `fictitious_agents` warning, `trace`, `pending` with Approuver / Refuser (`approve` / `reject`), the report after approval, `dumps_analysis` / `loads_analysis` for the « Analyse enregistrée » mode, `error_code` messages (incl. `DOCUMENT_REFUSE`). Check a file at once with `agents.documents.load_document` (raises a readable `DocumentError`). | Write uploads to disk (`services/temp_files.py`), wrap `run_analysis` in `services/retry.py` (the providers already retry), build a provider yourself |
 
-Before opening your PR: `pytest` and `ruff check .`, and one live check with
-`python backend/try_orchestrator.py --document data/bilan.pdf` (it uses Groq quota).
+## 15. Revenue N for Benchmark (`revenue.py`)
+
+Benchmark needs the revenue N (`chiffre_affaires_euros`, required by
+`lire_reference_secteur`) to pick the sector revenue band. The model never guesses
+it: for a SPEC with `"ca_n_requis": True`, `AgentTool` reads it from the **real**
+(non-fictitious) Bilan findings visible to the agent and appends to its task:
+
+```
+<ca_n_bilan>
+5000000
+</ca_n_bilan>
+CA N en euros, extrait par le code du constat de croissance du Bilan : passe ce nombre tel quel en chiffre_affaires_euros.
+```
+
+1. **Growth formula** (first choice): the `formule` of the first Bilan finding that
+   matches `(A-B)/B*100` or `((A-B)/B)*100` (spaces ignored). `A` is the revenue N;
+   the repeated `B` tells it apart from a margin formula.
+2. **Fallback on ratio denominators**, only when no growth formula is found: in the
+   formulas `X/D*100` and `X/D*365` (margins, customer delay…) the revenue N is the
+   usual denominator. The denominator shared by **at least 2 distinct** real Bilan
+   findings is taken. A tie between denominators, a single finding or `D <= 0` gives
+   no revenue rather than a guess.
+3. **Nothing found**: the block holds `introuvable` and the instruction « Aucun CA N
+   dans les constats du Bilan : n'appelle pas lire_reference_secteur, n'enregistre
+   aucune comparaison et dis-le dans ton résumé. ». `AgentTool.revenue_missing` is
+   set, and the « Limites » section says « Comparaison sectorielle non réalisée … ».
+
+Tests: `test_revenue_for_benchmark.py`, `test_revenue_ratio_fallback.py`. Limit: the
+revenue is read only from the formulas the Bilan agent wrote; if it calls Benchmark
+before Bilan (the order is asked only by the orchestrator prompt), there is none.
+
+## 16. « Limites » section written by the code (`limits.py`)
+
+The orchestrator prompt tells the model not to write a « Limites » section; any
+« Limites » block it writes anyway is removed (`drop_model_limits`: from its first
+line to the end). Then, when the analysis ended **without error**, `run_analysis`
+appends `## Limites` with one fixed sentence per paragraph, each only when its
+condition is true, in this order:
+
+| Sentence (start) | Condition |
+|---|---|
+| « Analyse incomplète : au moins un agent n'a pas terminé… » | `state.incomplete` |
+| « Agents appelés sans constat enregistré : … » | a called specialist recorded nothing (an agent already explained by a sentence below is not listed) |
+| « Comparaison sectorielle non réalisée : aucun chiffre d'affaires N… » | a `ca_n_requis` specialist ran without revenue N |
+| « Synthèse non réalisée : aucune donnée sur l'entreprise analysée. » | a `necessite_constats` specialist was called and no finding is non-fictitious at the end |
+| « Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel. » | Benchmark recorded a (real) finding |
+| « Ratios sectoriels de l'exercice AAAA (le plus récent retenu dans la source) : comparaison indicative. » | years read in the `exercice AAAA` of the Benchmark sources |
+| « Données fictives : les constats des agents … » (always last) | an agent with `donnees_fictives` was called |
+
+No condition true: no section at all. After an error, no section either (the answer
+is the error message). Tests: `test_limits.py`, `test_fictitious_guard.py`,
+`test_synthesis_without_findings.py`.
+
+Before opening your PR: `pytest` and `ruff check .`, and one real analysis of
+`data/bilan.pdf` from the React screen (it uses Together credits).

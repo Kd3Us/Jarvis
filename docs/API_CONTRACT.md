@@ -167,7 +167,8 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 
 - Listens on `127.0.0.1:8000` only (`python backend/api.py`). The Vite dev server
   proxies `/api` to `http://127.0.0.1:8000`.
-- `Host` must be `127.0.0.1` or `localhost` (any port), else `400` (DNS rebinding).
+- `Host` must be `127.0.0.1` or `localhost` (any port), else `400` with a plain-text body
+  (Starlette `TrustedHostMiddleware`, DNS rebinding).
 - A request with an `Origin` header other than `http://127.0.0.1:5173` or
   `http://localhost:5173` gets `403 origin_refused`. CORS allows only these two origins.
 - Every `POST` needs the header `X-Jarvis: 1`, else `403 missing_header`
@@ -177,8 +178,10 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
   `409 analysis_running`. No automatic retry of an analysis, ever.
 - One chat question at a time. While it runs, starting or loading an analysis, approving,
   rejecting, asking again and « Nouvelle conversation » get `409 chat_busy`.
-- The Groq key stays in the backend `.env`; it is read when the first analysis starts or
-  when the first chat question is asked (the chat has its own Groq client).
+- The key of the active provider (`TOGETHER_API_KEY` by default, `GROQ_KEY` with the
+  alternative provider `LLM_PROVIDER=groq`) stays in the backend `.env`; it is read when the
+  first analysis starts or when the first chat question is asked (the chat has its own
+  provider, `chat` role). A missing key gives `503 setup_error`.
 - Text from the model, the PDF or a saved file is returned as plain JSON strings.
   The frontend shows it as text only (no HTML, no Markdown link or image).
 - Errors use the body of the first part: `{"error": {"code": "...", "message": "..."}}`,
@@ -191,7 +194,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
 | POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Jarvis-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
-| POST | `/api/analysis/example` | | `200 View` (saved mode, no model call) | `409 analysis_running`, `409 chat_busy` |
+| POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_jarvis.json` | `409 nothing_to_save` (no result, error or incomplete) |
 | POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `409 chat_busy`, `500 decision_failed` |
@@ -200,6 +203,18 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
+
+Errors any route can return:
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | (plain text) | `Host` is not `127.0.0.1` or `localhost` |
+| 403 | `origin_refused` | `Origin` header other than the local screen |
+| 403 | `missing_header` | `POST` without `X-Jarvis: 1` |
+| 400 | `invalid_request` | Path or body validation failed (e.g. a non-integer `{index}`) |
+| 404 | `not_found` | Unknown address |
+| 405 | `method_not_allowed` | Known address, wrong method |
+| 500 | `internal_error` | Unexpected server error, no stack trace |
 
 - `X-Jarvis-Filename`: the file name encoded with `encodeURIComponent` (UTF-8,
   e.g. `bilan%20soci%C3%A9t%C3%A9%202025.pdf`). The server decodes it and cleans it
@@ -212,6 +227,9 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 - The text extracted from the last uploaded PDF stays in the API memory (never on disk)
   until the next analysis, a loaded analysis or the API stops, so the chat can read it
   again. A saved analysis or the example has no document text.
+- The React screen offers « Charger une analyse » (`POST /api/analysis/saved`) and
+  « Enregistrer l'analyse » (`GET /api/analysis/saved-file`); it has no button for
+  `POST /api/analysis/example` any more (the Streamlit screen still has its own example button).
 - The report exists only once the `exporter_rapport` action is approved, whatever
   the client does. A loaded saved analysis always has its actions back « en attente »
   (`agents/saved_analysis.py`): a human must approve again.
@@ -237,14 +255,12 @@ runs**, and stays absent if the call failed. An orchestrator entry with `agent_<
 means that specialist is about to run. Read only: it changes nothing in the analysis.
 The detailed steps (arguments, events, durations) are only in `result.trace`, at the end.
 The screen builds its « analyse en cours » sentence from `agent` and `tools` only.
-The frontend polls `GET /api/analysis` while `status` is `en_cours`.
+The frontend polls `GET /api/analysis` every second while `status` is `en_cours`.
+Tested in `jarvis_tests/test_progress_tools.py`.
 
 `result` (null while running or before any analysis):
 
-> The example below dates from the old provisional Bilan agent: today Bilan reads the
-> uploaded PDF (`lister_documents`, `lire_document`, `calculer`), its findings are not
-> fictitious and its trace has no `lire_poste_bilan` step. The field names and types are
-> still those of `backend/api.py`.
+Example (values shortened; field names and types are those of `backend/api.py`):
 
 ```json
 {
@@ -252,41 +268,52 @@ The frontend polls `GET /api/analysis` while `status` is `en_cours`.
   "saved_notice": null,
   "error": null,
   "incomplete": false,
-  "fictitious_agents": ["bilan", "interne"],
-  "fictitious_notice": "Données FICTIVES (démo) : les constats des agents bilan, interne ne portent pas sur …",
-  "answer": "## Ce qui va bien\n…\nLimites : …",
+  "fictitious_agents": ["interne"],
+  "fictitious_notice": "Données FICTIVES (démo) : les constats des agents interne ne portent pas sur …",
+  "answer": "## Ce qui va bien\n…\n## Quoi faire\n…\n\n## Limites\n\nCode NAF proposé par l'agent Benchmark …\n\nDonnées fictives : les constats des agents interne …",
   "groups": [
     {"type": "bon", "title": "Bon", "findings": [
-      {"texte": "…", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — bilan, trésorerie",
-       "source_affichee": "bilan, trésorerie", "chiffre": "85 000 €", "formule": "poste trésorerie",
-       "agent": "bilan", "fictive": true}
+      {"texte": "…", "source": "bilan.pdf, partie 1/1, compte de résultat",
+       "source_affichee": "bilan.pdf, partie 1/1, compte de résultat", "chiffre": "19,05 %",
+       "formule": "(5000000-4200000)/4200000*100", "agent": "bilan", "fictive": false}
     ]},
-    {"type": "mauvais", "title": "Mauvais", "findings": []},
+    {"type": "mauvais", "title": "Mauvais", "findings": [
+      {"texte": "…", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — crm_clients.csv",
+       "source_affichee": "crm_clients.csv", "chiffre": null, "formule": null,
+       "agent": "interne", "fictive": true}
+    ]},
     {"type": "action", "title": "À faire", "findings": []}
   ],
   "pending": [{"index": 0, "agent": "synthese", "tool": "exporter_rapport",
                "arguments": "{\"format\": \"markdown\"}", "status": "en attente"}],
   "report_available": false,
   "can_save": true,
-  "trace": [{"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_poste_bilan",
-             "arguments": "{\"poste\": \"tresorerie\"}", "duration_ms": 1}],
+  "trace": [{"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_document",
+             "arguments": "{\"nom\": \"bilan.pdf\", \"partie\": 1}", "duration_ms": 1}],
   "trace_problems": [],
-  "llm_calls": 13,
-  "total_tokens": 27500,
+  "llm_calls": 21,
+  "total_tokens": 82000,
   "documents": [{"name": "bilan.pdf", "pages": 2}]
 }
 ```
+
+- `answer` ends with the `## Limites` section written by the code (`agents/limits.py`),
+  absent when nothing applies or after an error.
+- `trace` and `trace_problems` are always returned; the React screen shows them only with
+  `?debug=1` in its address (« Détails techniques »).
 
 - `groups` is always the three groups, in this order. `texte` and `source` are never cut.
 - `fictive` marks a finding of an agent on demo data. `source` keeps the full
   `DONNÉES FICTIVES …` prefix; `source_affichee` is the same source without it, for a
   screen that shows a badge instead. The report keeps the prefix.
 - `error.code` is an `ErrorCode` value (`RATE_LIMIT`, `AUTH_INVALID`, `REQUEST_TOO_LARGE`,
-  `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `DOCUMENT_REFUSE`, …; Together, JAR-02:
-  `CREDIT_EXHAUSTED` for HTTP 402, `MODEL_ACCESS_DENIED` for HTTP 403, `MODEL_NOT_FOUND`
-  for HTTP 404)
-  and `error.message` the readable message of the active provider (quota message for
-  `RATE_LIMIT`: tokens per minute on Groq, high demand on Together).
+  `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `UNKNOWN`; Together: `CREDIT_EXHAUSTED` for
+  HTTP 402, `MODEL_ACCESS_DENIED` for HTTP 403, `MODEL_NOT_FOUND` for HTTP 404) or
+  `DOCUMENT_REFUSE`, and `error.message` the readable message of the active provider (quota
+  message for `RATE_LIMIT`: high demand on Together, tokens per minute on Groq). The React
+  screen shows its own text per code (`frontend/src/errors.ts`) and, for `RATE_LIMIT`,
+  `CREDIT_EXHAUSTED`, `MODEL_ACCESS_DENIED`, `MODEL_NOT_FOUND` and `AUTH_INVALID`, offers
+  « Ouvrir une analyse enregistrée ».
 - `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
   never contains it.
 - `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
@@ -346,7 +373,7 @@ except line break and tab. Response `200`:
 | 409 | `no_analysis` | No analysis to discuss |
 | 409 | `analysis_failed` | The analysis stopped on an error |
 | 409 | `chat_busy` | A question is already running |
-| 429 | `rate_limited` | Provider limit still reached after the retries (Groq: quota per minute; Together: high demand); the question is not resent |
+| 429 | `rate_limited` | Provider limit still reached after the retries (Together: high demand; Groq: quota per minute); the question is not resent |
 | 502 | `provider_error` | Key refused, no credit left (Together 402), model access denied (Together 403), unknown model (Together 404), or the provider rejected the call |
 | 503 | `setup_error` | The chat model cannot be built (`.env`, missing key) |
 | 503 | `provider_unavailable` | Network failure or provider down |
@@ -363,8 +390,8 @@ A failed question is not stored: the screen keeps it in the input field.
 | Model calls per question | 3 at most (then a fixed message) |
 | Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
 | Memory sent to the model | last 3 exchanges, each answer cut to 800 characters |
-| Answer | `max_tokens` 1 024, `temperature` 0.2 |
-| Groq SDK retries | 2 per model call (own client). The application never resends a question |
+| Answer | `max_tokens` of the `chat` role on Together (2 048 by default, `LLM_MAX_TOKENS_CHAT`), 1 024 on Groq; `temperature` 0.2 |
+| Provider retries | 2 per model call (own provider, `chat` role). The application never resends a question |
 
 - The analysis (answer, findings with type, text, figure, formula, source, agent and the
   fictitious flag, actions with their status, « rapport disponible », document names) goes

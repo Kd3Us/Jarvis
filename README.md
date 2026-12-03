@@ -3,8 +3,8 @@
 Agentic analysis of a company balance sheet: the user uploads the balance sheet (PDF),
 agents say what is good, what is bad and what to do, each finding with its source, and
 the report export waits for a human approval. Once the analysis is done, the user can ask
-written questions about the report to a read-only assistant. Built with Together AI (Groq
-still possible), FastAPI, React and Streamlit (fallback screen).
+written questions about the report to a read-only assistant. Built with Together AI (default
+LLM provider; Groq is the alternative provider), FastAPI, React and Streamlit (fallback screen).
 
 ## Project structure
 
@@ -15,11 +15,15 @@ backend/
   api_session.py      The one analysis (and its chat conversation) kept in memory by the API
   app.py              Streamlit analysis screen (fallback)
   analysis_view.py    What the screens show, as pure functions
+  config.py           LLM provider, model per role, max_tokens per role (the only place naming a model)
+  providers/          LLM providers: Together (default), Groq (alternative), factory per role
+  prompts/            System prompts of the orchestrator, the Bilan agent and the chat
+  services/           Error translation, generation parameters, history, retry helpers
   externals_api/      HTTP clients of public APIs (standard library, no key)
   tools/              Tools given to the agents (tables, RAG, calculator, sector benchmark)
   llm_agent.py        Groq conversation agent of the part 1 Streamlit chat (kept for now)
   user_interface.py   Streamlit chat (part 1)
-  requirements.txt
+  requirements*.txt   Runtime (requirements.txt), tests and lint (-dev), embeddings (-rag)
 frontend/             React + TypeScript + Vite analysis screen
 data/                 Fictitious balance sheet and demo data
 docs/                 Architecture, decisions, demo script, API contract (see Documentation)
@@ -30,7 +34,8 @@ CONTRIBUTING.md       Workflow and conventions
 
 ## Setup (Windows PowerShell)
 
-Python 3.11+ and Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10). From the repo root:
+Python 3.11+ (CI uses 3.11) and Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10).
+From the repo root:
 
 ```powershell
 python -m venv .venv
@@ -38,17 +43,21 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-rag.txt
 Copy-Item .env.example .env      # then fill in TOGETHER_API_KEY in .env
 cd frontend
-npm ci
+npm ci                           # installs exactly package-lock.json; npm install also works
 cd ..
 ```
 
-The analysis needs the key of the chosen provider in `.env`: `TOGETHER_API_KEY` (default) or,
-with `LLM_PROVIDER=groq`, `GROQ_KEY`. The fictitious example and saved analyses work without
-any key.
+`requirements-dev.txt` includes `requirements.txt` plus pytest, ruff and httpx;
+`requirements-rag.txt` includes `requirements.txt` plus `sentence-transformers` (see below).
+
+The analysis needs the key of the chosen provider in `.env`: `TOGETHER_API_KEY` (default
+provider) or, with the alternative provider `LLM_PROVIDER=groq`, `GROQ_KEY`. Loading a saved
+analysis (« Charger une analyse ») works without any key.
 
 ### LLM provider and models (JAR-02)
 
-`LLM_PROVIDER` chooses the provider: `together` (default) or `groq`. Only its key is required.
+`LLM_PROVIDER` chooses the provider: `together` (default) or `groq` (alternative provider). Only
+its key is required. Every role below runs on the chosen provider.
 Every model and `max_tokens` is set in `backend/config.py` and can be overridden in `.env`
 (all variables, with their default values: `.env.example`; details: docs/DECISIONS.md, D18).
 
@@ -63,7 +72,8 @@ Every model and `max_tokens` is set in `backend/config.py` and can be overridden
 
 `max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
 orchestrator, the research role and Synthèse, 2048 for the chat and for the final call of an
-agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). Groq keeps its values.
+agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). On Groq: 4096 for the
+agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat, 900 for the final call.
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 Durations are logged the same way: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
@@ -81,8 +91,9 @@ fictitious data.
 the agents' internal search (`rechercher_rag`).
 The multilingual model (about 470 MB) is downloaded on the first search:
 run one search before the demo so it is cached. The API (`python backend/api.py`)
-starts loading it in the background as soon as it starts, so the first search
-does not wait for it (about 23 s measured on 2026-12-01 with the model cached).
+starts loading it in the background as soon as it starts (about 25 s with the model
+cached; log line `rag_preload_done duration_ms=…`). A search that arrives before the
+preload ends waits for it, so start the API a minute before the first analysis.
 Once it is cached, set `JARVIS_EMBEDDINGS_OFFLINE=1` in `.env` (see `.env.example`):
 the model is then read from the local cache only, with no request to huggingface.co.
 The tests do not need it (they use a fake embedder).
@@ -104,7 +115,12 @@ cd frontend
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. Stop each terminal with `Ctrl+C`.
+Open http://127.0.0.1:5173. Stop each terminal with `Ctrl+C`. Vite listens on
+127.0.0.1:5173 only (`strictPort`: it stops instead of taking another port) and proxies
+`/api` to the API.
+
+To see the « Détails techniques » section (trace of the agents and tools), open
+http://127.0.0.1:5173/?debug=1. Without `?debug=1` it is not rendered at all.
 
 For the demo, a production build served the same way (same address, same proxy):
 
@@ -117,11 +133,11 @@ npm run preview
 Notes:
 
 - Use http://127.0.0.1:5173 or http://localhost:5173: the API refuses any other origin.
-- One analysis took about 3 minutes on the free Groq tier (8 000 tokens per minute); its
-  duration on Together is still to be measured (`llm_call` log lines). It is never retried
-  automatically. If the provider limit is reached, wait a moment and start it again
-  yourself, or click « Charger une analyse » in the top bar to show a saved analysis (no
-  model call).
+- One analysis takes about 2 minutes on Together (measured: about 100 to 130 s, about 21
+  model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17; docs/DECISIONS.md, D18). It
+  is never retried automatically. If the provider limit is reached, wait a moment and start
+  it again yourself, or click « Charger une analyse » in the top bar to show a saved
+  analysis (no model call).
 - The uploaded PDF is never written to disk. Its extracted text stays in the API memory
   until the next analysis, until another analysis is loaded, or until the API stops, so the
   chat can read it again. That text is sent to the LLM provider (Together, and through it the
@@ -139,8 +155,8 @@ Notes:
     welcome screen, the PDF is dropped in the large zone of the page, which has its own
     « Lancer l'analyse » button.
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
-    2 points forts et 2 actions proposées. »), with links to the three sections and the
-    « Interroger Jarvis » button on the right. While an analysis runs: the elapsed time.
+    2 points forts et 2 actions proposées. »), with links to the three sections. While an
+    analysis runs: the elapsed time.
 - **Analysis running**: one sentence in client words for what Jarvis does now (« Je lis votre
   bilan… », « Je consulte les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
@@ -162,13 +178,13 @@ Notes:
 
 ## Chat about the report
 
-Once results are shown, the « Interroger Jarvis » button (top band, right) opens a side panel
-that answers written questions about the analysis (French, text only, no streaming). The panel
-is not modal: on a wide screen (1 100 px or more) it becomes a third column and the report
-narrows; on a narrow screen it takes the whole screen. Closing it (button or Escape) keeps the
-conversation, the draft and a pending question; an answer that arrives while it is closed is
-signalled on the button. Details: docs/API_CONTRACT.md (« Chat about the
-finished analysis ») and docs/DECISIONS.md (D14).
+Once results are shown, the round « Interroger Jarvis » button (bottom right of the screen)
+opens a floating panel above it that answers written questions about the analysis (French,
+text only, no streaming). The panel is not modal: the note and the toolbar stay usable; below
+600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
+draft and a pending question; an answer that arrives while it is closed is signalled on the
+button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished
+analysis ») and docs/DECISIONS.md (D14).
 
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
   run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
@@ -219,7 +235,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 1077 tests, no network
+.\.venv\Scripts\python.exe -m pytest -q     # 1170 tests, no network, no key
 cd frontend
 npm run lint
 npm run build
@@ -228,21 +244,27 @@ cd ..
 
 Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regenerates `data\bilan.pdf` (`--check` only compares, 0 = up to date).
 
-Live end-to-end check with the real Groq model (uses Groq quota, not updated for Together):
+Live end-to-end check, only with the alternative provider Groq (needs `GROQ_KEY`, uses Groq
+quota; the script is not updated for Together):
 `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf`.
+With Together, run a real analysis from the React screen and read the `llm_call` and
+`analysis_done` log lines of the API terminal.
 
 ## CI
 
-GitHub Actions runs on every PR to `develop` and `main`: ruff (lint), pytest, frontend
-build (`npm ci && npm run build`) and a secrets scan (gitleaks).
+GitHub Actions runs on every PR and every push to `develop` and `main`: ruff (lint), pytest
+(Python 3.11, `requirements-dev.txt`, no embeddings model), frontend build
+(`npm ci && npm run build`, Node 20) and a secrets scan (gitleaks).
 
 ## Decisions
 
 All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 
-- LLM provider: Together AI by default, Groq still possible (`LLM_PROVIDER`), one model per
-  role, streamed calls, fallback model (D18). Speech and dictation models are configured;
-  their endpoints come with the next tickets.
+- LLM provider: Together AI by default, Groq as the alternative provider (`LLM_PROVIDER`),
+  one model per role, streamed calls, fallback model (D18). Speech and dictation models are
+  configured; their endpoints come with the next tickets.
+- The code, not the model, gives the Benchmark agent the revenue N and writes the « Limites »
+  section; the technical trace is hidden unless `?debug=1` (D20).
 - React screen: a thin FastAPI layer over the existing analysis code, local only
   (127.0.0.1, CORS and Origin limited to the local frontend, `X-Jarvis` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.

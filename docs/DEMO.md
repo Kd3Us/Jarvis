@@ -1,145 +1,157 @@
-# Démo de 5 minutes
+# 5-minute demo
 
-Deux rôles : **Pilote** (clique) et **Voix** (parle). Une seule personne peut tenir les deux.
-Toutes les commandes se lancent dans Windows PowerShell, depuis la racine du repo.
-Architecture : [ARCHITECTURE.md](ARCHITECTURE.md). Choix : [DECISIONS.md](DECISIONS.md).
-Depuis JAR-02, le fournisseur par défaut est Together AI (clé `TOGETHER_API_KEY` ; Groq reste
-possible avec `LLM_PROVIDER=groq` et `GROQ_KEY`) : les mentions de Groq ci-dessous décrivent
-l'état précédent, en attendant la mise à jour de ce script.
+Two roles: **Pilot** (clicks) and **Voice** (speaks). One person can do both.
+Every command runs in Windows PowerShell, from the repo root.
+Architecture: [ARCHITECTURE.md](ARCHITECTURE.md). Decisions: [DECISIONS.md](DECISIONS.md).
+Provider: Together AI (default, key `TOGETHER_API_KEY`). Spoken lines (« … ») and screen labels
+stay in French, as on screen.
 
-## 1. Liste de vérification (la veille, puis 15 minutes avant)
+## 1. Checklist (the day before, then 15 minutes before)
 
-La veille :
+The day before:
 
-- [ ] `.\.venv\Scripts\python.exe -m ruff check .` et `.\.venv\Scripts\python.exe -m pytest -q`
-      passent (854 tests).
-- [ ] **Analyse de secours prête** : une analyse réussie de `data\bilan.pdf`, enregistrée
-      hors du repo dans `..\analyse_demo.json`. **À refaire avec le nouveau bilan de Mirabel
-      Équipements (MVP-21)** : une analyse enregistrée avec l'ancien bilan (Orion Logistique)
-      ne correspond plus au PDF déposé. Elle consomme du quota :
-      `.\.venv\Scripts\python.exe backend\try_orchestrator.py --document data\bilan.pdf --save ..\analyse_demo.json`
-      (ou bouton « Enregistrer l'analyse » de la barre du haut, puis déplacer le fichier).
-- [ ] La relire : `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
-- [ ] Vérifier que l'écran Streamlit démarre (section 3).
-- [ ] Le modèle d'embeddings de `rechercher_rag` est en cache (README, « Setup ») : sinon la
-      première recherche le télécharge (environ 470 Mo).
+- [ ] `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m pytest -q`
+      pass (1170 tests).
+- [ ] **Backup analysis ready**: a successful analysis of `data\bilan.pdf` (Mirabel Équipements,
+      MVP-21), saved outside the repo as `..\analyse_demo.json`, plus a spare copy
+      (e.g. `..\analyse_demo_copie.json`). An analysis saved with the old balance sheet (Orion
+      Logistique) no longer matches the uploaded PDF. To make it: run a real analysis from the
+      React screen (about 2 minutes, Together credits), click « Enregistrer l'analyse » in the
+      top bar, then move the downloaded `analyse_jarvis.json`. (`try_orchestrator.py --save`
+      runs only on the alternative provider Groq.)
+- [ ] Read it back without key or network:
+      `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
+- [ ] Check that the Streamlit screen starts (section 3).
+- [ ] The embeddings model of `rechercher_rag` is cached (README, « Setup »): otherwise the
+      first search downloads it (about 470 MB).
+- [ ] Enough Together credits (one analysis costs about $0.13 to $0.17; HTTP 402 when they run out).
 
-15 minutes avant :
+15 minutes before:
 
-- [ ] `GROQ_KEY` est rempli dans `.env`. Ne jamais ouvrir ce fichier à l'écran.
-- [ ] Construire l'écran : `cd frontend`, `npm run build`, `cd ..`.
-- [ ] Terminal 1 : `.\.venv\Scripts\python.exe backend\api.py`. Le redémarrer efface
-      l'analyse précédente gardée en mémoire.
-- [ ] Terminal 2 : `cd frontend`, puis `npm run preview`.
-- [ ] Ouvrir http://127.0.0.1:5173 : l'écran affiche « Analyse du bilan d'une entreprise ».
-      Pour montrer la trace à 3:55 sans recharger, ouvrir plutôt http://127.0.0.1:5173/?debug=1 :
-      « Détails techniques » n'apparaît qu'avec ce paramètre.
-- [ ] `data\bilan.pdf` est prêt dans l'explorateur de fichiers, pour le glisser.
-- [ ] `docs\ARCHITECTURE.md` est ouvert sur GitHub dans un autre onglet (schéma).
-- [ ] Aucune analyse réelle ni question au chat dans les 2 minutes précédentes (quota par minute).
-- [ ] La question de chat du script est la première suggestion du panneau : « Quel est le
-      point le plus préoccupant, et d'où vient son chiffre ? » (rien à coller).
-- [ ] Zoom du navigateur réglé pour le projecteur. Notifications coupées.
+- [ ] `TOGETHER_API_KEY` is filled in `.env`. Never open that file on screen.
+- [ ] Build the screen: `cd frontend`, `npm run build`, `cd ..`.
+- [ ] Terminal 1: `.\.venv\Scripts\python.exe backend\api.py`, at least one minute before the
+      demo: it preloads the embeddings model in the background (about 25 s). Restarting it
+      clears the previous analysis kept in memory.
+- [ ] Terminal 2: `cd frontend`, then `npm run preview`.
+- [ ] Open http://127.0.0.1:5173/?debug=1: the welcome screen shows « Votre bilan parle. Jarvis
+      vous l'explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
+      reloading; without it, that section does not exist.
+- [ ] `data\bilan.pdf` is ready in the file explorer, to drag it.
+- [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
+- [ ] The chat question of the script is the first suggestion of the panel: « Quel est le
+      point le plus préoccupant, et d'où vient son chiffre ? » (nothing to paste).
+- [ ] Browser zoom set for the projector. Notifications off.
 
 ## 2. Script
 
-| Temps | Pilote | Voix |
+An analysis takes about 2 minutes (100 to 130 s measured, [D18](DECISIONS.md#d18-together-ai-as-default-provider-one-model-per-role-streamed-calls)):
+launched at 0:35, it is usually done between 2:15 and 2:45.
+
+| Time | Pilot | Voice |
 |---|---|---|
-| 0:00 | Écran d'accueil affiché. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Glisse `data\bilan.pdf` dans la grande zone « Glissez le PDF du bilan ici », clique **Lancer l'analyse** juste en dessous. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
-| 0:45 | Montre l'écran « Analyse en cours » : chrono à droite du bandeau, la phrase « En ce moment » (« Je lis votre bilan… », « Je calcule vos ratios financiers… »), puis les étapes terminées, cochées. Elle suit les vrais événements de l'API, rien n'est annoncé à l'avance. | « Cela prend en général entre 2 et 3 minutes. L'écran dit ce que Jarvis fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
-| 1:00 | Bascule sur l'onglet `ARCHITECTURE.md`, schéma 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
-| 2:00 | Reste sur l'onglet, section 5 « Garde-fous ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
-| 2:45 | Revient sur l'écran Jarvis. Attend la fin. | « Seul l'agent Interne tourne encore sur des données fictives : regardez comment le code le signale. Benchmark, lui, compare aux ratios réels de l'INPI-BCE. Ils datent de l'exercice le plus récent retenu dans la source, 2021 lors de nos essais : la comparaison reste indicative. » |
-| ~3:30 | Résultats affichés. Montre le titre du bandeau (il ne fait que compter les constats), puis « Synthèse et limites » sous les trois sections. | « Trois sections, puis les limites. Cette section est écrite par le code à partir de l'état réel de l'analyse, pas par le modèle. Sa dernière phrase signale les données fictives. » |
-| 3:45 | Montre la source d'un constat de Bilan. Puis un constat d'Interne avec le petit badge « Fictif » (survol : « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source : le document et la partie lue. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
-| 3:55 | « Détails techniques » n'apparaît qu'avec `?debug=1` dans l'adresse : si besoin, ajoute-le (http://127.0.0.1:5173/?debug=1) et recharge, l'API garde l'analyse. En bas de la note, déplie **Détails techniques**, puis montre la **Trace des agents et des outils** (voir 2.1) et une ligne `calculer` de Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
-| 4:10 | Dans la barre du bas « Votre accord est requis pour générer le rapport », clique **Approuver et générer** : la barre affiche « Approuvé » et le bouton **Télécharger le rapport (Markdown)**. Clique-le. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
-| 4:25 | Clique **Interroger Jarvis**, à droite dans le bandeau du haut : le panneau s'ouvre à droite, le rapport reste lisible. Clique la première question suggérée, appuie sur Entrée (voir 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
-| ~4:45 | Montre la réponse et la source entre parenthèses. | « Citer ses sources et dire quand une information manque, c'est son prompt qui le demande, le code ne le vérifie pas. Ce que le code garantit, c'est qu'il ne touche à rien. » |
-| 4:55 | Fin. | « Questions ? » |
+| 0:00 | Welcome screen. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
+| 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
+| 0:45 | Shows the « Analyse en cours » screen: timer on the right of the band, the « En ce moment » sentence (« Je lis votre bilan… », « Je consulte les données internes… »), then the finished steps, ticked. It follows the real progress events of the API (`progress`, with the tools the model asked for); nothing is announced in advance. | « Cela prend environ deux minutes. L'écran dit ce que Jarvis fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
+| 1:00 | Switches to the `ARCHITECTURE.md` tab, diagram 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
+| 2:00 | Stays on the tab, section 5 « Guardrails ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé, et la section Limites est écrite par le code. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
+| 2:45 | Back on the Jarvis screen. The results are usually there; otherwise waits (fallback plan if nothing at 3:15). | « Seul l'agent Interne tourne sur des données fictives : regardez comment le code le signale. Benchmark, lui, compare aux ratios réels de l'INPI-BCE, publiés sur data.economie.gouv.fr. Le chiffre d'affaires qui choisit la tranche de comparaison est transmis par le code, pas deviné par le modèle. Ces ratios datent de l'exercice le plus récent retenu dans la source, 2021 lors de nos essais : la comparaison reste indicative. » |
+| ~3:20 | Results shown. Shows the title of the band (it only counts the findings), then « Synthèse et limites » under the three sections. | « Trois sections, puis les limites. Cette section est écrite par le code à partir de l'état réel de l'analyse, pas par le modèle. Sa dernière phrase signale les données fictives. » |
+| 3:45 | Shows the source of a Bilan finding. Then an Interne finding with the small « Fictif » badge (hover: « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source : le document et la partie lue. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
+| 3:55 | « Détails techniques » exists only with `?debug=1` in the address: if needed, add it (http://127.0.0.1:5173/?debug=1) and reload, the API keeps the analysis. At the bottom of the note, opens **Détails techniques**, then shows the **Trace des agents et des outils** (see 2.1) and a `calculer` line of Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
+| 4:10 | In the bottom bar « Votre accord est requis pour générer le rapport », clicks **Approuver et générer**: the bar shows « Approuvé » and the **Télécharger le rapport (Markdown)** button. Clicks it. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
+| 4:25 | Clicks the round **Interroger Jarvis** button at the bottom right: the panel opens above it, the note stays usable. Clicks the first suggested question, presses Enter (see 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
+| ~4:45 | Shows the answer and the source in parentheses. | « Citer ses sources et dire quand une information manque, c'est son prompt qui le demande, le code ne le vérifie pas. Ce que le code garantit, c'est qu'il ne touche à rien. » |
+| 4:55 | End. | « Questions ? » |
 
-### 2.1 Quoi montrer dans la trace
+### 2.1 What to show in the trace
 
-La trace n'est visible qu'en ajoutant `?debug=1` à l'adresse (http://127.0.0.1:5173/?debug=1),
-dans « Détails techniques », en bas de la note. Sans ce paramètre, l'écran n'en montre rien.
+The trace is visible only with `?debug=1` in the address (http://127.0.0.1:5173/?debug=1),
+in « Détails techniques », at the bottom of the note. Without it, the screen shows nothing of it.
 
-- Chaque ligne est écrite **à la fin** de son appel : les outils d'un agent apparaissent
-  avant la ligne `orchestrateur` / `agent_<nom>` qui l'a lancé.
-- Lignes `bilan` : `lire_document` (lecture du PDF), plusieurs `calculer`, puis
-  `enregistrer_constats`. Cela prouve que l'agent choisit et enchaîne ses outils.
-- Colonne « Arguments » des lignes `calculer` : les formules réellement calculées par l'outil.
-  Ne pas affirmer qu'un chiffre ou une formule affichés ailleurs viennent de `calculer` :
-  seules ces lignes le prouvent. En exécution réelle, un ratio a été calculé sans l'outil
-  ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles)).
-- Lignes `orchestrateur` : `agent_bilan`, `agent_interne`, `agent_benchmark` (toujours après
-  le résultat de `agent_bilan`), `agent_synthese`. Cela prouve que c'est l'orchestrateur qui
-  délègue.
-- Lignes `benchmark` : `lire_activite`, puis `lire_reference_secteur` avec le code NAF proposé
-  (46.69C attendu pour Mirabel). Source attendue des constats : « Ratios INPI-BCE par secteur,
-  data.economie.gouv.fr, classe NAF 4669, exercice AAAA, CA 2M-10M, N entreprises ». Sans
-  réseau, le résultat de l'outil indique `disponible: false` : Benchmark n'enregistre aucun
-  constat et le dit (pas de repli fictif).
-- Ligne `synthese` / `exporter_rapport` avec l'événement `en attente` : l'export n'a pas été
-  exécuté. Après l'approbation, une ligne `approuvée` s'ajoute.
-- Une ligne `erreur`, si elle apparaît (listée en tête des « Détails techniques », avec `?debug=1`, jamais en
-  alerte en haut de la note) : l'erreur a été renvoyée au modèle, qui a continué. Ce n'est
-  pas un plantage. Si l'analyse est vraiment incomplète, l'avis « Analyse partielle »
-  s'affiche en haut.
-- Le résumé de la trace donne le nombre d'appels au modèle et de tokens.
+- Each line is written **at the end** of its call: the tools of an agent appear before the
+  `orchestrateur` / `agent_<nom>` line that launched it.
+- `bilan` lines: `lire_document` (reading the PDF), several `calculer`, then
+  `enregistrer_constats`. It shows that the agent chooses and chains its tools.
+- « Arguments » column of the `calculer` lines: the formulas really computed by the tool.
+  Do not claim that a figure or formula shown elsewhere comes from `calculer`: only these
+  lines prove it. In a real run, a ratio was once computed without the tool
+  ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-current-limits)).
+- `orchestrateur` lines: `agent_bilan`, `agent_interne`, `agent_benchmark` (after the result
+  of `agent_bilan`), `agent_synthese`. It shows that the orchestrator delegates.
+- `benchmark` lines: `lire_activite`, then `lire_reference_secteur` with the proposed NAF code
+  (46.69C expected for Mirabel) and the revenue N given by the code. Expected source of the
+  findings: « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice
+  AAAA, CA 2M-10M, N entreprises ». Without network, the tool result says `disponible: false`:
+  Benchmark records no finding and says so (no fictitious fallback).
+- `synthese` / `exporter_rapport` line with the event `en attente`: the export was not run.
+  After the approval, an `approuvée` line is added.
+- An `erreur` line, if any (listed at the top of « Détails techniques », never as an alert at
+  the top of the note): the error went back to the model, which went on. It is not a crash.
+  If the analysis is really incomplete, the « Analyse partielle » notice shows at the top.
+- The summary of the trace gives the number of steps, model calls and tokens.
 
-### 2.2 La séquence de chat
+### 2.2 The chat sequence
 
-- La question suggérée se répond avec le compte rendu seul, sans outil : c'est la moins
-  coûteuse en tokens. Ne pas demander de relire le PDF ni de chercher dans les notes en démo.
-- Cliquer une suggestion remplit le champ sans envoyer : c'est Entrée qui envoie.
-- Sur le projecteur, si la largeur affichée est sous 1 100 px, le panneau prend tout l'écran :
-  le fermer (bouton ✕ ou Échap) pour revenir au rapport, la conversation est gardée.
-- Si le panneau est fermé quand la réponse arrive, le bouton affiche le tampon « Réponse prête ».
-- L'écran affiche « Jarvis réfléchit… » pendant l'attente. Juste après l'analyse, le quota
-  Groq peut ralentir la réponse : le SDK réessaie au plus 2 fois, puis l'écran affiche
-  « Service très sollicité ». La question reste dans le champ.
-- Pas de réponse à 4:50, ou bannière « Service très sollicité » : dire « le service d'analyse
-  est très sollicité en ce moment, on reprendra la question après », et conclure. Ne pas renvoyer la question pendant la démo.
-- Pendant la question, « Lancer l'analyse », les chargements et la validation sont grisés :
-  c'est voulu (une seule action à la fois).
+- The suggested question is answered from the report alone, without a tool: it is the
+  cheapest in tokens. Do not ask to reread the PDF or to search the notes during the demo.
+- Clicking a suggestion fills the field without sending: Enter sends.
+- The panel floats above the button (it takes the whole width only below 600 px). Close it
+  (✕ button or Escape) to see the whole note again: the conversation is kept.
+- If the panel is closed when the answer arrives, the button shows « Réponse prête ».
+- The screen shows « Jarvis réfléchit… » while waiting. If the provider is overloaded, it
+  retries at most 2 times, then the screen shows « Service très sollicité ». The question
+  stays in the field.
+- No answer at 4:50, or « Service très sollicité » banner: say « le service d'analyse est très
+  sollicité en ce moment, on reprendra la question après », and conclude. Do not resend the
+  question during the demo.
+- During the question, « Lancer l'analyse », loading and validation are greyed out: on
+  purpose (one action at a time).
 
-### 2.3 Questions probables
+### 2.3 Likely questions
 
-- **« Où est la preuve qu'il n'y a pas de pipeline ? »** `run_analysis` appelle une seule
-  fois l'orchestrateur, et les agents sont des outils (`AgentTool`, `orchestrator.py`).
-  Voir [ARCHITECTURE.md §4](ARCHITECTURE.md#4-pourquoi-cest-agentique).
-- **« Et si le modèle invente ? »** Une source est obligatoire, mais son exactitude n'est
-  pas vérifiée par le code. Les limites sont listées dans
-  [ARCHITECTURE.md §6](ARCHITECTURE.md#6-limites-actuelles).
-- **« Où partent les données du bilan ? »** Le PDF n'est jamais écrit sur disque. Son texte
-  extrait reste en mémoire de l'API jusqu'à la prochaine analyse (pour le chat), et il est
-  envoyé au service d'analyse pour l'analyse, puis à chaque relecture par le chat. Les données de démo sont fictives. Voir [DECISIONS.md D7](DECISIONS.md#d7-documents-gardés-en-mémoire-limites-de-taille-et-de-pages).
-- **« Le chat peut-il valider l'export ? »** Non, et c'est garanti par le code : son registre
-  ne contient que trois outils de lecture ([DECISIONS.md D14](DECISIONS.md#d14-chat-texte-sur-le-compte-rendu-en-lecture-seule)).
-- **« Les défauts connus ? »** Ils sont listés dans la même section : défauts de l'agent
-  Bilan, données fictives, limites du chat.
+- **« Où est la preuve qu'il n'y a pas de pipeline ? »** `run_analysis` calls the orchestrator
+  once, and the agents are tools (`AgentTool`, `orchestrator.py`).
+  See [ARCHITECTURE.md §4](ARCHITECTURE.md#4-why-it-is-agentic).
+- **« Et si le modèle invente ? »** A source is required, but the code does not check that it
+  is right. The limits are listed in [ARCHITECTURE.md §6](ARCHITECTURE.md#6-current-limits).
+- **« D'où vient le chiffre d'affaires de la comparaison ? »** The code reads it from the
+  growth formula of a Bilan finding (fallback: the shared denominator of its ratio
+  formulas); nothing found, no comparison, and « Limites » says so
+  ([DECISIONS.md D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)).
+- **« Où partent les données du bilan ? »** The PDF is never written to disk. Its extracted
+  text stays in the API memory until the next analysis (for the chat), and it is sent to
+  Together (and, for a passthrough model, to the host of that model) for the analysis, then
+  each time the chat rereads it. The demo data is fictitious. See
+  [DECISIONS.md D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits).
+- **« Combien ça coûte ? »** About 2 minutes, about 21 model calls, 70 000 to 95 000 tokens,
+  about $0.13 to $0.17 per analysis (D18).
+- **« Le chat peut-il valider l'export ? »** No, and the code guarantees it: its registry holds
+  only three read tools ([DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report)).
+- **« Les défauts connus ? »** Listed in the same section: Bilan agent defects, fictitious
+  data, chat limits.
 
-## 3. Plan de secours
+## 3. Fallback plan
 
-À utiliser dans cet ordre, dès que l'un des cas suivants se présente : la bannière « Service
-très sollicité » (quota Groq), l'analyse pas finie à 3:45, ou une erreur affichée. Les
-panneaux d'erreur de quota, de crédit ou d'accès ont aussi un bouton **Ouvrir une analyse
-enregistrée**, qui fait la même chose que l'étape 1.
+Use it in this order as soon as one of these happens: the « Service très sollicité » banner,
+the analysis not finished at 3:15, or an error shown. The error panels for quota, credit,
+access, unknown model or refused key also have an **Ouvrir une analyse enregistrée** button,
+which does the same as step 1.
 
-1. **Analyse enregistrée** : dans la barre du haut, cliquer **Charger une analyse** et
-   choisir `..\analyse_demo.json`. Dire : « Voici la même analyse, enregistrée
-   hier. La mention "Analyse enregistrée", en haut, le signale, et aucun appel au modèle n'a lieu. »
-   La validation est de nouveau « en attente » dans la barre du bas : Approuver, puis
-   Télécharger le rapport, comme dans le script. Le chat marche aussi sur une analyse rechargée, mais il appelle
-   Groq et ne peut pas relire le PDF : si le quota est le problème, sauter la séquence de chat.
-2. **Exemple fictif**, si le fichier manque : bouton **Exemple fictif** de la barre du haut
-   (ou **Essayer avec l'exemple fictif** sur l'écran d'accueil). Il
-   ne montre que des constats fictifs. Le dire.
-3. **Écran Streamlit**, si l'écran React ou l'API ne répond pas. Il ne passe pas par l'API.
-   Dans un nouveau terminal, à la racine du repo :
+1. **Saved analysis (plan B)**: in the top bar, click **Charger une analyse** and choose
+   `..\analyse_demo.json`. Say: « Voici la même analyse, enregistrée hier. La mention
+   "Analyse enregistrée", en haut, le signale, et aucun appel au modèle n'a lieu. »
+   The validation is « en attente » again in the bottom bar: Approuver, then Télécharger le
+   rapport, as in the script. The chat also works on a reloaded analysis, but it calls the
+   provider and cannot reread the PDF: if the provider is the problem, skip the chat sequence.
+2. **Spare copy**, if `..\analyse_demo.json` is missing or refused: **Charger une analyse**
+   again with the spare copy (`..\analyse_demo_copie.json`). The React screen no longer has
+   an « Exemple fictif » button.
+3. **Streamlit screen**, if the React screen or the API does not answer. It does not go through
+   the API. In a new terminal, at the repo root:
    `.\.venv\Scripts\python.exe -m streamlit run backend\app.py`.
-   Dans la colonne « Analyse enregistrée », déposer `..\analyse_demo.json`, ou cliquer
-   « Essayer avec l'exemple fictif ». Puis « Validation humaine », **Approuver**, et
-   **Télécharger le rapport (Markdown)**. La trace est dans l'onglet dépliable « Trace :
-   agents et outils appelés, dans l'ordre ».
+   In the « Analyse enregistrée » column, drop `..\analyse_demo.json`. Last resort, with no
+   saved file at all: « Essayer avec l'exemple fictif » (only fictitious findings, and an
+   outdated trace: say it). Then « Validation humaine », **Approuver**, and
+   **Télécharger le rapport (Markdown)**. The trace is in the expander « Trace : agents et
+   outils appelés, dans l'ordre ».
