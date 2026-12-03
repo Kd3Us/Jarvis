@@ -6,8 +6,8 @@ import type { ChatReply, ChatState, View } from './types'
 export const REPORT_URL = '/api/analysis/report'
 export const SAVED_FILE_URL = '/api/analysis/saved-file'
 
-const API_DOWN_MESSAGE =
-  "L'API Jarvis ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page."
+// Never shown as is: the screen shows the text of the dictionary for the code « api_down » (errors.ts)
+const API_DOWN_MESSAGE = 'The Jarvis API is not responding.'
 
 export class ApiError extends Error {
   readonly status: number

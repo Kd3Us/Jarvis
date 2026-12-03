@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { analysisError } from '../errors'
 import { headline, inReadingOrder, sectionId } from '../format'
-import { SECTION_TITLE } from '../labels'
+import type { Dictionary } from '../i18n/dictionary'
+import { useT } from '../i18n/useT'
+import { sectionTitle } from '../labels'
 import type { Result, View } from '../types'
 import { Answer } from './Answer'
 import { Findings } from './Findings'
@@ -10,18 +12,20 @@ import { Trace } from './Trace'
 
 const QUOTA_WAIT_SECONDS = 60
 
-function sourceLabel(view: View, result: Result): string {
-  const names = result.documents.map((d) => `${d.name} (${d.pages} page${d.pages > 1 ? 's' : ''})`)
+function sourceLabel(view: View, result: Result, t: Dictionary): string {
+  const names = result.documents.map((d) => `${d.name} (${t.results.pages(d.pages)})`)
   if (names.length > 0) return names.join(', ')
   if (view.document) return view.document.name
-  return result.saved ? 'analyse enregistrée, sans document joint' : 'aucun document'
+  return result.saved ? t.results.savedNoDocument : t.results.noDocument
 }
 
-// « Analyse enregistrée le … : … »: the band already says « Analyse enregistrée », keep the rest
-function savedDetail(notice: string | null): string {
-  const fallback = 'résultat rechargé, ce n’est pas une nouvelle analyse'
+// « Analyse enregistrée le … : … » (server text, French): the band already says « Saved analysis »,
+// keep the rest
+function savedDetail(notice: string | null, t: Dictionary): { text: string; fromServer: boolean } {
+  const fallback = { text: t.results.savedFallback, fromServer: false }
   if (!notice) return fallback
-  return notice.replace(/^Analyse enregistrée\s+/, '').replace(/\.\s*$/, '') || fallback
+  const detail = notice.replace(/^Analyse enregistrée\s+/, '').replace(/\.\s*$/, '')
+  return detail ? { text: detail, fromServer: true } : fallback
 }
 
 function findingCount(result: Result): number {
@@ -36,29 +40,34 @@ interface HeroProps {
 }
 
 export function ResultsHero({ view, result }: HeroProps) {
+  const { t } = useT()
   const error = result.error
   const count = findingCount(result)
-  const title = error ? analysisError(error.code, error.message).title : headline(result.groups)
+  const title = error ? analysisError(error.code, error.message, t).title : headline(result.groups, t)
+  const saved = savedDetail(result.saved_notice, t)
   return (
     <div className="hero">
       <p className="hero__meta">
         {result.saved && (
           <span>
-            <strong>Analyse enregistrée</strong> {savedDetail(result.saved_notice)}. Résultat rechargé tel quel.
+            <strong>{t.results.savedTitle}</strong>{' '}
+            <span lang={saved.fromServer ? 'fr' : undefined}>{saved.text}</span>. {t.results.savedTail}
           </span>
         )}
         <span>
-          Document analysé : <strong>{sourceLabel(view, result)}</strong>
+          {t.results.analysedDocument} <strong>{sourceLabel(view, result, t)}</strong>
         </span>
       </p>
       <h1 className="hero__title">{title}</h1>
-      {error && count > 0 && <p className="hero__lead">Avant l’arrêt : {headline(result.groups).toLowerCase()}</p>}
+      {error && count > 0 && (
+        <p className="hero__lead">{t.results.beforeStop} {headline(result.groups, t).toLowerCase()}</p>
+      )}
       {(!error || count > 0) && (
-        <ul className="toc" aria-label="Aller à une section">
+        <ul className="toc" aria-label={t.results.tocLabel}>
           {inReadingOrder(result.groups).map((group) => (
             <li key={group.type}>
               <a href={`#${sectionId(group.type)}`} className={`toc__link toc__link--${group.type}`}>
-                <b>{group.findings.length}</b> {SECTION_TITLE[group.type]}
+                <b>{group.findings.length}</b> {sectionTitle(t, group.type)}
               </a>
             </li>
           ))}
@@ -90,20 +99,21 @@ interface ErrorPanelProps {
 
 // One panel per error code (errors.ts): a readable title, what happened, what to do
 function ErrorPanel({ code, message, canRetry, onRetry, onPickSaved }: ErrorPanelProps) {
-  const text = analysisError(code, message)
+  const { t } = useT()
+  const text = analysisError(code, message, t)
   const warning = text.retry === 'countdown'
   const retryButton = (left: number) => (
     <>
       <button type="button" className="button button--primary" disabled={left > 0 || !canRetry} onClick={onRetry}>
-        {left > 0 ? `Relancer possible dans ${left} s` : 'Relancer l’analyse'}
+        {left > 0 ? t.results.retryIn(left) : t.results.retry}
       </button>
-      {!canRetry && left <= 0 && <span className="muted small">Redéposez le PDF pour relancer.</span>}
+      {!canRetry && left <= 0 && <span className="muted small">{t.results.dropAgain}</span>}
     </>
   )
   return (
     <div className={`notice ${warning ? 'notice--warning' : 'notice--error'}`} role="alert">
       <h2 className="notice__title">{text.title}</h2>
-      <p>{text.message}</p>
+      <p lang={text.fromServer ? 'fr' : undefined}>{text.message}</p>
       {text.help && <p>{text.help}</p>}
       {(text.retry !== 'none' || text.offerSaved) && (
         <div className="notice__actions">
@@ -111,7 +121,7 @@ function ErrorPanel({ code, message, canRetry, onRetry, onPickSaved }: ErrorPane
           {text.retry === 'now' && retryButton(0)}
           {text.offerSaved && (
             <button type="button" className="button" onClick={onPickSaved}>
-              Ouvrir une analyse enregistrée
+              {t.results.openSaved}
             </button>
           )}
         </div>
@@ -128,8 +138,9 @@ interface AlertProps {
   onPickSaved: () => void
 }
 
-// Tool errors the agents got past are not alerts: they stay in « Détails techniques ».
+// Tool errors the agents got past are not alerts: they stay in « Technical details ».
 export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: AlertProps) {
+  const { t } = useT()
   const error = result.error
   return (
     <>
@@ -139,11 +150,8 @@ export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: 
       )}
       {!error && result.incomplete && (
         <div className="notice notice--warning" role="status">
-          <p className="notice__title">Analyse partielle</p>
-          <p>
-            Une partie de l’analyse n’a pas pu aller au bout. Les constats affichés restent sourcés ;
-            d’autres peuvent manquer. Vous pouvez relancer l’analyse.
-          </p>
+          <p className="notice__title">{t.results.partialTitle}</p>
+          <p>{t.results.partialText}</p>
         </div>
       )}
     </>
@@ -152,13 +160,14 @@ export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: 
 
 // --- Body: the three sections, the synthesis, the trace ---------------------------------------
 
-// « Détails techniques » only with ?debug=1 in the address (support, technical demo).
+// « Technical details » only with ?debug=1 in the address (support, technical demo).
 // Without it nothing is rendered: no block, no empty space, no mention.
 function debugMode(): boolean {
   return new URLSearchParams(window.location.search).get('debug') === '1'
 }
 
 export function Results({ result }: { result: Result }) {
+  const { t } = useT()
   const error = result.error
   const count = findingCount(result)
   return (
@@ -168,7 +177,9 @@ export function Results({ result }: { result: Result }) {
       {/* On error the answer is the error message itself, already shown above */}
       {!error && (
         <section className="synthesis" aria-labelledby="synthesis-title">
-          <h2 id="synthesis-title" className="section-title">Synthèse et limites</h2>
+          <h2 id="synthesis-title" className="section-title">{t.results.synthesis}</h2>
+          {/* English only: the summary below is written by the agents, in French */}
+          {t.app.contentNotice && <p className="muted small">{t.app.contentNotice}</p>}
           <Answer text={result.answer} />
         </section>
       )}

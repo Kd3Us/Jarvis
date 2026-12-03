@@ -2,6 +2,8 @@
 // Only our own structure is read: « ## » titles and « - » list items.
 // Nothing becomes a link, an image or HTML: React renders every string as text.
 
+import { useT } from '../i18n/useT'
+
 type Block =
   | { kind: 'title'; text: string }
   | { kind: 'list'; items: string[] }
@@ -24,11 +26,13 @@ function parse(answer: string): Block[] {
   return blocks
 }
 
+// The text comes from the backend (agents, fixed « Limites » sentences), in French: lang="fr"
 export function Answer({ text }: { text: string }) {
+  const { t } = useT()
   const blocks = parse(text)
-  if (blocks.length === 0) return <p className="muted">Pas de synthèse.</p>
+  if (blocks.length === 0) return <p className="muted">{t.answer.empty}</p>
   return (
-    <div className="answer">
+    <div className="answer" lang="fr">
       {blocks.map((block, i) => {
         if (block.kind === 'title') return <h3 key={i}>{block.text}</h3>
         if (block.kind === 'list')

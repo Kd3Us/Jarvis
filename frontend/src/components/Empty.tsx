@@ -1,12 +1,9 @@
-import { SIGN_LABEL } from '../labels'
+import { useT } from '../i18n/useT'
+import { signLabel } from '../labels'
 import { DropZone } from './DropZone'
 import { Sign } from './Sign'
 
-const LEGEND = [
-  { type: 'mauvais', text: 'Ce qui va mal' },
-  { type: 'bon', text: 'Ce qui va bien' },
-  { type: 'action', text: 'Ce qu’il faut faire' },
-] as const
+const LEGEND = ['mauvais', 'bon', 'action'] as const
 
 function ArrowIcon() {
   return (
@@ -18,32 +15,30 @@ function ArrowIcon() {
 }
 
 export function EmptyHero() {
+  const { t } = useT()
   return (
     <div className="hero hero--welcome">
       {/* 1. Title and introduction text */}
       <div>
         <p className="kicker">
           <span className="kicker__dot" aria-hidden="true" />
-          Dossier d’analyse · 01
+          {t.empty.kicker}
         </p>
         <h1 className="hero__title hero__title--big">
-          Votre bilan parle.
-          <span className="hero__accent">Jarvis vous l’explique.</span>
+          {t.empty.title}
+          <span className="hero__accent">{t.empty.titleAccent}</span>
         </h1>
-        <p className="hero__lead">
-          Chaque constat est accompagné de sa source, et de son chiffre et sa formule quand ils existent.
-          Vous gardez la main avant l’export du rapport.
-        </p>
+        <p className="hero__lead">{t.empty.lead}</p>
       </div>
 
       {/* 2. « La méthode Jarvis » box (wide screen only) */}
       <aside className="method hero__aside">
-        <p className="method__label">La méthode Jarvis</p>
-        <p className="method__quote">« Pas de conclusion sans preuve. »</p>
+        <p className="method__label">{t.empty.methodLabel}</p>
+        <p className="method__quote">{t.empty.methodQuote}</p>
         <ul className="method__list">
-          <li>Source identifiée</li>
-          <li>Calcul explicité</li>
-          <li>Décision validée</li>
+          {t.empty.methodList.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
         </ul>
       </aside>
     </div>
@@ -59,36 +54,37 @@ interface Props {
 }
 
 export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
+  const { t } = useT()
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title" className="visually-hidden">Déposer le bilan</h2>
+      <h2 id="welcome-title" className="visually-hidden">{t.empty.heading}</h2>
 
       {/* 1. The upload card */}
       <div className="sheet">
         <div className="sheet__head">
           <p className="sheet__step">
-            <span className="sheet__num">ÉTAPE 01</span>
-            <span className="sheet__name">Document source</span>
+            <span className="sheet__num">{t.empty.step}</span>
+            <span className="sheet__name">{t.empty.stepName}</span>
           </p>
           <p className="sheet__tag">PDF</p>
         </div>
         <DropZone variant="large" file={file} disabled={busy} onFile={onFile} onRefuse={onRefuse} />
         <button type="button" className="sheet__launch" disabled={!file || busy} onClick={onLaunch}>
-          Lancer l’analyse
+          {t.common.launch}
           <ArrowIcon />
         </button>
       </div>
 
       {/* 2. The legend: the three types of findings */}
       <div className="grammar">
-        <p className="grammar__title">La grammaire Jarvis</p>
-        <ul className="legend" aria-label="Lecture des constats">
-          {LEGEND.map((item) => (
-            <li key={item.type} className="legend__item">
-              <Sign type={item.type} />
+        <p className="grammar__title">{t.empty.grammarTitle}</p>
+        <ul className="legend" aria-label={t.empty.legendLabel}>
+          {LEGEND.map((type) => (
+            <li key={type} className="legend__item">
+              <Sign type={type} />
               <span>
-                <strong className="legend__name">{SIGN_LABEL[item.type]}</strong>
-                <span className="legend__text">{item.text}</span>
+                <strong className="legend__name">{signLabel(t, type)}</strong>
+                <span className="legend__text">{t.empty.legend[type]}</span>
               </span>
             </li>
           ))}
