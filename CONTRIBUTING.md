@@ -33,7 +33,7 @@ Keep commits small and focused.
 
 1. Push your branch and open a PR targeting `develop`.
 2. Fill in the PR template.
-3. Make sure CI is green (lint and tests) once it is set up.
+3. Make sure CI is green (ruff, pytest, frontend build, gitleaks).
 4. Request a review. A PR needs **1 approval from the project lead** (Code Owner) before merging.
 5. Merge with **Squash and merge**, then delete the branch.
 
@@ -41,9 +41,15 @@ Only `develop` -> `main` PRs are used for releases and demos.
 
 ## Local checks before pushing
 
-```bash
-ruff check .
-pytest
+From the repo root (Windows PowerShell, see README « Checks »):
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest -q
+cd frontend
+npm run lint
+npm run build
+cd ..
 ```
 
 ## Secrets
