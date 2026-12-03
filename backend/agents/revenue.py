@@ -7,6 +7,11 @@ in %). The amount is in the ``formule`` of the growth finding, e.g.
 
 The repeated N-1 value (``B`` in ``(A-B)/B*100``) tells the growth formula apart from a
 margin formula such as ``67200/5000000*100``. Fictitious findings are never used.
+
+Fallback, only when no growth formula is found: in ratio formulas ``X/D*100`` and
+``X/D*365`` (margins, DSO...) the CA N is the usual denominator. The denominator ``D``
+shared by at least 2 distinct real Bilan findings is taken as the CA N; a tie between
+denominators, a single finding or ``D <= 0`` gives no CA N rather than a guess.
 """
 
 from __future__ import annotations
@@ -23,6 +28,9 @@ _GROWTH_FORMULAS = (
     re.compile(rf"\({_NUMBER}-{_NUMBER}\)/\2\*100"),
     re.compile(rf"\(\({_NUMBER}-{_NUMBER}\)/\2\)\*100"),
 )
+# Fallback: X/D*100 and X/D*365, spaces removed first; group 2 is the denominator D
+_RATIO_FORMULA = re.compile(rf"{_NUMBER}/{_NUMBER}\*(?:100|365)")
+_MIN_RATIO_FINDINGS = 2
 
 REVENUE_TAG = "ca_n_bilan"
 REVENUE_FOUND_INSTRUCTION = (
@@ -51,15 +59,53 @@ def _as_number_text(value: str) -> str:
     return str(int(number)) if number.is_integer() else value
 
 
-def find_revenue_n(findings: list[Finding]) -> str | None:
-    """CA N in euros (digits only) of the first non-fictitious Bilan growth finding, else None."""
+def _real_bilan_findings(findings: list[Finding]) -> list[Finding]:
+    return [f for f in findings if f.agent == BILAN_AGENT and not is_fictitious(f)]
+
+
+def _denominator_in(formula: str) -> str | None:
+    match = _RATIO_FORMULA.fullmatch("".join(formula.split()))
+    return match.group(2) if match is not None else None
+
+
+def _revenue_from_ratios(findings: list[Finding]) -> str | None:
+    """Denominator shared by the most distinct ratio findings (at least 2), else None.
+
+    A tie between denominators or a denominator <= 0 gives None.
+    """
+    distinct: list[Finding] = []
     for finding in findings:
-        if finding.agent != BILAN_AGENT or is_fictitious(finding):
+        if finding not in distinct:  # the same finding recorded twice counts once
+            distinct.append(finding)
+    counts: dict[float, int] = {}
+    first_text: dict[float, str] = {}
+    for finding in distinct:
+        denominator = _denominator_in(finding.formule)
+        if denominator is None:
             continue
+        value = float(denominator)  # "5000000" and "5000000.0" are the same denominator
+        counts[value] = counts.get(value, 0) + 1
+        first_text.setdefault(value, denominator)
+    if not counts:
+        return None
+    best = max(counts.values())
+    leaders = [value for value, count in counts.items() if count == best]
+    if best < _MIN_RATIO_FINDINGS or len(leaders) != 1 or leaders[0] <= 0:
+        return None
+    return _as_number_text(first_text[leaders[0]])
+
+
+def find_revenue_n(findings: list[Finding]) -> str | None:
+    """CA N in euros (digits only) read from the real (non-fictitious) Bilan findings, else None.
+
+    First the growth formula of the first Bilan growth finding, then the ratio fallback.
+    """
+    bilan = _real_bilan_findings(findings)
+    for finding in bilan:
         revenue = _revenue_in(finding.formule)
         if revenue is not None:
             return _as_number_text(revenue)
-    return None
+    return _revenue_from_ratios(bilan)
 
 
 def revenue_notice(revenue: str | None) -> str:
