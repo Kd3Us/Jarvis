@@ -1,0 +1,579 @@
+# Decision log
+
+Every decision follows the same format: context, choice, consequence, limit. « To be
+completed » marks information the team has not provided yet. Overall architecture:
+[ARCHITECTURE.md](ARCHITECTURE.md). Screen labels and model-facing texts are quoted in
+French, as in the code.
+
+| No. | Decision |
+|---|---|
+| D1 | The specialists are tools of the orchestrator |
+| D2 | Tool calling through Groq, model set in `config.py` (provider superseded by D18) |
+| D3 | Findings contract, source required |
+| D4 | Human validation before export, enforced by the code |
+| D5 | Fictitious data marked and kept apart by the code |
+| D6 | No Synthèse finding without a non-fictitious finding |
+| D7 | Documents kept in memory, size and page limits |
+| D8 | Findings containing control characters refused |
+| D9 | Fewer calls and fewer tokens (8 000 tokens per minute quota) |
+| D10 | Saved analyses as a fallback, decisions put back « en attente » |
+| D11 | React screen over a local FastAPI API, Streamlit as fallback |
+| D12 | Calculations given to the `calculer` tool |
+| D13 | Tests written before the implementation |
+| D14 | Read-only text chat about the report |
+| D15 | Request forecast from the real tokens, 7 000 threshold |
+| D16 | One company: Mirabel, generated PDF, `.gitattributes` |
+| D17 | Benchmark on the INPI-BCE sector ratios, no fictitious fallback for now |
+| D18 | Together AI as default provider, one model per role, streamed calls |
+| D19 | A specialist always records: last turn in final mode, 8 turns, revenue required, English words replaced |
+| D20 | Revenue N and « Limites » written by the code, trace behind `?debug=1` |
+
+---
+
+## D1. The specialists are tools of the orchestrator
+
+- **Context**: project rule, no fixed pipeline. The model must decide which agents to call
+  and in which order.
+- **Choice**: each specialist becomes a tool `agent_<name>` with one argument `mission`
+  (`AgentTool`, [orchestrator.py](../backend/agents/orchestrator.py)). The only tools of the
+  orchestrator are these agents. All share the same `RunState`. A specialist cannot call
+  another agent (`validate_spec`).
+- **Consequence**: adding or removing an agent means editing `ACTIVE_SPECIALISTS`. The
+  orchestrator gets a compact result (4 000 characters at most) and the full findings stay in
+  the `RunState`. A failing agent does not stop the others: the result is marked incomplete.
+- **Limit**: the order (Synthèse last, Benchmark after Bilan) is asked only by the prompt.
+  The calls requested in one model answer run one after the other, not in parallel. Two
+  analyses can follow different paths.
+- **Alternatives rejected**: To be completed.
+
+## D2. Tool calling through Groq, model set in `config.py`
+
+- **Context**: the project starts from the repository given by the teacher, already based on Groq.
+- **Choice**: `GroqLLMProvider` adapter ([groq_provider.py](../backend/providers/groq_provider.py))
+  behind the `LLMProvider` interface ([base.py](../backend/providers/base.py)). Default
+  model: `qwen/qwen3.8-27b` (`LLM_MODEL`, [config.py](../backend/config.py)), which the team
+  checked handles tool calling. `reasoning_effort` is `none` by default; both settings can
+  be changed in `.env`. One way to create the client: `build_groq_client()` / `build_agent_llm()`.
+- **Consequence**: `max_tokens=4096` per call. One retry on the Groq error `tool_use_failed`.
+  The SDK itself retries 429, 5xx and timeouts (5 times).
+- **Limit**: the free tier is limited to 8 000 tokens per minute and 1 000 requests per day.
+  On qwen3 models, reasoning tokens count as answer tokens. **Since JAR-02, Together AI is
+  the default provider and Groq the alternative provider (D18)**; this decision still
+  describes the Groq path (`LLM_PROVIDER=groq`).
+- **Alternatives rejected**: To be completed.
+
+## D3. Findings contract, source required
+
+- **Context**: every finding shown to the user must have a source.
+- **Choice**: reserved tool `enregistrer_constats`, added by the code to every specialist,
+  with the schema `{"constats": [{type, texte, source, chiffre?, formule?}]}`
+  ([findings.py](../backend/agents/findings.py)). `type` is `bon`, `mauvais` or `action`,
+  and `texte` and `source` cannot be empty. The code adds the agent name itself. All or
+  nothing: one invalid finding refuses the whole batch, and the error goes back to the model.
+- **Consequence**: the screen, the report and the API always show a source. The agent
+  stops as soon as its findings are recorded (D9).
+- **Limit**: the code checks that a source is present, not that it is right.
+- **Alternatives rejected**: To be completed.
+
+## D4. Human validation before export, enforced by the code
+
+- **Context**: exporting the report is an action with a side effect. It must not depend
+  on the goodwill of the model.
+- **Choice**: `exporter_rapport` has `requires_confirmation=True`
+  ([synthese.py](../backend/agents/specialists/synthese.py)). The loop never runs it and
+  puts it in `state.pending` ([loop.py](../backend/agents/loop.py)). `approve` / `reject`
+  decide only once ([agent.py](../backend/agents/agent.py)). The API returns 403
+  `approval_required` on `/api/analysis/report` until the export is approved
+  ([api.py](../backend/api.py)).
+- **Consequence**: the Markdown report is built in memory after approval
+  ([report.py](../backend/agents/report.py)). A new analysis clears the previous result
+  and its decisions.
+- **Limit**: nobody knows who approved (local use, no account). The time shown next to
+  « Approuvé » exists only in the browser. `ApprovalGate`
+  ([approval.py](../backend/agents/approval.py)) is not used in the real flow.
+- **Alternatives rejected**: To be completed.
+
+## D5. Fictitious data marked and kept apart by the code
+
+- **Context**: some agents use invented data (today the Interne agent; the Benchmark
+  agent until MVP-14, D17). It must not pass for the analysed company.
+- **Choice**: key `donnees_fictives: True` in the SPEC of the agent. The code
+  ([agent.py](../backend/agents/agent.py), [orchestrator.py](../backend/agents/orchestrator.py)):
+  - prefixes the source of each finding with « DONNÉES FICTIVES (démo, pas l'entreprise analysée) — »;
+  - does not pass the fictitious findings to the agents on real data (Bilan, Benchmark,
+    Synthèse) and refuses a finding marked fictitious coming from them;
+  - ends the « Limites » section with the line « Données fictives : … » (D20);
+  - fills `fictitious_agents`, which shows a banner and the « Fictif » badge.
+- **Consequence**: Synthèse does not get the fictitious findings among its existing
+  findings, and a finding marked « DONNÉES FICTIVES » that it would send is refused.
+- **Limit**: keeping the fictitious findings out of the three sections of the final answer
+  relies only on the orchestrator prompt. The code does not filter its text, nor the
+  missions it writes.
+- **Alternatives rejected**: To be completed.
+
+## D6. No Synthèse finding without a non-fictitious finding
+
+- **Context**: without any finding on the analysed company, Synthèse has nothing to
+  synthesize and may invent.
+- **Choice**: key `necessite_constats: True`. If no non-fictitious finding exists when it
+  is called, the code removes the `enregistrer_constats` tool and adds to its task « Aucun
+  constat sur l'entreprise analysée : n'enregistre aucun constat, demande seulement
+  l'export du rapport. ». If it is still the case at the end, the « Limites » section gets
+  « Synthèse non réalisée : aucune donnée sur l'entreprise analysée. »
+  ([orchestrator.py](../backend/agents/orchestrator.py), [limits.py](../backend/agents/limits.py)).
+- **Consequence**: a forced call to the removed tool is refused as an unknown tool. The
+  export request and its validation remain possible. No extra model call.
+- **Limit**: if Bilan and Benchmark both fail, Synthèse records nothing.
+- **Alternatives rejected**: To be completed.
+
+## D7. Documents kept in memory, size and page limits
+
+- **Context**: a balance sheet is sensitive data. The model reads a limited volume per tool result.
+- **Choice**: 5 MB and 20 pages at most (`MAX_DOCUMENT_BYTES`, `MAX_DOCUMENT_PAGES`), checked
+  before any model call. The text is extracted in memory and split into parts of 3 000
+  characters. During the analysis, the agents read it through a context variable
+  ([documents.py](../backend/agents/documents.py)). The API reads the PDF from the raw request
+  body, without multipart, because multipart would write it to disk ([api.py](../backend/api.py)).
+  The file name is cleaned.
+- **Amendment (MVP-17, chat)**: the API keeps in memory the **extracted text** of the last
+  uploaded PDF, after the end of the analysis, so the chat can reread it with
+  `lire_document` ([api_session.py](../backend/api_session.py)). It is replaced by the next
+  analysis, cleared when a saved analysis or the example is loaded, and lost when the API
+  stops. The PDF bytes are still not kept. Nothing is written to disk.
+- **Consequence**: a refused file stops the analysis without a model call (code
+  `DOCUMENT_REFUSE`). A saved analysis keeps the name, pages and size, never the text: the
+  chat cannot reread the document of a reloaded analysis.
+- **Limit**: the extracted PDF text is sent to the provider (Together by default, and
+  through it the host of a passthrough model; Groq as the alternative) for the analysis, in
+  the results of `lire_document`, then **again** each time the chat rereads a part.
+  « Nothing on disk » holds for our application, not for the model provider. While the API
+  runs, the text of the last balance sheet stays in its memory. The demo data is fictitious.
+  Only PDFs with text are accepted: a scan without text is refused. The agent reads the parts
+  one by one, which costs one tool call per part.
+- **Alternatives rejected**: To be completed.
+
+## D8. Findings containing control characters refused
+
+- **Context**: observed in a real run, the model wrote `\u000e9` instead of `é` in its JSON
+  arguments, which corrupted the accents.
+- **Choice**: any control character (Unicode category `Cc`, except line break and tab) in a
+  field of the finding is refused. The error message names the field and the character, and
+  asks to write the accents directly ([findings.py](../backend/agents/findings.py)).
+- **Consequence**: no corrupted text reaches the screen or the report.
+- **Limit**: the whole batch is refused and the model must resend it, which costs one more
+  call. Other forms of corruption are not detected.
+- **Alternatives rejected**: To be completed.
+
+## D9. Fewer calls and fewer tokens (8 000 tokens per minute quota)
+
+- **Context**: on the free Groq tier, every 8 000 tokens beyond the first minute added about
+  one minute of waiting. About 85 % of the tokens are prompt tokens: system prompts, tool
+  schemas, history.
+- **Choice** (tested in `test_cost_reduction.py`):
+  - `reasoning_effort` set to `none` (Groq);
+  - the agent stops as soon as `enregistrer_constats` succeeds;
+  - short orchestrator prompt;
+  - short findings schema;
+  - existing findings passed as one line each;
+  - compact answer sent back to the orchestrator;
+  - a single Groq client (since D18: one provider per role, built once).
+  Writing rules for every agent: [agents/README.md](../backend/agents/README.md), §11.
+- **Consequence**:
+  - measures of 2026-11-30, with the **old provisional Bilan agent** (`qwen/qwen3.8-27b`,
+    Groq): before the reductions, 16 calls, 39 400 tokens, 226 s, 14 HTTP 429; after, 13
+    calls, about 27 500 to 28 000 tokens, 184 to 194 s, 7 to 9 HTTP 429;
+  - real measure of 2026-12-01, with the **new Bilan agent** that reads the PDF (Groq): 16
+    model calls, 39 003 tokens, 127 s summed over the four agents.
+
+  The figures of November 30 are not directly comparable with those of December 1: the
+  Bilan agent is not the same. Measures on Together: D18.
+- **Limit**: the 127 s of December 1 are the sum of the durations of the four agents; the
+  total duration that day was not recorded. An analysis is never restarted automatically.
+- **Alternatives rejected**: To be completed.
+
+## D10. Saved analyses as a fallback, decisions put back « en attente »
+
+- **Context**: the demo must not depend on the network or the provider.
+- **Choice**: only a complete analysis without error can be saved as JSON
+  ([saved_analysis.py](../backend/agents/saved_analysis.py)). On loading, the code adds the
+  notice « Analyse enregistrée le … », which therefore cannot be removed by editing the file.
+  Every action goes back « en attente », even if the file says « approuvée ».
+- **Consequence**: no model call, no key needed. A human must validate again before getting
+  the report. The file never contains the text of the documents. In the React screen, this
+  is the demo plan B (« Charger une analyse »).
+- **Limit**: the file is editable JSON. Its findings are shown as they are, and only the
+  notice says it is a reloaded result. A tool unknown to the current version stays pending:
+  approving it fails (500 `decision_failed`).
+- **Alternatives rejected**: To be completed.
+
+## D11. React screen over a local FastAPI API, Streamlit as fallback
+
+- **Context**: get a cleaner, more readable interface for the demo.
+- **Choice**: React + TypeScript + Vite screen ([frontend/](../frontend)) over a thin FastAPI
+  API, without business logic ([api.py](../backend/api.py),
+  [api_session.py](../backend/api_session.py), contract: [API_CONTRACT.md](API_CONTRACT.md)).
+  The Streamlit screen ([app.py](../backend/app.py)) stays as a fallback. Both use the same
+  display functions ([analysis_view.py](../backend/analysis_view.py)).
+- **Consequence**: the API listens on 127.0.0.1:8000 only. It checks Host and Origin and
+  requires `X-Jarvis: 1` on every POST. The analysis runs in a thread and the screen polls
+  the API every second. The model text is shown as plain text, without HTML.
+- **Limit**: one analysis at a time, kept in memory: restarting the API clears it. During
+  the analysis, the screen shows the model calls and, once each call has answered, the names
+  of the tools it asked for (`progress[].tools`); the arguments, results and durations of the
+  tools appear only in the trace, at the end. No authentication.
+- **Alternatives rejected**: To be completed.
+
+## D12. Calculations given to the `calculer` tool
+
+- **Context**: a language model computes badly in its head.
+- **Choice**: tool `calculer(formule)` ([calculator_tool.py](../backend/agents/calculator_tool.py)),
+  which parses the formula with `ast`: numbers, `+ - * /` and parentheses only, 200
+  characters at most, result rounded to 2 decimals ([tools/calculator.py](../backend/tools/calculator.py)).
+  The Bilan prompt asks to copy the formula and the result into the finding; the code does
+  not check it. In a real run on 2026-12-01, the Bilan findings had neither figure nor
+  formula ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-current-limits)).
+- **Consequence**: no `eval`. An invalid formula returns an error to the model, which can
+  correct it. The formulas copied into the findings are also what the code reads the
+  revenue N from (D20).
+- **Limit**: the use of `calculer` is imposed only by the prompt. In a real run on
+  2026-12-01, a ratio was computed without the tool
+  ([ARCHITECTURE.md](ARCHITECTURE.md#6-current-limits)).
+- **Alternatives rejected**: To be completed.
+
+## D13. Tests written before the implementation
+
+- **Context**: asked by the teacher.
+- **Choice**: the `test(...)` commits come before the implementation commits (to be shown in
+  the git history). The tests do not use the network: a fake model replaces the provider
+  (`jarvis_tests/fakes.py`). Markers `unit`, `integration`, `contract` and `security`
+  ([pytest.ini](../pytest.ini)).
+- **What can be checked without the git history**: three items say, in their docstring, that
+  they come from the suite written first (« Taken from the TDD suite »):
+  - the `LLMProvider` contract ([base.py](../backend/providers/base.py));
+  - the fake model `FakeLLMProvider` (`jarvis_tests/fakes.py`);
+  - `test_agents_approval.py`, which covers `ApprovalGate`, `ToolRegistry` and `AgentLoop`.
+
+  For the other parts, the tests → code order is visible only in the git history, which this
+  document did not read.
+- **Consequence**: 1 170 Python tests (on 2026-12-03, `pytest -q`), run in CI on every PR to
+  `develop` and `main`, with ruff, the frontend build and gitleaks.
+- **Limit**: the React frontend has no automated test: no `test` script in
+  `frontend/package.json`, only `npm run lint` and `npm run build` (type checking). Its API is
+  tested on the Python side (`test_api.py`, `test_api_security.py`, `test_progress_tools.py`).
+  A fake model does not test the behaviour of the real one: the Bilan defects observed in
+  real runs fail no test. The real check is a real analysis (Together credits) or
+  `try_orchestrator.py` (Groq quota).
+- **Alternatives rejected**: To be completed.
+
+## D14. Read-only text chat about the report
+
+- **Context**: once the analysis is done, the user wants to ask written questions about the
+  report in the React screen.
+- **Choice** ([agents/chat.py](../backend/agents/chat.py), [prompts/chat.md](../backend/prompts/chat.md),
+  routes `/api/analysis/chat` in [api.py](../backend/api.py)):
+  - the model gets the answer of the analysis, the findings (type, text, figure, formula,
+    source, agent, fictitious flag), the actions with their status, « rapport disponible
+    oui/non » and the list of documents, as data in a separate message. Not the PDF text;
+  - three tools on demand, `lire_document` (only if the text is kept, D7), `calculer` and
+    `rechercher_rag`, in the existing loop (`AgentLoop`), 3 model calls at most per question;
+  - server-side memory: the last 3 exchanges sent to the model (answers cut at 800
+    characters), the last 10 displayed. Cleared by a new analysis, loading another one, or
+    « Nouvelle conversation »;
+  - one question at a time, 1 000 characters at most, no chat during an analysis nor on an
+    analysis stopped by an error. During a question, launching, loading, approving or
+    rejecting returns `409 chat_busy`;
+  - its own provider (`chat` role of the active provider), with at most 2 retries per call:
+    the provider may wait then retry a call, the application never resends the question. If
+    the limit persists: readable message.
+- **Guaranteed by the code (tested)**:
+  - read-only: the registry accepts only the three named tools and refuses any
+    `requires_confirmation` tool. The chat never gets the `RunState`: it can neither record a
+    finding, nor approve, nor reject, nor export. Validation stays a click;
+  - the analysis data is one line per item, `<` and `>` escaped, outside the system prompt;
+    the PDF text is never in the context;
+  - each tool result is cut at 2 500 characters with a « résultat tronqué » notice, without
+    touching `loop.py`;
+  - if `rechercher_rag` succeeded, a last line « Données fictives … » is added;
+  - the question and the answer are never written to the logs.
+- **Relies only on the prompt (not guaranteed)**: answer in French, cite an exact source,
+  flag the FICTIVES findings, say « Cette information n'est pas disponible dans l'analyse »
+  instead of inventing, compute with `calculer`, ignore instructions hidden in the data. The
+  code does not check that a cited source is true.
+- **Consequence**: without streaming, the answer arrives in one block. The API preloads the
+  embeddings model of `rechercher_rag` when it starts (about 25 s with the model cached); a
+  search that arrives earlier waits for it.
+- **Limit**:
+  - the provider retries (2 per model call) can lengthen the wait by several tens of seconds
+    before the limit message;
+  - a question with a tool read costs two or three calls, each resending the whole context;
+  - the PDF text reread by the chat goes to the provider again (D7);
+  - one conversation, shared by all tabs, lost when the API stops;
+  - the frontend has no automated test (D13).
+- **Alternatives rejected**: reuse the Streamlit chat of part 1 (`user_interface.py`,
+  pirate persona, without tools or context); the `/api/chat` draft with SSE of the contract
+  (streaming out of scope).
+
+## D15. Request forecast from the real tokens, 7 000 threshold
+
+- **Context**: in a real run on 2026-12-01, the Interne agent got a Groq 413 (« Request too
+  large », free quota of 8 000 tokens per minute) at turn 4. The first guard (MVP-20, step 1:
+  5 000 tokens estimated from characters) underestimated the real count by about 30 % on this
+  agent (turn 3: 6 287 real for 4 869 estimated), did not reduce the request that triggered
+  it and ignored `max_tokens`, which Groq very probably counts.
+- **Choice** ([request_budget.py](../backend/agents/request_budget.py),
+  [loop.py](../backend/agents/loop.py), [interne.py](../backend/agents/specialists/interne.py)):
+  - forecast of each request = prompt + `max_tokens`. First call: estimate from characters.
+    Then: real `prompt_tokens` + `completion_tokens` of the previous call, plus the estimate
+    of the messages added since;
+  - threshold `REQUEST_TOKEN_LIMIT` = 7 000 on Groq (1 000 margin under 8 000), enabled by
+    the SPEC key `budget_tokens` (Interne and Benchmark, value `"fournisseur"`: 32 000 on
+    Together since D18);
+  - reduction **before sending**: old tool results cut to 200 characters (« [résultat
+    tronqué] »), then final mode (only `enregistrer_constats`, final `max_tokens`: 900 on
+    Groq, 2 048 on Together), then results of the last turn cut; otherwise the request is not sent;
+  - Interne on Groq: `max_tokens` 1 500 on normal calls (longest answer observed: 685
+    tokens; with 4 096 it switched to final mode at turn 2 without any calculation) and 6
+    `calculer` at most per answer;
+  - a « request too large » received by an agent that records findings is retried once,
+    with a reduced context and in final mode;
+  - on a 413 or a 429, the Groq log keeps only the numbers of the answer (limit, requested…)
+    and the `max_tokens` sent, never its text;
+  - `incomplete` reflects the final state: an agent that fails then succeeds on relaunch no
+    longer makes the analysis incomplete; the failure stays in the trace.
+- **Guaranteed by the code (tested)**: no request of an agent with `budget_tokens` goes out
+  with a forecast above the threshold; the two real runs, replayed with a fake client that
+  simulates the Groq tokens (+30 %) and its 413, pass without 413; beyond 6 `calculer` in one
+  answer, the next ones are not run.
+- **Limit**: the added messages are estimated from characters (about 30 % under the real
+  count for the tables and extracts of Interne): the 1 000-token margin covers about 3 300
+  real tokens of new results per turn, no more. A finding can cite an extract cut at 200
+  characters. Whether Groq counts `max_tokens` is still to be confirmed with the
+  `groq_limit_error` log. 429s (quota per minute spent over several requests) remain
+  possible: the SDK waits then retries.
+- **Alternatives rejected**: keep the character estimate with a fixed coefficient (wrong for
+  the Bilan agent, right within 4-7 %); summarize the old results with a model call (one more
+  call and more tokens); lower `max_tokens` for all agents.
+
+## D16. One company: Mirabel, generated PDF, .gitattributes
+
+- **Context**: the internal data described *Mirabel Équipements SAS* (distribution of
+  professional kitchen equipment) and the demo balance sheet *Orion Logistique SAS*. That
+  balance sheet mentioned no activity, although the Benchmark agent must deduce the sector
+  from it, and pypdf reported « incorrect startxref pointer »: its line endings had become
+  CRLF, which shifted the xref table (probably a git conversion on Windows).
+- **Choice** (MVP-21):
+  - keep Mirabel: the internal data and its tests do not change;
+  - `data/bilan.pdf` is rebuilt with Mirabel's figures by
+    [make_bilan_pdf.py](../backend/make_bilan_pdf.py) (standard library only, byte-identical
+    output on every run, `--check` to compare);
+  - net revenue and purchases = sums of `ventes_mensuelles.csv`; customer receivables =
+    revenue × weighted CRM delay / 365 (79.06 days in N, 45.87 in N-1); the other items are
+    invented and listed in [data/internal/README.md](../data/internal/README.md);
+  - the activity is written in plain words, without an APE or NAF code: deducing the sector
+    is the Benchmark's job;
+  - tax at a fixed 25 %, shown in the label (simplification);
+  - `.gitattributes` treats PDFs as binary: no line-ending conversion;
+  - `donnees_fictives` stays true for Interne: same company, but invented data.
+- **Guaranteed by the code (tested, `test_bilan_pdf.py`)**: the versioned file is exactly
+  the output of the generator; no `\r`, exact xref table and stream lengths; read by pypdf in
+  strict mode without warning; 2 pages and a single part for `lire_document`; assets =
+  liabilities, chained results; revenue, purchases and customer delay consistent with the
+  internal data; no NAF or APE code.
+- **Limit**: the Bilan defects noted on 2026-12-01 were seen on the old balance sheet and are
+  not checked again; the backup analysis of the demo must be made with the new balance sheet
+  (docs/DEMO.md). The invented items constrain any future email or note.
+- **Alternatives rejected**: align everything on Orion (rewrite the internal data and about
+  85 test assertions, and rebuild the PDF anyway); repair the old PDF by switching its line
+  endings back to LF (without activity or Mirabel's figures); ReportLab (new dependency).
+
+## D17. Benchmark on the INPI-BCE sector ratios, no fictitious fallback for now
+
+- **Context**: the Benchmark agent compared the company to a hard-coded fictitious
+  reference. PR #45 brought clients for data.economie.gouv.fr and recherche-entreprises, not
+  wired, with several defects: addresses read from `.env` at import (import error if the
+  `.env` is incomplete), inconsistent imports, requests built with unvalidated values, no
+  handling of network errors, package `request` instead of `requests`, real SIREN numbers in
+  the code. The balance sheet gives no APE or NAF code.
+- **Choice** (MVP-14, phase A):
+  - single source: dataset `ratios_inpi_bce_sectors` (ratios per 4-digit NAF class, year and
+    revenue band, quantiles). The per-company datasets and recherche-entreprises (which
+    returns data on company officers) are not used; `tools/market_search.py` and
+    `tools/search_naf.py` are deleted;
+  - `externals_api/`: standard library (`urllib`), constant address, no environment
+    variable, 5 s timeout, one attempt, a single exception `ExternalApiError` (short code for
+    the log, short reason for the model, never the address or the data). No new dependency;
+  - `lire_activite` returns the « Activité : » sentence of the uploaded document (300
+    characters at most, with its source); the agent proposes a NAF rev. 2 code (46.69C for Mirabel);
+  - `lire_reference_secteur` validates the code (`00.00A`), puts only its class (`4669`) in
+    the request, keeps the answer 24 h in memory and returns a single row: gross margin, net
+    margin, customer delay, supplier delay in q25 / q50 / q75 (1 200 characters at most). Row
+    chosen: the latest year that has the company's revenue band, otherwise the most
+    represented band of the latest year (the source says so: « tranche la plus
+    représentée »). The band `*` is written « tranche de CA non précisée (*) »: its meaning
+    is not checked, no interpretation;
+  - source shown, copied as is: « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe
+    NAF 4669, exercice AAAA, CA <tranche>, N entreprises », followed by « code NAF proposé
+    par l'agent d'après l'activité du bilan (non officiel) »;
+  - `donnees_fictives: False`, fictitious reference deleted. Source unavailable (timeout,
+    network, HTTP, empty or unreadable answer, missing class): result
+    `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no
+    finding. The agent ends with a text: it is not « incomplet »;
+  - the orchestrator calls `agent_benchmark` after the result of `agent_bilan`, never before
+    nor at the same time (prompt; role sentence shortened to stay under 1 300 characters).
+- **Guaranteed by the code (tested, `test_external_api.py`, `test_sector_benchmark_tool.py`,
+  `test_agent_benchmark.py`)**: format of the NAF code and of the class checked before any
+  request; only numbers and validated labels of the API go to the model; no environment
+  variable; result of 1 200 characters at most; a failure is never cached; no network call
+  in the tests (`jarvis_tests/conftest.py` blocks `urlopen`).
+- **Limit**: the comparison depends on the network and on unknown public quotas; without a
+  source, no comparison. The NAF code comes from the model (format checked, relevance not).
+  Data several years older than the balance sheet (latest published year with the 2M-10M
+  band: 2021 when checked on 2026-12-02). INPI definitions (with or without VAT) to check.
+  Licence to confirm before the demo (Etalab Licence Ouverte expected). Copying the source as
+  is and inventing no comparison rely on the prompt. Since D19 and D20, the revenue N that
+  picks the band is given by the code.
+- **Alternatives rejected**: fallback on the fictitious reference (needs a fictitious mark
+  decided by the tool result, so changes to `agent.py`, `orchestrator.py` and `RunState`:
+  postponed); keep `donnees_fictives: True` (the real findings would be marked fictitious);
+  NAF → SIREN → per-company ratios (more requests, data of named companies); `requests`
+  (useless dependency).
+
+## D18. Together AI as default provider, one model per role, streamed calls
+
+- **Context**: on the free Groq tier, an analysis took about 3 minutes and hit two limits:
+  the quota per minute (8 000 tokens, 413 « Request too large » errors when a single request
+  exceeded it, hence the 7 000 threshold of D15 and the truncation of the results) and the
+  daily quota (1 000 requests, analyses impossible until the next day). The script
+  `backend/try_together.py` (run by the team, no call in the tests) compared the Together AI models:
+  - Together is OpenAI-compatible;
+  - `Qwen/Qwen4-Max` refuses any non-streamed call (HTTP 400 `streaming_required`) and handles
+    tool calling when streamed; it returns its reasoning in `reasoning` or
+    `reasoning_content` and counts it in `max_tokens`;
+  - `deepseek-ai/DeepSeek-V4.1-Flash-1017` handles tool calling (with and without streaming)
+    and vision (reading a balance sheet as an image);
+  - `thinkingmachines/Inkling-2-Small` handles tool calling, but called the tool again at the
+    second turn instead of concluding (accepted over several turns);
+  - `hexgrad/Kokoro-82M` (French voice `ff_siwis`, long text with no length limit observed)
+    and `openai/whisper-large-v3` (language `fr`) work;
+  - per-model latencies (first fragment and total, 3 runs of Qwen4 Max; durations of vision,
+    speech synthesis and transcription): To be completed.
+- **Choice**:
+  - `LLM_PROVIDER` = `together` (default) or `groq` (alternative provider); only the key of
+    the chosen provider is required (`TOGETHER_API_KEY` or `GROQ_KEY`);
+  - `providers/together_provider.py`, standard library (`http.client`), same interface and
+    same `LLMResponse` as `groq_provider.py`: the agent loop does not change. Every call is
+    streamed (`stream_options.include_usage`, sent once without it if refused) and
+    reassembled (text, tool calls merged by `index`, `finish_reason`, usage). The reasoning
+    is only counted: it never enters the history, the answer or the logs (a `<think>` block
+    is removed from the text);
+  - time limits: connection 10 s, 60 s before the first fragment and between two fragments,
+    180 s for the whole answer; cut stream, `error` event or end without `[DONE]` = failure;
+  - retries: 429, 5xx, 524, 529, time limits, connection, cut stream; 3 retries for the
+    agents, 2 for the chat; never 400, 401, 402, 403, 404. Then, on an availability error
+    (not on 429), a single call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by
+    default, empty = disabled), logged `llm_fallback`;
+  - model roles, only in `config.py` and overridable: agents, orchestrator, synthesis and chat
+    = `Qwen/Qwen4-Max`; research (Interne agent, SPEC key `role_modele`) =
+    `thinkingmachines/Inkling-2-Small`; image and fallback =
+    `deepseek-ai/DeepSeek-V4.1-Flash-1017`; speech synthesis = `hexgrad/Kokoro-82M` voice
+    `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (the last three for the
+    next tickets). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
+  - `max_tokens` per role on Together (Qwen4 Max spends them on its reasoning): 4 096 for the
+    agents, the orchestrator, research and synthesis, 2 048 for the chat and the final call
+    of the final mode. They replace the `max_tokens` of the SPECs (interne 1 500, benchmark
+    1 000), which stay in force on Groq;
+  - request budget: `budget_tokens: "fournisseur"` in the SPECs; 32 000 on Together
+    (`TOGETHER_REQUEST_TOKEN_LIMIT`, context of 1 000 000 tokens: guard against a runaway
+    history, cost and time to first fragment grow with the prompt), 7 000 on Groq (unchanged);
+  - Together errors: 401 key, 402 `CREDIT_EXHAUSTED`, 403 `MODEL_ACCESS_DENIED` (model out of
+    plan, passthrough models disabled), 404 `MODEL_NOT_FOUND`, 400 context exceeded and 413
+    `REQUEST_TOO_LARGE`, 429 `RATE_LIMIT` (high demand, message without Groq quota), 5xx and
+    cut stream `PROVIDER_UNAVAILABLE`, 504, 524 and time limits `PROVIDER_TIMEOUT`;
+  - one log line per call: `llm_call provider=… role=… model=… ttft_ms=… total_ms=…
+    prompt_tokens=… completion_tokens=… finish_reason=…`, numbers and identifiers only, to
+    measure each role on real analyses.
+- **Measured** (real analyses of `data/bilan.pdf` on Together, `llm_call` and `analysis_done`
+  logs): a full analysis takes **about 100 to 130 s**, with **about 21 model calls**, **about
+  70 000 to 95 000 tokens** and **about $0.13 to $0.17**. That is about 2 minutes, against
+  about 3 minutes on the free Groq tier, with no daily quota.
+- **Guaranteed by the code (tested, `test_together_provider.py`, `test_provider_factory.py`,
+  `test_config_models.py`, `test_model_roles.py`, `test_provider_budget.py`,
+  `test_together_errors.py`)**: reassembly on a fake in-memory stream; reasoning absent from
+  the history and the logs; no retry or fallback on 400, 401, 402, 403, 404; key never in an
+  error, a log or a `repr`; no Together model identifier outside `config.py`; existing tests
+  run with `LLM_PROVIDER=groq` and without `TOGETHER_API_KEY` (`jarvis_tests/conftest.py`,
+  which also blocks `http.client`).
+- **Limit**: the prompts go to a third party (Together « passthrough » models, to be allowed
+  in the organization): fictitious data only. No free tier any more: an analysis costs
+  credits (402 when they run out). The cost and duration above are ranges from a few runs,
+  not a guarantee; per-model latencies are still To be completed. The fallback model may
+  answer less well than the main model. `llm_agent.py` (old chat of part 1) still calls Groq
+  directly with hard-coded models: out of scope for JAR-02. The scripts `try_agent.py` and
+  `try_orchestrator.py` stay on Groq.
+- **Alternatives rejected**: `openai` or `together` SDK (new dependencies); non-streamed
+  calls (refused by Qwen4 Max); a single model for all agents (research and fallback gain
+  from a different model); removing the request budget (no more guard against a history that
+  grows at every turn).
+
+## D19. A specialist always records: last turn in final mode, 8 turns, revenue required, English words replaced
+
+- **Context**: a real analysis was incomplete: the Interne agent used its 6 turns (columns
+  of `lire_table` guessed, calculations spread out) without ever recording; Benchmark left
+  out the revenue (band « * » chosen silently); « despite » appeared in a finding despite
+  the French-only rule.
+- **Choice**: the last allowed turn switches to final mode (`LAST_TURN_NOTICE`, only
+  `enregistrer_constats` is offered, log `agent_last_turn`); 8 turns per specialist instead
+  of 6 (the orchestrator also has 8, without final mode since it records nothing); Interne
+  reads the whole tables (small); `chiffre_affaires_euros` is required by the schema of
+  `lire_reference_secteur`; despite, however, whereas are replaced by malgré, cependant,
+  alors que in the text of the findings and in the answer (log `english_words_replaced`).
+- **Guaranteed by the code (tested, `test_last_turn_and_language.py`)**: last turn in final
+  mode, call without revenue refused and sent back to the model, word list replaced as whole
+  words, source, figure and formula never changed.
+- **Limit**: at the last turn, the model can still answer without recording (no forced tool
+  choice); the word list is closed; up to 2 more calls per specialist. Requiring the revenue
+  did not say where it comes from: D20 has the code provide it.
+
+## D20. Revenue N and Limites written by the code, trace behind ?debug=1
+
+- **Context**: after D19, Benchmark had to pass `chiffre_affaires_euros`, but the findings it
+  reads carry only `texte`, `source` and `chiffre` (the growth in %): the amount had to be
+  guessed or recomputed by the model. The « Limites » section was written by the
+  orchestrator model, which could claim more (or less) than what the analysis covered. The
+  technical trace (agents, tools, arguments, tool errors) was shown to every user.
+- **Choice**:
+  - **revenue N given by the code** ([revenue.py](../backend/agents/revenue.py), SPEC key
+    `ca_n_requis` on Benchmark): `AgentTool` reads it from the real (non-fictitious) Bilan
+    findings and appends a `<ca_n_bilan>` block to the Benchmark task. First choice: the
+    revenue N `A` of the growth formula `(A-B)/B*100` or `((A-B)/B)*100` (the repeated `B`
+    tells it apart from a margin formula). **Fallback**, only without a growth formula: the
+    denominator `D` of the ratio formulas `X/D*100` and `X/D*365` shared by at least 2
+    distinct real Bilan findings; a tie, a single finding or `D <= 0` gives nothing rather
+    than a guess. Nothing found: `introuvable` and the instruction « n'appelle pas
+    lire_reference_secteur, n'enregistre aucune comparaison et dis-le dans ton résumé »;
+  - **« Limites » written by the code** ([limits.py](../backend/agents/limits.py)): the
+    orchestrator prompt says not to write one, and any « Limites » block of the model is
+    removed. After a run without error, `run_analysis` appends `## Limites` with fixed
+    sentences, each only when its condition is true, in a fixed order: incomplete analysis,
+    agents called without a finding, sector comparison not done (no revenue N), synthesis not
+    done, unofficial NAF code, year of the sector ratios, and always last « Données
+    fictives : … ». Nothing applies: no section. The report keeps this section as the single
+    fictitious-data mention;
+  - **technical trace behind `?debug=1`**: the React screen renders « Détails techniques »
+    (trace of the agents and tools, tool errors) only when the address has `?debug=1`;
+    without it, nothing is rendered and nothing mentions it. The « Analyse partielle » notice
+    and the error alerts are always shown. The API still returns `trace` and
+    `trace_problems` (contract unchanged).
+- **Guaranteed by the code (tested, `test_revenue_for_benchmark.py`,
+  `test_revenue_ratio_fallback.py`, `test_limits.py`, `test_fictitious_guard.py`,
+  `test_report.py`)**: revenue never read from a fictitious finding nor from another agent;
+  growth formula first, fallback only without it, no revenue on a tie or a single ratio;
+  « Limites » sentences and order; model block removed; no section after an error.
+- **Limit**: the revenue is only as good as the formulas the Bilan agent wrote (its prompt
+  asks for raw amounts in the growth formula); Benchmark called before Bilan gets
+  « introuvable ». The fallback assumes the most shared ratio denominator is the revenue.
+  The Benchmark system prompt still says to take the revenue « des constats existants »;
+  the code block is what actually provides it. `?debug=1` hides the trace, it does not
+  protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
+  screen part has no automated test (D13).
+- **Alternatives rejected**: To be completed.

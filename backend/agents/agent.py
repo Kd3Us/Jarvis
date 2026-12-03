@@ -1,0 +1,256 @@
+"""Agent: a named system prompt + a tool registry, run on a shared RunState."""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from providers.base import LLMProvider, Usage
+
+from agents.errors import ApprovalNotPendingError
+from agents.findings import (
+    FICTITIOUS_MARKER,
+    FICTITIOUS_SOURCE_PREFIX,
+    FINDINGS_SCHEMA,
+    Finding,
+)
+from agents.language import replace_english_words
+from agents.loop import (
+    INCOMPLETE_MESSAGE,
+    STATUS_APPROVED,
+    STATUS_PENDING,
+    STATUS_REJECTED,
+    AgentLoop,
+    AgentResult,
+    PendingAction,
+    TraceStep,
+)
+from agents.tools import Tool, ToolRegistry
+
+log = logging.getLogger(__name__)
+
+FINDINGS_TOOL_NAME = "enregistrer_constats"
+FINDINGS_TOOL_DESCRIPTION = (
+    "Enregistre tous tes constats en un seul appel, chacun avec sa source "
+    "(action = chose à faire)."
+)
+
+__all__ = [
+    "FINDINGS_TOOL_NAME",
+    "INCOMPLETE_MESSAGE",
+    "Agent",
+    "RunState",
+    "approve",
+    "reject",
+]
+
+
+@dataclass
+class RunState:
+    """Shared by all agents of one analysis. ``pending`` is never emptied.
+
+    ``usage`` and ``llm_calls`` add up every model call of every agent;
+    ``usage_by_agent`` and ``calls_by_agent`` split them by agent name.
+    ``incomplete`` reflects the final state: True while at least one agent that
+    ran never ended with a complete answer (max turns, cut answer, failure). An
+    agent that failed and then succeeded when called again counts as done; its
+    failure stays in the trace. ``agent_outcomes``: agent name -> succeeded once.
+    """
+
+    findings: list[Finding] = field(default_factory=list)
+    trace: list[TraceStep] = field(default_factory=list)
+    pending: list[PendingAction] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    llm_calls: int = 0
+    incomplete: bool = False
+    usage_by_agent: dict[str, Usage] = field(default_factory=dict)
+    calls_by_agent: dict[str, int] = field(default_factory=dict)
+    agent_outcomes: dict[str, bool] = field(default_factory=dict)
+
+
+FICTITIOUS_REFUSAL = (
+    f"constat refusé : il s'appuie sur des {FICTITIOUS_MARKER} (démo), qui ne décrivent pas "
+    "l'entreprise analysée. N'en tire aucune action ni conclusion ; renvoie seulement les "
+    "constats fondés sur les données déposées."
+)
+
+
+def _french_texts(constats: list, agent_name: str) -> list:
+    """The findings with the listed English words of their ``texte`` in French (D19).
+
+    Only ``texte``: ``source``, ``chiffre`` and ``formule`` are never changed.
+    """
+    cleaned, replaced = [], 0
+    for item in constats:
+        if isinstance(item, dict) and isinstance(item.get("texte"), str):
+            texte, count = replace_english_words(item["texte"])
+            item, replaced = {**item, "texte": texte}, replaced + count
+        cleaned.append(item)
+    if replaced:
+        log.info("english_words_replaced agent=%s count=%d", agent_name, replaced)
+    return cleaned
+
+
+def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None) -> Tool:
+    def record(constats: list[dict]) -> dict:
+        # Build every finding first: one invalid finding records none (all or nothing)
+        new = [Finding(**item, agent=agent_name) for item in _french_texts(constats, agent_name)]
+        if fictitious_data is False and any(
+            FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
+        ):
+            raise ValueError(FICTITIOUS_REFUSAL)
+        if fictitious_data:
+            for finding in new:
+                if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
+                    finding.source = FICTITIOUS_SOURCE_PREFIX + finding.source
+        state.findings.extend(new)
+        return {"enregistres": len(new)}
+
+    return Tool(
+        name=FINDINGS_TOOL_NAME,
+        description=FINDINGS_TOOL_DESCRIPTION,
+        parameters=FINDINGS_SCHEMA,
+        func=record,
+    )
+
+
+class Agent:
+    def __init__(
+        self,
+        name: str,
+        system_prompt: str,
+        registry: ToolRegistry,
+        llm: LLMProvider,
+        max_turns: int = 6,
+        record_findings: bool = True,
+        stop_after_findings: bool = True,
+        fictitious_data: bool | None = None,
+        token_budget: int | None = None,
+        max_tokens: int | None = None,
+        call_limits: dict[str, int] | None = None,
+    ) -> None:
+        """``fictitious_data``: True prefixes the source of every finding with
+        « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
+        (default, agent used alone) does neither.
+
+        ``token_budget``: limit of the forecast (prompt + max_tokens) of every
+        request; over it the context is reduced, then only ``enregistrer_constats``
+        is offered (agents/loop.py). ``max_tokens``: sent instead of the provider's
+        value. ``call_limits``: tool name -> calls run per model answer."""
+        if FINDINGS_TOOL_NAME in registry.names():
+            raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
+        self.name = name
+        self.system_prompt = system_prompt
+        self.registry = registry
+        self.llm = llm
+        self.max_turns = max_turns
+        self.record_findings = record_findings
+        self.stop_after_findings = stop_after_findings
+        self.fictitious_data = fictitious_data
+        self.token_budget = token_budget
+        self.max_tokens = max_tokens
+        self.call_limits = dict(call_limits or {})
+
+    def run(self, task: str, state: RunState) -> str:
+        """Run the agent on ``task``; findings, trace and pending go into ``state``."""
+        return self.run_result(task, state).text
+
+    def run_result(self, task: str, state: RunState) -> AgentResult:
+        """Like ``run`` but returns the full ``AgentResult`` (stop reason, cut flag).
+
+        Trace and pending actions are written into ``state`` as they happen, so
+        nested agents keep a chronological trace and nothing is lost if the
+        provider fails mid-run. Tokens and calls are added even on failure.
+
+        With ``stop_after_findings`` (default), the run ends as soon as the
+        findings are recorded successfully (other tools of the same answer
+        still run); the answer is the text sent with them, or a count.
+        """
+        registry = ToolRegistry()
+        for tool_name in self.registry.names():
+            registry.register(self.registry.get(tool_name))
+        if self.record_findings:
+            registry.register(_findings_tool(state, self.name, self.fictitious_data))
+
+        messages = [
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": task},
+        ]
+        stop_after = (FINDINGS_TOOL_NAME,) if self.record_findings and self.stop_after_findings else ()
+        finalize = (FINDINGS_TOOL_NAME,) if self.record_findings else ()
+        result = AgentResult(text="", stop_reason="", trace=state.trace, pending=state.pending)
+        before = len(state.findings)
+        start = time.perf_counter()
+        try:
+            AgentLoop(self.llm, registry, self.max_turns, agent_name=self.name,
+                      stop_after_tools=stop_after, token_budget=self.token_budget,
+                      finalize_tools=finalize, max_tokens=self.max_tokens,
+                      call_limits=self.call_limits).run(messages, result)
+        except Exception:
+            _record_outcome(state, self.name, succeeded=False)
+            raise
+        finally:
+            _add_usage(state, self.name, result)
+            # Identifiers and numbers only; the orchestrator's duration includes its specialists
+            log.info("agent_done agent=%s duration_ms=%d llm_calls=%d",
+                     self.name, round((time.perf_counter() - start) * 1000), result.llm_calls)
+        if result.complete and not result.text.strip():
+            count = len(state.findings) - before
+            result.text = f"{count} constat{'s' if count > 1 else ''} enregistré{'s' if count > 1 else ''}."
+        _record_outcome(state, self.name, succeeded=result.complete)
+        return result
+
+
+def _record_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
+    """``incomplete`` = at least one agent never succeeded (a later success clears a failure)."""
+    state.agent_outcomes[agent_name] = state.agent_outcomes.get(agent_name, False) or succeeded
+    state.incomplete = not all(state.agent_outcomes.values())
+
+
+def _add_usage(state: RunState, agent_name: str, result: AgentResult) -> None:
+    state.usage.prompt_tokens += result.usage.prompt_tokens
+    state.usage.completion_tokens += result.usage.completion_tokens
+    state.llm_calls += result.llm_calls
+    agent_usage = state.usage_by_agent.setdefault(agent_name, Usage())
+    agent_usage.prompt_tokens += result.usage.prompt_tokens
+    agent_usage.completion_tokens += result.usage.completion_tokens
+    state.calls_by_agent[agent_name] = state.calls_by_agent.get(agent_name, 0) + result.llm_calls
+
+
+def _pending_action(state: RunState, i: int) -> PendingAction:
+    if not 0 <= i < len(state.pending) or state.pending[i].status != STATUS_PENDING:
+        raise ApprovalNotPendingError()
+    return state.pending[i]
+
+
+def approve(state: RunState, i: int) -> Any:
+    """Run pending action ``i`` and return its result. Does not restart the agent.
+
+    The action is marked approved before running, so it can never run twice,
+    even if it raises (the exception then reaches the caller).
+    """
+    action = _pending_action(state, i)
+    action.status = STATUS_APPROVED
+    start = time.perf_counter()
+    try:
+        action.result = action.tool.execute(action.arguments)
+    except Exception:
+        _trace_decision(state, action, "erreur", start)
+        raise
+    _trace_decision(state, action, STATUS_APPROVED, start)
+    return action.result
+
+
+def reject(state: RunState, i: int) -> None:
+    """Drop pending action ``i`` without running it."""
+    action = _pending_action(state, i)
+    action.status = STATUS_REJECTED
+    _trace_decision(state, action, STATUS_REJECTED, time.perf_counter())
+
+
+def _trace_decision(state: RunState, action: PendingAction, event: str, start: float) -> None:
+    duration_ms = round((time.perf_counter() - start) * 1000)
+    state.trace.append(TraceStep(action.agent, event, action.tool.name, dict(action.arguments), duration_ms))
+    log.info("agent_decision agent=%s tool=%s event=%s", action.agent, action.tool.name, event)

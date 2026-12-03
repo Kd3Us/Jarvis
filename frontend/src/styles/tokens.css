@@ -1,0 +1,74 @@
+/* « Note de synthèse »: the screen reads like a note handed to a manager. A deep sea-blue band
+   carries the toolbar and the summary, the note itself is on white, the chat on a pale blue side.
+   Light only: the screen is shown on a video projector. Contrast ratios are measured on white,
+   or on --sea for the --on-sea colors. */
+
+:root {
+  /* 1. Main colors (Figma mock-up) */
+  --bg: #f8faf9;           /* page background */
+  --brand: #123f50;        /* logo, header and chat bubble */
+  --accent: #477769;       /* links, small touches of green */
+
+  --sea: #173f37;          /* main buttons (dark green) */
+  --sea-2: #2f695a;        /* light elements placed on --sea */
+  --sea-3: #12352f;        /* hover of the main buttons */
+  --on-sea: #ffffff;       /* text on --sea */
+  --on-sea-muted: #c9dbd4; /* muted text on --sea */
+
+  /* 2. Surfaces, text and lines */
+  --page: #ffffff;         /* white cards and panels */
+  --side: #f4f8f6;         /* calm surfaces (boxes, chat background) */
+  --ink: #17221f;          /* main text */
+  --muted: #5f6e69;        /* secondary text */
+  --rule: #e6ece9;         /* thin lines */
+  --rule-strong: #8fa59d;  /* borders of fields and buttons */
+
+  /* 3. The three types of findings */
+  --bad: #b44737;
+  --good: #267252;
+  --todo: #9a6a0b;
+  --bad-wash: #f8e8e4;
+  --good-wash: #e4f2eb;
+  --todo-wash: #f6eedc;
+
+  /* 4. Alerts (unchanged) */
+  --warn: #8a4b00;
+  --warn-wash: #fbeedc;
+
+  --specimen: #f6e7a1;
+  --specimen-light: #faf1c8;
+  --specimen-edge: #725d0d;
+
+  /* 5. Keyboard focus: clearly visible on a light background */
+  --focus: #2f695a;
+  --focus-on-sea: #ffffff;
+
+  /* 6. Fonts installed in step 1 */
+  --font: 'DM Sans', system-ui, sans-serif;
+  --font-title: 'Newsreader', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* 7. Sizes and layout (unchanged) */
+  --step--1: 0.8rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.5625rem;
+  --step-3: 1.953rem;
+  --step-4: 2.441rem;
+
+  --measure: 66rem;
+  --gutter: max(3rem, calc((100% - var(--measure)) / 2));
+  --radius: 14px;          /* more rounded corners, like the mock-up */
+}
+
+@media (max-width: 1280px) {
+  :root {
+    --gutter: max(2rem, calc((100% - var(--measure)) / 2));
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --gutter: 1rem;
+  }
+}

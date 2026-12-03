@@ -1,6 +1,8 @@
-import streamlit as st 
-from llm_agent import ConversationAgent
 import base64
+
+import streamlit as st
+from llm_agent import ConversationAgent
+
 
 class UserInterface:
 	def __init__(self):
@@ -10,7 +12,7 @@ class UserInterface:
 
 
 	def get_persistant_conversation_agent(self):
-		
+
 		if "conversation_agent_object" not in st.session_state:
 			st.session_state.conversation_agent_object = ConversationAgent()
 

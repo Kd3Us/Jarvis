@@ -1,0 +1,400 @@
+/* Page frame.
+
+   The page scrolls as a whole, like the Figma mock-up: the band (toolbar + summary), then the
+   note. When a decision is pending, the decision bar sticks to the bottom of the screen.
+   The chat is a floating panel (components.css). */
+
+.app {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- Band ---------------------------------------------------------------------------------- */
+
+/* 1. Background halos (behind everything else) */
+.ambient {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 999px;
+  filter: blur(4px);
+  opacity: 0.55;
+}
+
+.ambient--one {
+  width: 520px;
+  height: 520px;
+  top: -280px;
+  left: 8%;
+  background: radial-gradient(circle, rgba(205, 232, 220, 0.7) 0%, rgba(248, 250, 249, 0) 70%);
+}
+
+.ambient--two {
+  width: 620px;
+  height: 620px;
+  right: -260px;
+  top: 28%;
+  background: radial-gradient(circle, rgba(217, 232, 224, 0.56) 0%, rgba(248, 250, 249, 0) 68%);
+}
+
+/* 2. Light header */
+.band {
+  flex: none;
+  color: var(--ink);
+  padding: 0 var(--gutter) 1.6rem;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 5rem;
+  padding: 0.8rem 0;
+}
+
+/* 3. Logo */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-right: auto;
+  font-size: 0.95rem;
+}
+
+.brand__mark {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 13px;
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(13, 64, 84, 0.18);
+}
+
+.brand__mark::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(141, 209, 182, 0.28);
+  border-radius: 999px;
+}
+
+.brand__name {
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.brand__product {
+  padding-left: 0.75rem;
+  border-left: 1px solid #dbe3e0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem 2rem;
+  padding-top: 1.2rem;
+}
+
+.hero > :not(.hero__aside) {
+  grid-column: 1;
+}
+
+.hero__aside {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: start;
+}
+
+.hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.5rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.hero__meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.hero__title {
+  font-family: var(--font-title);
+  font-size: 2.3rem;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  max-width: 36ch;
+  text-wrap: balance;
+}
+
+.hero__lead {
+  font-size: var(--step-0);
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+/* --- Note (the reading column) ------------------------------------------------------------ */
+
+.note {
+  flex: 1;
+  padding: 1.25rem var(--gutter) 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+/* The alerts are the first thing of the note: visible without scrolling, even at 1280 x 720 */
+.alerts {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.alerts:empty {
+  display: none;
+}
+
+/* 4. Footer, always at the bottom of the note */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: auto;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+/* A short screen (projector at 1280 x 720): the band gets compact so the alerts stay in view */
+@media (max-height: 820px) and (min-width: 901px) {
+  .band {
+    padding-bottom: 1rem;
+  }
+
+  .bar {
+    padding: 0.55rem 0;
+  }
+
+  .hero {
+    padding-top: 0.7rem;
+    gap: 0.4rem 2rem;
+  }
+
+  .hero__title {
+    font-size: 1.75rem;
+    max-width: 44ch;
+  }
+
+  .note {
+    padding-top: 0.9rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .toolbar__sep {
+    display: none;
+  }
+
+  .tool {
+    padding-inline: 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero__aside {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .hero__title {
+    font-size: 1.8rem;
+  }
+}
+
+/* --- Welcome screen (Figma mock-up) ------------------------------------------------------ */
+
+/* 1. Title on the left, « La méthode Jarvis » box on the right */
+.hero--welcome {
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: end;
+  gap: 2.5rem 4.5rem;
+  padding-top: 2.5rem;
+  padding-bottom: 1.5rem;
+}
+
+.hero--welcome .hero__aside {
+  grid-row: 1;
+  align-self: end;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #dce7e1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 4px 18px rgba(28, 63, 54, 0.04);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #41675c;
+}
+
+.kicker__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #4d8c79;
+  box-shadow: 0 0 0 4px rgba(99, 161, 142, 0.2);
+}
+
+.kicker__dot--live {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.hero__title--big {
+  max-width: none;
+  font-size: 4rem;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+
+/* « Jarvis vous l'explique. » in italics, underlined with a hand-drawn stroke */
+.hero__accent {
+  position: relative;
+  display: block;
+  width: fit-content;
+  font-style: italic;
+  color: #4e7067;
+}
+
+.hero__accent::after {
+  content: '';
+  position: absolute;
+  right: 1%;
+  bottom: -5px;
+  left: 2%;
+  height: 7px;
+  background: url("data:image/svg+xml,%3Csvg width='500' height='7' viewBox='0 0 500 7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M2 5C120 1 343 1 498 4' stroke='%2382ad9e' stroke-width='2' stroke-linecap='round' opacity='.55' fill='none'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+
+.hero--welcome .hero__lead {
+  margin-top: 1.25rem;
+  max-width: 36rem;
+  line-height: 1.75;
+}
+
+/* 2. « La méthode Jarvis » box */
+.method {
+  position: relative;
+  padding-left: 1.4rem;
+  border-left: 2px solid #77a696;
+}
+
+.method::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: #77a696;
+}
+
+.method__label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.method__quote {
+  margin-top: 0.75rem;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  line-height: 1.25;
+  color: #29423a;
+}
+
+.method__list {
+  list-style: none;
+  padding: 0;
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.method__list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.method__list li::before {
+  content: '';
+  width: 1.1rem;
+  height: 1px;
+  background: #9bb9ae;
+}
+
+/* 3. Smaller screens */
+@media (max-width: 1023px) {
+  .hero--welcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .method {
+    display: none;
+  }
+
+  /* The stopwatch stays visible, under the title */
+  .method--clock {
+    display: block;
+  }
+
+  .hero__title--big {
+    font-size: 3.2rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .hero__title--big {
+    font-size: 2.45rem;
+  }
+}

@@ -1,0 +1,2 @@
+# PDF : fichiers binaires, jamais de conversion de fin de ligne, pas de diff texte
+*.pdf binary

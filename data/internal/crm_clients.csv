@@ -1,0 +1,11 @@
+client_id,nom,segment,ville,ca_n_1_eur,ca_n_eur,part_ca_n_pct,conditions_paiement_jours,delai_paiement_moyen_n_1_jours,delai_paiement_moyen_n_jours,remise_moyenne_n_1_pct,remise_moyenne_n_pct,fictif
+CL-001,Restauval Groupe (fictif),chaîne de restauration,Lyon,780000,1900000,38.0,60,52,105,4.0,22.0,true
+CL-002,Hôtel Les Ormeaux (fictif),hôtellerie,Annecy,420000,390000,7.8,45,44,61,2.5,4.0,true
+CL-003,Cantine Verte SAS (fictif),restauration collective,Lille,510000,470000,9.4,45,47,66,3.0,5.0,true
+CL-004,Bistrot du Quai (fictif),restaurant indépendant,Nantes,260000,240000,4.8,30,36,48,2.0,3.0,true
+CL-005,Clinique Belvue (fictif),santé,Rennes,380000,350000,7.0,60,55,72,3.0,4.0,true
+CL-006,Traiteur Saveurs d'Ouest (fictif),traiteur,Brest,290000,270000,5.4,45,41,58,2.5,5.0,true
+CL-007,Campus Hôtelier Arvel (fictif),école hôtelière,Grenoble,330000,310000,6.2,60,46,63,3.0,4.5,true
+CL-008,Pizzeria Nonna Lisa (fictif),restaurant indépendant,Marseille,210000,200000,4.0,30,33,52,2.0,3.0,true
+CL-009,Résidence Les Tilleuls (fictif),EHPAD,Dijon,460000,430000,8.6,60,50,70,3.0,4.0,true
+CL-010,Food Court Atlas (fictif),restauration rapide,Bordeaux,560000,440000,8.8,45,40,65,3.5,6.0,true
