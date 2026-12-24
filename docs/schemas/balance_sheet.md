@@ -47,7 +47,9 @@ Every value (metadata and amounts) is an object with a `status`:
    `value × document.unit_multiplier`. Only the extraction step may choose a candidate, and it then
    writes the value as `reported` with that candidate's source.
 4. Expenses are positive. Only results (`operating_income`, `financial_result`,
-   `income_before_tax`, `net_income`, `net_income_for_year`) can be negative.
+   `income_before_tax`, `net_income`, `net_income_for_year`) and two equity lines (`reserves`,
+   `total_equity`: negative equity is a real situation) can be negative. Any other negative amount
+   is an anomaly: a ratio that needs it is not computed.
 5. Always show the `source` (page + label) next to a figure taken from this structure.
 
 ## Document fields
