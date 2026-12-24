@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Analysis result v2",
+  "description": "CTR-02, NOT IMPLEMENTED by backend/api.py (the API still serves v1). The result of one analysis: findings with their origin, inputs and typed sources, structured limits and the tool calls awaiting human approval. origin qualifies value and its inputs, not the wording of text. See docs/API_CONTRACT.md, section « Analysis contract v2 (CTR-02) ».",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version", "saved", "saved_notice", "error", "incomplete", "fictitious_agents",
+    "fictitious_notice", "answer", "findings", "limits", "pending_actions", "report_available",
+    "can_save", "trace", "trace_problems", "llm_calls", "total_tokens", "documents"
+  ],
+  "properties": {
+    "contract_version": { "const": "2.0.0" },
+    "saved": { "type": "boolean" },
+    "saved_notice": { "type": ["string", "null"] },
+    "error": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["code", "message"],
+          "properties": { "code": { "$ref": "#/$defs/non_blank_string" }, "message": { "type": "string" } }
+        }
+      ]
+    },
+    "incomplete": { "type": "boolean" },
+    "fictitious_agents": { "type": "array", "items": { "$ref": "#/$defs/non_blank_string" }, "uniqueItems": true },
+    "fictitious_notice": { "type": ["string", "null"] },
+    "answer": {
+      "description": "Markdown answer of the analysis, without the « Analyse enregistrée » notice and without the « Limites » section (see limits).",
+      "type": "string"
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "limits": { "type": "array", "items": { "$ref": "#/$defs/limit" } },
+    "pending_actions": { "type": "array", "items": { "$ref": "#/$defs/pending_action" } },
+    "report_available": { "type": "boolean" },
+    "can_save": { "type": "boolean" },
+    "trace": { "type": "array", "items": { "$ref": "#/$defs/trace_step" } },
+    "trace_problems": { "type": "array", "items": { "type": "string" } },
+    "llm_calls": { "type": "integer", "minimum": 0 },
+    "total_tokens": { "type": "integer", "minimum": 0 },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "pages"],
+        "properties": { "name": { "$ref": "#/$defs/non_blank_string" }, "pages": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  },
+  "$defs": {
+    "non_blank_string": {
+      "description": "A string with at least one non-whitespace character.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "finding_id": { "type": "string", "pattern": "^F[0-9]+$" },
+    "iso_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "indicator_id": {
+      "description": "Provisional until DAT-04: CTR-01 path (extracted from the balance sheet), internal.<file>.<column>, external.<dataset>.<field>, or <domain>.<name> for a computed indicator.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$"
+    },
+    "value": {
+      "description": "A number and its unit. percent is in points (19.05 means 19,05 %). Amounts are in currency units (value x unit_multiplier of CTR-01).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "unit"],
+      "properties": {
+        "number": { "type": "number" },
+        "unit": {
+          "type": "string",
+          "anyOf": [
+            { "enum": ["percent", "days", "ratio", "months", "count"] },
+            { "description": "ISO 4217 currency code.", "pattern": "^[A-Z]{3}$" }
+          ]
+        }
+      }
+    },
+    "latex": {
+      "description": "Raw LaTeX, without $ delimiters (the screen adds them).",
+      "type": "string",
+      "pattern": "^[^$]*\\S[^$]*$"
+    },
+    "balance_sheet_field": {
+      "description": "The 37 line items of the CTR-01 schema (docs/schemas/balance_sheet.schema.json), as dotted paths.",
+      "enum": [
+        "balance_sheet.assets.intangible_assets", "balance_sheet.assets.tangible_assets_net",
+        "balance_sheet.assets.financial_assets", "balance_sheet.assets.total_fixed_assets",
+        "balance_sheet.assets.inventories", "balance_sheet.assets.trade_receivables",
+        "balance_sheet.assets.other_receivables", "balance_sheet.assets.cash",
+        "balance_sheet.assets.total_current_assets", "balance_sheet.assets.total_assets",
+        "balance_sheet.equity.share_capital", "balance_sheet.equity.reserves",
+        "balance_sheet.equity.net_income_for_year", "balance_sheet.equity.total_equity",
+        "balance_sheet.liabilities.bank_loans", "balance_sheet.liabilities.bank_overdrafts",
+        "balance_sheet.liabilities.trade_payables", "balance_sheet.liabilities.tax_and_social_liabilities",
+        "balance_sheet.liabilities.other_liabilities", "balance_sheet.liabilities.total_liabilities",
+        "balance_sheet.total_equity_and_liabilities",
+        "income_statement.revenue", "income_statement.other_operating_income",
+        "income_statement.total_operating_income", "income_statement.cost_of_goods_sold",
+        "income_statement.external_charges", "income_statement.taxes_other_than_income",
+        "income_statement.personnel_costs", "income_statement.depreciation",
+        "income_statement.total_operating_expenses", "income_statement.operating_income",
+        "income_statement.financial_income", "income_statement.financial_expenses",
+        "income_statement.financial_result", "income_statement.income_before_tax",
+        "income_statement.income_tax", "income_statement.net_income"
+      ]
+    },
+
+    "source_balance_sheet": {
+      "description": "A line of the uploaded balance sheet: page and label exactly as in CTR-01.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "document", "page", "label", "fictitious"],
+      "properties": {
+        "type": { "const": "balance_sheet" },
+        "document": { "$ref": "#/$defs/non_blank_string" },
+        "page": { "type": "integer", "minimum": 1 },
+        "label": { "$ref": "#/$defs/non_blank_string" },
+        "fictitious": { "type": "boolean" }
+      }
+    },
+    "source_internal": {
+      "description": "A company file under data/internal/ (CRM, sales, e-mails, notes). locator names the row and the column, or the e-mail.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "document", "locator", "fictitious"],
+      "properties": {
+        "type": { "const": "internal" },
+        "document": { "$ref": "#/$defs/non_blank_string" },
+        "locator": { "$ref": "#/$defs/non_blank_string" },
+        "fictitious": { "type": "boolean" }
+      }
+    },
+    "source_external": {
+      "description": "A public dataset. data_date is the date the data describes (YYYY, YYYY-MM or YYYY-MM-DD), retrieved_at the day it was read.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "provider", "dataset", "locator", "data_date", "retrieved_at", "fictitious"],
+      "properties": {
+        "type": { "const": "external" },
+        "provider": { "$ref": "#/$defs/non_blank_string" },
+        "dataset": { "$ref": "#/$defs/non_blank_string" },
+        "locator": { "$ref": "#/$defs/non_blank_string" },
+        "data_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$"
+        },
+        "retrieved_at": { "$ref": "#/$defs/iso_date" },
+        "fictitious": { "type": "boolean" }
+      }
+    },
+    "source_finding": {
+      "description": "Another finding of the same analysis. fictitious repeats the flag of the cited finding.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "finding_id", "fictitious"],
+      "properties": {
+        "type": { "const": "finding" },
+        "finding_id": { "$ref": "#/$defs/finding_id" },
+        "fictitious": { "type": "boolean" }
+      }
+    },
+    "source_none": {
+      "description": "Explicit absence of source, with the reason. Only alone in sources, only for origin ai.",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "reason"],
+      "properties": {
+        "type": { "const": "none" },
+        "reason": { "$ref": "#/$defs/non_blank_string" }
+      }
+    },
+    "source": {
+      "oneOf": [
+        { "$ref": "#/$defs/source_balance_sheet" },
+        { "$ref": "#/$defs/source_internal" },
+        { "$ref": "#/$defs/source_external" },
+        { "$ref": "#/$defs/source_finding" },
+        { "$ref": "#/$defs/source_none" }
+      ]
+    },
+    "data_source": {
+      "description": "Any source except none.",
+      "$ref": "#/$defs/source",
+      "not": { "type": "object", "required": ["type"], "properties": { "type": { "const": "none" } } }
+    },
+
+    "input": {
+      "description": "One value used by value. period is n or n_minus_1, null only for an external input (its date is source.data_date).",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["field", "period", "value", "source"],
+          "properties": {
+            "field": { "$ref": "#/$defs/balance_sheet_field" },
+            "period": { "enum": ["n", "n_minus_1"] },
+            "value": { "type": "number" },
+            "source": { "$ref": "#/$defs/source_balance_sheet" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["field", "period", "value", "source"],
+          "properties": {
+            "field": { "type": "string", "pattern": "^internal\\.[a-z0-9_]+\\.[a-z0-9_]+$" },
+            "period": { "enum": ["n", "n_minus_1"] },
+            "value": { "type": "number" },
+            "source": { "$ref": "#/$defs/source_internal" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["field", "period", "value", "source"],
+          "properties": {
+            "field": { "type": "string", "pattern": "^external\\.[a-z0-9_]+\\.[a-z0-9_]+$" },
+            "period": { "type": "null" },
+            "value": { "type": "number" },
+            "source": { "$ref": "#/$defs/source_external" }
+          }
+        }
+      ]
+    },
+
+    "finding": {
+      "description": "One finding. origin says where value and its inputs come from: extracted (read as is), computed (by the code), ai (no structured value at all).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "agent", "kind", "origin", "text", "indicator_id", "value", "formula_latex",
+        "inputs", "assumptions", "sources", "fictitious"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/finding_id" },
+        "agent": { "$ref": "#/$defs/non_blank_string" },
+        "kind": { "enum": ["good", "bad", "action"] },
+        "origin": { "enum": ["extracted", "computed", "ai"] },
+        "text": { "$ref": "#/$defs/non_blank_string" },
+        "indicator_id": { "anyOf": [{ "$ref": "#/$defs/indicator_id" }, { "type": "null" }] },
+        "value": { "anyOf": [{ "$ref": "#/$defs/value" }, { "type": "null" }] },
+        "formula_latex": { "anyOf": [{ "$ref": "#/$defs/latex" }, { "type": "null" }] },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
+        "assumptions": { "type": "array", "items": { "$ref": "#/$defs/non_blank_string" } },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/source" },
+          "if": { "contains": { "type": "object", "required": ["type"], "properties": { "type": { "const": "none" } } } },
+          "then": { "maxItems": 1 }
+        },
+        "fictitious": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "origin": { "const": "extracted" } }, "required": ["origin"] },
+          "then": {
+            "properties": {
+              "kind": { "enum": ["good", "bad"] },
+              "indicator_id": { "$ref": "#/$defs/indicator_id" },
+              "value": { "$ref": "#/$defs/value" },
+              "formula_latex": { "type": "null" },
+              "inputs": { "minItems": 1, "maxItems": 1 },
+              "sources": { "items": { "$ref": "#/$defs/data_source" } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "origin": { "const": "computed" } }, "required": ["origin"] },
+          "then": {
+            "properties": {
+              "kind": { "enum": ["good", "bad"] },
+              "indicator_id": { "$ref": "#/$defs/indicator_id" },
+              "value": { "$ref": "#/$defs/value" },
+              "formula_latex": { "$ref": "#/$defs/latex" },
+              "inputs": { "minItems": 1 },
+              "sources": { "items": { "$ref": "#/$defs/data_source" } }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "origin": { "const": "ai" } }, "required": ["origin"] },
+          "then": {
+            "properties": {
+              "value": { "type": "null" },
+              "formula_latex": { "type": "null" },
+              "inputs": { "maxItems": 0 }
+            }
+          }
+        }
+      ]
+    },
+
+    "limit": {
+      "description": "One limit of the analysis, written by the code. indicator_not_computable names the indicator and the CTR-01 fields that are missing or ambiguous.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "text"],
+      "properties": {
+        "code": {
+          "enum": [
+            "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
+            "sector_year", "fictitious_data", "indicator_not_computable"
+          ]
+        },
+        "text": { "$ref": "#/$defs/non_blank_string" },
+        "indicator_id": { "$ref": "#/$defs/indicator_id" },
+        "fields": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/balance_sheet_field" } }
+      },
+      "if": { "properties": { "code": { "const": "indicator_not_computable" } }, "required": ["code"] },
+      "then": { "required": ["indicator_id", "fields"] }
+    },
+    "pending_action": {
+      "description": "A tool call awaiting human approval (exporter_rapport). finding_ids: the action findings it carries out, if any.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "agent", "tool", "arguments", "status", "finding_ids"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0 },
+        "agent": { "$ref": "#/$defs/non_blank_string" },
+        "tool": { "$ref": "#/$defs/non_blank_string" },
+        "arguments": { "description": "JSON text cut at 300 characters.", "type": "string", "maxLength": 300 },
+        "status": { "enum": ["pending", "approved", "rejected"] },
+        "finding_ids": { "type": "array", "items": { "$ref": "#/$defs/finding_id" }, "uniqueItems": true }
+      }
+    },
+    "trace_step": {
+      "description": "Unchanged from v1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "agent", "event", "tool", "arguments", "duration_ms"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "agent": { "type": "string" },
+        "event": { "enum": ["ok", "erreur", "bloqué", "en attente", "approuvée", "rejetée"] },
+        "tool": { "type": "string" },
+        "arguments": { "type": "string", "maxLength": 300 },
+        "duration_ms": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

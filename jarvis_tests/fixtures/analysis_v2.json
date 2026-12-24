@@ -1,0 +1,249 @@
+{
+  "contract_version": "2.0.0",
+  "saved": false,
+  "saved_notice": null,
+  "error": null,
+  "incomplete": false,
+  "fictitious_agents": ["interne"],
+  "fictitious_notice": "Données FICTIVES (démo) : les constats des agents interne ne portent pas sur l'entreprise analysée. Ils montrent seulement le fonctionnement de ces agents, en attendant leurs vraies données.",
+  "answer": "## Ce qui va bien\n\nLe chiffre d'affaires progresse de 19,05 % entre N-1 et N.\n\n## Ce qui va mal\n\nLa trésorerie est presque épuisée, un découvert apparaît et la marge nette reste faible. Les créances clients représentent 79 jours de chiffre d'affaires, 20 de plus que la médiane du secteur.\n\n## Quoi faire\n\nAnalyser l'ancienneté des créances clients et faire relire l'analyse par l'expert-comptable.",
+  "findings": [
+    {
+      "id": "F1",
+      "agent": "bilan",
+      "kind": "bad",
+      "origin": "extracted",
+      "text": "Les disponibilités s'élèvent à 12 000 € à la clôture N.",
+      "indicator_id": "balance_sheet.assets.cash",
+      "value": {"number": 12000, "unit": "EUR"},
+      "formula_latex": null,
+      "inputs": [
+        {"field": "balance_sheet.assets.cash", "period": "n", "value": 12000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Disponibilités", "fictitious": false}}
+      ],
+      "assumptions": [],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Disponibilités", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F2",
+      "agent": "bilan",
+      "kind": "bad",
+      "origin": "extracted",
+      "text": "Les concours bancaires courants (découvert) atteignent 244 500 € à la clôture N.",
+      "indicator_id": "balance_sheet.liabilities.bank_overdrafts",
+      "value": {"number": 244500, "unit": "EUR"},
+      "formula_latex": null,
+      "inputs": [
+        {"field": "balance_sheet.liabilities.bank_overdrafts", "period": "n", "value": 244500,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Concours bancaires courants (découvert)", "fictitious": false}}
+      ],
+      "assumptions": [],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Concours bancaires courants (découvert)", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F3",
+      "agent": "bilan",
+      "kind": "good",
+      "origin": "computed",
+      "text": "Le chiffre d'affaires progresse de 19,05 % entre N-1 et N.",
+      "indicator_id": "growth.revenue_yoy_pct",
+      "value": {"number": 19.05, "unit": "percent"},
+      "formula_latex": "\\frac{\\text{CA}_{N} - \\text{CA}_{N-1}}{\\text{CA}_{N-1}} \\times 100",
+      "inputs": [
+        {"field": "income_statement.revenue", "period": "n", "value": 5000000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}},
+        {"field": "income_statement.revenue", "period": "n_minus_1", "value": 4200000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}}
+      ],
+      "assumptions": [],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F4",
+      "agent": "bilan",
+      "kind": "bad",
+      "origin": "computed",
+      "text": "La marge nette N n'est que de 1,34 % du chiffre d'affaires.",
+      "indicator_id": "profitability.net_margin_pct",
+      "value": {"number": 1.34, "unit": "percent"},
+      "formula_latex": "\\frac{\\text{Résultat net}_{N}}{\\text{CA}_{N}} \\times 100",
+      "inputs": [
+        {"field": "income_statement.net_income", "period": "n", "value": 67200,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "RÉSULTAT NET", "fictitious": false}},
+        {"field": "income_statement.revenue", "period": "n", "value": 5000000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}}
+      ],
+      "assumptions": [],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "RÉSULTAT NET", "fictitious": false},
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F5",
+      "agent": "bilan",
+      "kind": "bad",
+      "origin": "computed",
+      "text": "Les créances clients représentent 79 jours de chiffre d'affaires, contre 46 en N-1.",
+      "indicator_id": "efficiency.receivables_days",
+      "value": {"number": 79.06, "unit": "days"},
+      "formula_latex": "\\frac{\\text{Créances clients}_{N}}{\\text{CA}_{N}} \\times 365",
+      "inputs": [
+        {"field": "balance_sheet.assets.trade_receivables", "period": "n", "value": 1083000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false}},
+        {"field": "income_statement.revenue", "period": "n", "value": 5000000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}},
+        {"field": "balance_sheet.assets.trade_receivables", "period": "n_minus_1", "value": 527800,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false}},
+        {"field": "income_statement.revenue", "period": "n_minus_1", "value": 4200000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}}
+      ],
+      "assumptions": [
+        "Base de 365 jours.",
+        "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
+        "Solde de clôture des créances, pas une moyenne de l'exercice."
+      ],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false},
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F6",
+      "agent": "benchmark",
+      "kind": "bad",
+      "origin": "computed",
+      "text": "Les créances clients représentent 20 jours de chiffre d'affaires de plus que la médiane du secteur (58,72 jours, exercice 2021).",
+      "indicator_id": "benchmark.receivables_days_gap_vs_sector_median",
+      "value": {"number": 20.34, "unit": "days"},
+      "formula_latex": "\\frac{\\text{Créances clients}_{N}}{\\text{CA}_{N}} \\times 365 - \\text{Médiane du secteur}",
+      "inputs": [
+        {"field": "balance_sheet.assets.trade_receivables", "period": "n", "value": 1083000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false}},
+        {"field": "income_statement.revenue", "period": "n", "value": 5000000,
+         "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}},
+        {"field": "external.ratios_inpi_bce_sectors.credit_clients_jours_q50", "period": null, "value": 58.72,
+         "source": {"type": "external", "provider": "data.economie.gouv.fr", "dataset": "ratios_inpi_bce_sectors",
+                    "locator": "classe NAF 4669, exercice 2021, CA 2M-10M, 1204 entreprises, champ credit_clients_jours_q50",
+                    "data_date": "2021", "retrieved_at": "2026-12-24", "fictitious": false}}
+      ],
+      "assumptions": [
+        "Base de 365 jours pour l'entreprise.",
+        "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
+        "Solde de clôture des créances, pas une moyenne de l'exercice.",
+        "Définition INPI du ratio sectoriel non vérifiée (base HT ou TTC) : comparaison indicative.",
+        "Médiane de la classe NAF 4669 (code proposé par l'agent, non officiel), tranche de CA 2M-10M, exercice 2021, alors que l'exercice N est 2025."
+      ],
+      "sources": [
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false},
+        {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false},
+        {"type": "external", "provider": "data.economie.gouv.fr", "dataset": "ratios_inpi_bce_sectors",
+         "locator": "classe NAF 4669, exercice 2021, CA 2M-10M, 1204 entreprises, champ credit_clients_jours_q50",
+         "data_date": "2021", "retrieved_at": "2026-12-24", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F7",
+      "agent": "interne",
+      "kind": "bad",
+      "origin": "extracted",
+      "text": "Un seul client (Restauval Groupe, fictif) pèse 38 % du chiffre d'affaires N.",
+      "indicator_id": "internal.crm_clients.part_ca_n_pct",
+      "value": {"number": 38.0, "unit": "percent"},
+      "formula_latex": null,
+      "inputs": [
+        {"field": "internal.crm_clients.part_ca_n_pct", "period": "n", "value": 38.0,
+         "source": {"type": "internal", "document": "crm_clients.csv", "locator": "client_id CL-001, colonne part_ca_n_pct", "fictitious": true}}
+      ],
+      "assumptions": [],
+      "sources": [
+        {"type": "internal", "document": "crm_clients.csv", "locator": "client_id CL-001, colonne part_ca_n_pct", "fictitious": true}
+      ],
+      "fictitious": true
+    },
+    {
+      "id": "F8",
+      "agent": "interne",
+      "kind": "bad",
+      "origin": "ai",
+      "text": "Le client principal demande pour 2026 une remise portée à 25 %.",
+      "indicator_id": null,
+      "value": null,
+      "formula_latex": null,
+      "inputs": [],
+      "assumptions": [],
+      "sources": [
+        {"type": "internal", "document": "emails/2025-10-20_restauval_demande_remise_2026.md", "locator": "e-mail du 2025-10-20, client CL-001", "fictitious": true}
+      ],
+      "fictitious": true
+    },
+    {
+      "id": "F9",
+      "agent": "synthese",
+      "kind": "action",
+      "origin": "ai",
+      "text": "Analyser l'ancienneté des créances clients et relancer les factures échues.",
+      "indicator_id": null,
+      "value": null,
+      "formula_latex": null,
+      "inputs": [],
+      "assumptions": [],
+      "sources": [
+        {"type": "finding", "finding_id": "F5", "fictitious": false},
+        {"type": "finding", "finding_id": "F6", "fictitious": false}
+      ],
+      "fictitious": false
+    },
+    {
+      "id": "F10",
+      "agent": "synthese",
+      "kind": "action",
+      "origin": "ai",
+      "text": "Faire relire cette analyse par l'expert-comptable avant toute décision.",
+      "indicator_id": null,
+      "value": null,
+      "formula_latex": null,
+      "inputs": [],
+      "assumptions": [],
+      "sources": [
+        {"type": "none", "reason": "Recommandation générale du modèle, sans donnée de l'analyse."}
+      ],
+      "fictitious": false
+    }
+  ],
+  "limits": [
+    {"code": "naf_unofficial", "text": "Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel."},
+    {"code": "sector_year", "text": "Ratios sectoriels de l'exercice 2021 (le plus récent retenu dans la source) : comparaison indicative."},
+    {"code": "fictitious_data", "text": "Données fictives : les constats des agents interne viennent de données de démonstration, pas de l'entreprise analysée."}
+  ],
+  "pending_actions": [
+    {"index": 0, "agent": "synthese", "tool": "exporter_rapport", "arguments": "{\"format\": \"markdown\"}",
+     "status": "pending", "finding_ids": []}
+  ],
+  "report_available": false,
+  "can_save": true,
+  "trace": [
+    {"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_document",
+     "arguments": "{\"nom\": \"bilan.pdf\", \"partie\": 1}", "duration_ms": 1},
+    {"number": 2, "agent": "benchmark", "event": "ok", "tool": "lire_reference_secteur",
+     "arguments": "{\"code_naf\": \"46.69C\", \"chiffre_affaires_euros\": 5000000}", "duration_ms": 412},
+    {"number": 3, "agent": "synthese", "event": "en attente", "tool": "exporter_rapport",
+     "arguments": "{\"format\": \"markdown\"}", "duration_ms": 0}
+  ],
+  "trace_problems": [],
+  "llm_calls": 14,
+  "total_tokens": 61000,
+  "documents": [{"name": "bilan.pdf", "pages": 2}]
+}
