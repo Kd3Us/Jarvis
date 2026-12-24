@@ -9,8 +9,9 @@
 Tabular data (CSV) is not indexed here: it goes through ``lire_table``.
 The real embedder needs ``pip install -r backend/requirements-rag.txt``
 (the model, about 470 MB, is downloaded on first use). With
-``JARVIS_EMBEDDINGS_OFFLINE=1`` it is read from the local Hugging Face cache
+``ECHO_EMBEDDINGS_OFFLINE=1`` it is read from the local Hugging Face cache
 only: no request to huggingface.co, and an error if the model is not there.
+The former name ``JARVIS_EMBEDDINGS_OFFLINE`` is still read when the Echo one is absent or empty.
 
 Results stay small (MVP-20: Groq 413 when an agent's history grew too big):
 3 passages at most, 2 by default, each cut to 300 characters.
@@ -284,13 +285,22 @@ def make_rechercher_rag_tool(index: RagIndex) -> Tool:
 # --- 4. Real embedder and ready-to-use tool -----------------------------------
 
 
-OFFLINE_ENV = "JARVIS_EMBEDDINGS_OFFLINE"
+OFFLINE_ENV = "ECHO_EMBEDDINGS_OFFLINE"
+# Name before the Jarvis -> Echo rename (CTR-06): read only when OFFLINE_ENV is absent or empty
+LEGACY_OFFLINE_ENV = "JARVIS_EMBEDDINGS_OFFLINE"
 _TRUE_VALUES = frozenset({"1", "true", "yes", "oui"})
 
 
 def embeddings_offline() -> bool:
-    """True when ``JARVIS_EMBEDDINGS_OFFLINE`` asks for the local cache only (default: online)."""
-    return os.getenv(OFFLINE_ENV, "").strip().casefold() in _TRUE_VALUES
+    """True when ``ECHO_EMBEDDINGS_OFFLINE`` asks for the local cache only (default: online).
+
+    An absent or empty ``ECHO_EMBEDDINGS_OFFLINE`` falls back on ``JARVIS_EMBEDDINGS_OFFLINE``;
+    any non-empty value of the Echo variable wins, even one that means online.
+    """
+    value = os.getenv(OFFLINE_ENV, "").strip()
+    if not value:
+        value = os.getenv(LEGACY_OFFLINE_ENV, "").strip()
+    return value.casefold() in _TRUE_VALUES
 
 
 class SentenceTransformerEmbedder:

@@ -1,4 +1,4 @@
-# Jarvis frontend
+# Echo frontend
 
 React + TypeScript + Vite screen for the balance sheet analysis. It talks only to the
 local API (`backend/api.py`) through the Vite proxy (`/api` → `http://127.0.0.1:8000`).
@@ -7,7 +7,7 @@ How to run it: see the root [README](../README.md). API: [docs/API_CONTRACT.md](
 ```
 src/
   App.tsx            state, polling while an analysis runs, layout
-  api.ts             calls to the API (X-Jarvis header on every POST)
+  api.ts             calls to the API (X-Echo header on every POST)
   types.ts           JSON types of the contract
   labels.ts          Bon / Mauvais / À faire labels
   components/        drop zone, progress, results, findings ledger, validation, trace

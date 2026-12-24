@@ -150,7 +150,7 @@ def print_report(result, client: RecordingClient, retries: RetryCounter, duratio
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Essai réel de l'orchestrateur Jarvis.")
+    parser = argparse.ArgumentParser(description="Essai réel de l'orchestrateur Echo.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--save", metavar="FICHIER", help="enregistre l'analyse en JSON si elle a réussi")
     group.add_argument("--load", metavar="FICHIER", help="recharge une analyse enregistrée (ni clé ni réseau)")

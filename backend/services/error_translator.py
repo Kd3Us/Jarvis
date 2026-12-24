@@ -24,9 +24,9 @@ class ErrorCode(str, Enum):
     MODEL_NOT_FOUND = "MODEL_NOT_FOUND"
 
 
-# ---------- Jarvis errors ----------
-class JarvisError(Exception):
-    """Base of the Jarvis errors: a stable code + a fixed message for the user."""
+# ---------- Echo errors ----------
+class EchoError(Exception):
+    """Base of the Echo errors: a stable code + a fixed message for the user."""
     code: ErrorCode = ErrorCode.UNKNOWN
     user_message: str = "Une erreur est survenue, réessayez plus tard."
 
@@ -34,47 +34,47 @@ class JarvisError(Exception):
         super().__init__(self.user_message)
 
 
-class AuthError(JarvisError):
+class AuthError(EchoError):
     code = ErrorCode.AUTH_INVALID
     user_message = "Clé API invalide ou accès refusé."
 
 
-class RateLimitError(JarvisError):
+class RateLimitError(EchoError):
     code = ErrorCode.RATE_LIMIT
     user_message = "Trop de requêtes, réessayez dans quelques instants."
 
 
-class ProviderTimeoutError(JarvisError):
+class ProviderTimeoutError(EchoError):
     code = ErrorCode.PROVIDER_TIMEOUT
     user_message = "Le service met trop de temps à répondre, réessayez."
 
 
-class ProviderUnavailableError(JarvisError):
+class ProviderUnavailableError(EchoError):
     code = ErrorCode.PROVIDER_UNAVAILABLE
     user_message = "Le service est injoignable, vérifiez votre connexion."
 
 
-class RequestTooLargeError(JarvisError):
+class RequestTooLargeError(EchoError):
     """HTTP 413: a single request exceeds, on its own, the model's tokens-per-minute limit."""
     code = ErrorCode.REQUEST_TOO_LARGE
     user_message = "Requête trop volumineuse pour la limite de tokens du modèle : relancez l'analyse."
 
 
-class CreditExhaustedError(JarvisError):
+class CreditExhaustedError(EchoError):
     """Together HTTP 402: the organization's balance is exhausted."""
     code = ErrorCode.CREDIT_EXHAUSTED
     user_message = ("Crédit Together épuisé : ajoutez des crédits (jusqu'à 5 minutes de délai après "
                     "un paiement), puis relancez.")
 
 
-class ModelAccessDeniedError(JarvisError):
+class ModelAccessDeniedError(EchoError):
     """Together HTTP 403: model outside the plan, passthrough models disabled, account blocked."""
     code = ErrorCode.MODEL_ACCESS_DENIED
     user_message = ("Accès refusé au modèle : vérifiez le plan Together et l'option des modèles "
                     "passthrough de l'organisation.")
 
 
-class ModelNotFoundError(JarvisError):
+class ModelNotFoundError(EchoError):
     """Together HTTP 404: unknown model name."""
     code = ErrorCode.MODEL_NOT_FOUND
     user_message = "Modèle introuvable : vérifiez les variables LLM_MODEL du fichier .env."
@@ -87,8 +87,8 @@ REQUEST_TOO_LARGE_STATUS: int = 413
 TIMEOUT_STATUS: frozenset[int] = frozenset({408, 504})
 
 
-def from_status(status_code: int) -> JarvisError:
-    """Translate an HTTP status code of the provider into a Jarvis error.
+def from_status(status_code: int) -> EchoError:
+    """Translate an HTTP status code of the provider into a Echo error.
 
     >>> type(from_status(401)).__name__
     'AuthError'
@@ -115,15 +115,15 @@ def from_status(status_code: int) -> JarvisError:
         return ProviderTimeoutError()
     if status_code >= 500:
         return ProviderUnavailableError()
-    return JarvisError()
+    return EchoError()
 
 
 # Together: 403 = access to the model (not the key), 404 = unknown model, 524 = Cloudflare timeout
 TOGETHER_TIMEOUT_STATUS: frozenset[int] = frozenset({408, 504, 524})
 
 
-def from_provider_status(status_code: int, kind: str = "") -> JarvisError:
-    """Translate a Together HTTP status code (``ProviderHTTPError``) into a Jarvis error.
+def from_provider_status(status_code: int, kind: str = "") -> EchoError:
+    """Translate a Together HTTP status code (``ProviderHTTPError``) into a Echo error.
 
     >>> [type(from_provider_status(s)).__name__ for s in (401, 402, 403, 404)]
     ['AuthError', 'CreditExhaustedError', 'ModelAccessDeniedError', 'ModelNotFoundError']
@@ -148,11 +148,11 @@ def from_provider_status(status_code: int, kind: str = "") -> JarvisError:
         return ProviderTimeoutError()
     if status_code >= 500:
         return ProviderUnavailableError()
-    return JarvisError()
+    return EchoError()
 
 
-def translate(exc: BaseException) -> JarvisError:
-    """Translate an error of the Groq SDK or of the Together provider into a Jarvis error.
+def translate(exc: BaseException) -> EchoError:
+    """Translate an error of the Groq SDK or of the Together provider into a Echo error.
 
     The raw text of the original exception is never reused.
     At the call site, keep the real cause for the server logs:
@@ -170,7 +170,7 @@ def translate(exc: BaseException) -> JarvisError:
     >>> erreur.code.value
     'UNKNOWN'
     """
-    if isinstance(exc, JarvisError):
+    if isinstance(exc, EchoError):
         return exc
     # Order matters: the timeout is a special case of the network error
     if isinstance(exc, groq.APITimeoutError):
@@ -186,4 +186,4 @@ def translate(exc: BaseException) -> JarvisError:
         return ProviderUnavailableError()
     if isinstance(exc, ProviderHTTPError):
         return from_provider_status(exc.status, exc.kind)
-    return JarvisError()
+    return EchoError()

@@ -459,7 +459,7 @@ def test_an_orchestrator_llm_failure_returns_a_readable_message_and_keeps_what_w
 
 
 @pytest.mark.integration
-def test_an_orchestrator_llm_failure_is_not_retried_by_jarvis():
+def test_an_orchestrator_llm_failure_is_not_retried_by_echo():
     specs = [spec("bilan")]
     llm = RoutedFakeLLM(specs, orchestrator=[rate_limit_error()])
     run_analysis("Analyse", llm, specialists=specs)

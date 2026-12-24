@@ -1,5 +1,5 @@
-// Calls to the local Jarvis API (proxied by Vite to 127.0.0.1:8000).
-// Every POST sends X-Jarvis: 1, which the server requires.
+// Calls to the local Echo API (proxied by Vite to 127.0.0.1:8000).
+// Every POST sends X-Echo: 1, which the server requires.
 
 import type { ChatReply, ChatState, View } from './types'
 
@@ -42,7 +42,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 function post<T>(path: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<T> {
-  return call<T>(path, { method: 'POST', headers: { 'X-Jarvis': '1', ...headers }, body })
+  return call<T>(path, { method: 'POST', headers: { 'X-Echo': '1', ...headers }, body })
 }
 
 export const getView = (): Promise<View> => call<View>('/api/analysis')
@@ -50,7 +50,7 @@ export const getView = (): Promise<View> => call<View>('/api/analysis')
 export const startAnalysis = (file: File): Promise<View> =>
   post<View>(
     '/api/analysis',
-    { 'Content-Type': 'application/pdf', 'X-Jarvis-Filename': encodeURIComponent(file.name) },
+    { 'Content-Type': 'application/pdf', 'X-Echo-Filename': encodeURIComponent(file.name) },
     file,
   )
 

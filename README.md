@@ -1,6 +1,6 @@
-# Jarvis
+# Echo
 
-Echo (code name: Jarvis)
+Formerly known by its code name, Jarvis (renamed in ticket CTR-06).
 
 Agentic analysis of a company balance sheet: the user uploads the balance sheet (PDF),
 agents say what is good, what is bad and what to do, each finding with its source, and
@@ -29,7 +29,7 @@ backend/
 frontend/             React + TypeScript + Vite analysis screen
 data/                 Fictitious balance sheet and demo data
 docs/                 Architecture, decisions, demo script, API contract (see Documentation)
-jarvis_tests/         pytest suite (no network, fake LLM)
+jarvis_tests/         pytest suite (no network, fake LLM); keeps the former code name, see below
 .env.example          Environment variables template
 CONTRIBUTING.md       Workflow and conventions
 ```
@@ -96,8 +96,10 @@ run one search before the demo so it is cached. The API (`python backend/api.py`
 starts loading it in the background as soon as it starts (about 25 s with the model
 cached; log line `rag_preload_done duration_ms=…`). A search that arrives before the
 preload ends waits for it, so start the API a minute before the first analysis.
-Once it is cached, set `JARVIS_EMBEDDINGS_OFFLINE=1` in `.env` (see `.env.example`):
+Once it is cached, set `ECHO_EMBEDDINGS_OFFLINE=1` in `.env` (see `.env.example`):
 the model is then read from the local cache only, with no request to huggingface.co.
+The former name `JARVIS_EMBEDDINGS_OFFLINE` is still read when `ECHO_EMBEDDINGS_OFFLINE`
+is absent or empty; any non-empty value of the Echo variable wins.
 The tests do not need it (they use a fake embedder).
 
 ## Run the React analysis screen (Windows PowerShell)
@@ -151,7 +153,7 @@ Notes:
 ## Screen layout
 
 - **Top band** (dark blue): the toolbar, then the summary of the current screen.
-  - Toolbar, right of « Jarvis »: « Nouveau bilan » (after an analysis), « Déposer un PDF »
+  - Toolbar, right of « Echo »: « Nouveau bilan » (after an analysis), « Déposer un PDF »
     (click, or drop the PDF on it), « Lancer l'analyse », « Charger une analyse » (saved
     JSON) and « Enregistrer l'analyse » (saved JSON, once an analysis can be saved). On the
     welcome screen, the PDF is dropped in the large zone of the page, which has its own
@@ -159,7 +161,7 @@ Notes:
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
     2 points forts et 2 actions proposées. »), with links to the three sections. While an
     analysis runs: the elapsed time.
-- **Analysis running**: one sentence in client words for what Jarvis does now (« Je lis votre
+- **Analysis running**: one sentence in client words for what Echo does now (« Je lis votre
   bilan… », « Je consulte les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
@@ -180,7 +182,7 @@ Notes:
 
 ## Chat about the report
 
-Once results are shown, the round « Interroger Jarvis » button (bottom right of the screen)
+Once results are shown, the round « Interroger Echo » button (bottom right of the screen)
 opens a floating panel above it that answers written questions about the analysis (French,
 text only, no streaming). The panel is not modal: the note and the toolbar stay usable; below
 600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
@@ -237,12 +239,17 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 1170 tests, no network, no key
+.\.venv\Scripts\python.exe -m pytest -q     # 1209 tests, no network, no key
 cd frontend
 npm run lint
 npm run build
 cd ..
 ```
+
+The test folder is still named `jarvis_tests/`, after the former code name: renaming it would
+touch `pytest.ini`, every link to a test in the docs and the history of each test file, for no
+change in behaviour. Saved analyses written before the rename (format
+`jarvis-analyse-enregistree`) still load; new saves use `echo-analyse-enregistree`.
 
 Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regenerates `data\bilan.pdf` (`--check` only compares, 0 = up to date).
 
@@ -268,7 +275,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 - The code, not the model, gives the Benchmark agent the revenue N and writes the « Limites »
   section; the technical trace is hidden unless `?debug=1` (D20).
 - React screen: a thin FastAPI layer over the existing analysis code, local only
-  (127.0.0.1, CORS and Origin limited to the local frontend, `X-Jarvis` header on POST).
+  (127.0.0.1, CORS and Origin limited to the local frontend, `X-Echo` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.
 
 ## Documentation

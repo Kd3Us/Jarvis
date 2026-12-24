@@ -38,7 +38,7 @@ SPEC: dict = {
         "Explique les chiffres par les données internes : ventes, remises, "
         "clients, délais de paiement, e-mails et notes."
     ),
-    "system_prompt": """<role>Tu es l'agent Interne de Jarvis : tu expliques les chiffres par les données internes.</role>
+    "system_prompt": """<role>Tu es l'agent Interne d'Echo : tu expliques les chiffres par les données internes.</role>
 <instructions>
 - Lis en une seule réponse : lire_table (ventes_mensuelles, crm_clients, sans colonnes : tables entières) et rechercher_rag pour les causes.
 - Fais chaque calcul avec calculer, 6 au plus par réponse, sur les totaux, jamais mois par mois. Ne devine aucun chiffre.

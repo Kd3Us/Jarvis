@@ -2,7 +2,7 @@
 
 They carry numbers and fixed labels only, never the text sent by the provider (it may
 echo the prompt) nor the key. ``services.error_translator.translate`` turns them into
-readable Jarvis errors.
+readable Echo errors.
 """
 
 from __future__ import annotations

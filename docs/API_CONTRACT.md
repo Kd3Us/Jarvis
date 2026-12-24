@@ -1,4 +1,4 @@
-# Jarvis API Contract
+# Echo API Contract
 
 > **Not implemented.** This first part (chat, conversations, transcription, speech) is a
 > v0.1 draft: `backend/api.py` implements none of these routes except `GET /api/health`.
@@ -110,7 +110,7 @@ Request (`multipart/form-data`):
 Response `200`:
 
 ```json
-{ "text": "Bonjour Jarvis" }
+{ "text": "Bonjour Echo" }
 ```
 
 The frontend shows this text in the user's bubble, then sends it through `/api/chat`.
@@ -171,7 +171,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
   (Starlette `TrustedHostMiddleware`, DNS rebinding).
 - A request with an `Origin` header other than `http://127.0.0.1:5173` or
   `http://localhost:5173` gets `403 origin_refused`. CORS allows only these two origins.
-- Every `POST` needs the header `X-Jarvis: 1`, else `403 missing_header`
+- Every `POST` needs the header `X-Echo: 1`, else `403 missing_header`
   (it forces a CORS preflight, which another site cannot pass).
 - Every response has `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 - One analysis at a time. While it runs, any `POST` that changes the state gets
@@ -193,13 +193,13 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
-| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Jarvis-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
-| GET | `/api/analysis/saved-file` | | `200` attachment `analyse_jarvis.json` | `409 nothing_to_save` (no result, error or incomplete) |
+| GET | `/api/analysis/saved-file` | | `200` attachment `analyse_echo.json` | `409 nothing_to_save` (no result, error or incomplete) |
 | POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `409 chat_busy`, `500 decision_failed` |
 | POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
-| GET | `/api/analysis/report` | | `200` attachment `rapport_jarvis.md` (`text/markdown`) | `403 approval_required` |
+| GET | `/api/analysis/report` | | `200` attachment `rapport_echo.md` (`text/markdown`) | `403 approval_required` |
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
@@ -210,13 +210,13 @@ Errors any route can return:
 |---|---|---|
 | 400 | (plain text) | `Host` is not `127.0.0.1` or `localhost` |
 | 403 | `origin_refused` | `Origin` header other than the local screen |
-| 403 | `missing_header` | `POST` without `X-Jarvis: 1` |
+| 403 | `missing_header` | `POST` without `X-Echo: 1` |
 | 400 | `invalid_request` | Path or body validation failed (e.g. a non-integer `{index}`) |
 | 404 | `not_found` | Unknown address |
 | 405 | `method_not_allowed` | Known address, wrong method |
 | 500 | `internal_error` | Unexpected server error, no stack trace |
 
-- `X-Jarvis-Filename`: the file name encoded with `encodeURIComponent` (UTF-8,
+- `X-Echo-Filename`: the file name encoded with `encodeURIComponent` (UTF-8,
   e.g. `bilan%20soci%C3%A9t%C3%A9%202025.pdf`). The server decodes it and cleans it
   (`safe_name`: no tag, no slash, no line break, 80 characters max). Missing or not
   valid UTF-8: `400 invalid_request`.

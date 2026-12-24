@@ -162,7 +162,7 @@ BT /F1 9 Tf 50.00 506.00 Td (en réserves, d'où des réserves N de 314 000 €.) Tj 
 endstream
 endobj
 9 0 obj
-<< /Title (Comptes annuels Mirabel Équipements SAS) /Producer (Jarvis backend/make_bilan_pdf.py) >>
+<< /Title (Comptes annuels Mirabel Équipements SAS) /Producer (Echo backend/make_bilan_pdf.py) >>
 endobj
 xref
 0 10
@@ -179,5 +179,5 @@ xref
 trailer
 << /Size 10 /Root 1 0 R /Info 9 0 R >>
 startxref
-7729
+7727
 %%EOF

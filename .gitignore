@@ -219,7 +219,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Jarvis: folder created by mistake (unexpanded %SystemDrive%), local databases, saved analyses at the root
+# Echo: folder created by mistake (unexpanded %SystemDrive%), local databases, saved analyses at the root
 %SystemDrive%/
 *.db
 /analyse_*.json

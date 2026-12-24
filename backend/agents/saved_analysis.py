@@ -25,7 +25,12 @@ from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool
 
 SAVED_NOTICE = "Analyse enregistrée"
-FORMAT_NAME = "jarvis-analyse-enregistree"
+FORMAT_NAME = "echo-analyse-enregistree"
+# Files saved before the Jarvis -> Echo rename (CTR-06): still read, never written
+LEGACY_FORMAT_NAME = "jarvis-analyse-enregistree"
+# A tuple, not a set: ``in`` compares by equality, so an unhashable value (a list in a forged
+# file) is refused with the usual ValueError instead of a TypeError
+READABLE_FORMAT_NAMES = (FORMAT_NAME, LEGACY_FORMAT_NAME)
 FORMAT_VERSION = 1
 _REQUIRED_KEYS = ("format", "version", "saved_at", "answer", "findings", "trace", "pending", "usage", "llm_calls")
 
@@ -95,7 +100,7 @@ def _parse(text: str) -> dict[str, Any]:
         raise ValueError(f"analyse enregistrée illisible : {exc}") from exc
     if not isinstance(data, dict) or any(key not in data for key in _REQUIRED_KEYS):
         raise ValueError("fichier qui n'est pas une analyse enregistrée Echo")
-    if data["format"] != FORMAT_NAME or data["version"] != FORMAT_VERSION:
+    if data["format"] not in READABLE_FORMAT_NAMES or data["version"] != FORMAT_VERSION:
         raise ValueError("format d'analyse enregistrée non pris en charge")
     return data
 

@@ -1,11 +1,11 @@
-"""Agent errors, built on the existing JarvisError hierarchy."""
+"""Agent errors, built on the existing EchoError hierarchy."""
 
-from services.error_translator import JarvisError
+from services.error_translator import EchoError
 
 
-class UnknownToolError(JarvisError):
+class UnknownToolError(EchoError):
     user_message = "Outil inconnu."
 
 
-class ApprovalNotPendingError(JarvisError):
+class ApprovalNotPendingError(EchoError):
     user_message = "Cette demande de validation n'est plus en attente."

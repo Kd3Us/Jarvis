@@ -202,7 +202,7 @@ def _objects(contents: list[bytes]) -> list[bytes]:
         objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name)
     for content in contents:
         objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content))
-    objects.append(b"<< /Title %s /Producer (Jarvis backend/make_bilan_pdf.py) >>"
+    objects.append(b"<< /Title %s /Producer (Echo backend/make_bilan_pdf.py) >>"
                    % pdf_string(f"Comptes annuels {COMPANY}"))
     return objects
 

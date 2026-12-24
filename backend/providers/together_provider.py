@@ -55,7 +55,7 @@ log = logging.getLogger(__name__)
 
 PROVIDER_NAME = "together"
 TOGETHER_CHAT_URL = "https://api.together.ai/v1/chat/completions"
-USER_AGENT = "jarvis-together/1.0"
+USER_AGENT = "echo-together/1.0"
 RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504, 524, 529})
 # 429 means "too many requests": another model of the same account would not help
 FALLBACK_STATUSES = RETRYABLE_STATUSES - {429}

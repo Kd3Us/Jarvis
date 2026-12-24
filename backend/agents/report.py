@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from agents.orchestrator import AnalysisResult
 
-REPORT_FILE_NAME = "rapport_jarvis.md"
+REPORT_FILE_NAME = "rapport_echo.md"
 
 __all__ = ["REPORT_FILE_NAME", "build_report_markdown"]
 

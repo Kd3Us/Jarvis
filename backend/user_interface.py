@@ -6,8 +6,8 @@ from llm_agent import ConversationAgent
 
 class UserInterface:
 	def __init__(self):
-		st.set_page_config(page_title="Jarvis")
-		st.title("Jarvis")
+		st.set_page_config(page_title="Echo")
+		st.title("Echo")
 		self.conversation_agent_object = self.get_persistant_conversation_agent()
 
 

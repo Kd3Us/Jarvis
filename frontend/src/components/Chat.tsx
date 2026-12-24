@@ -1,5 +1,5 @@
 // Text chat about the analysis shown on screen, in a floating panel opened from the round
-// « Ask Jarvis » button at the bottom right of the screen.
+// « Ask Echo » button at the bottom right of the screen.
 // Read-only on the server side: the assistant can neither record a finding, validate nor
 // export (validation stays a click). Every answer is plain text (Answer): no HTML, no link.
 // The panel is not modal: the note and the toolbar stay usable. Closing it keeps the
@@ -277,7 +277,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
-                      {/* 4. Bubbles: you on the right, Jarvis on the left */}
+                      {/* 4. Bubbles: you on the right, Echo on the left */}
                       <p className="visually-hidden">{message.role === 'user' ? t.chat.you : 'Echo'}</p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}

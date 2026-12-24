@@ -236,7 +236,7 @@
 
 /* --- Welcome screen (Figma mock-up) ------------------------------------------------------ */
 
-/* 1. Title on the left, « La méthode Jarvis » box on the right */
+/* 1. Title on the left, « La méthode Echo » box on the right */
 .hero--welcome {
   grid-template-columns: minmax(0, 1fr) 17rem;
   align-items: end;
@@ -286,7 +286,7 @@
   letter-spacing: -0.045em;
 }
 
-/* « Jarvis vous l'explique. » in italics, underlined with a hand-drawn stroke */
+/* « Echo vous l’explique. » in italics, underlined with a hand-drawn stroke */
 .hero__accent {
   position: relative;
   display: block;
@@ -311,7 +311,7 @@
   line-height: 1.75;
 }
 
-/* 2. « La méthode Jarvis » box */
+/* 2. « La méthode Echo » box */
 .method {
   position: relative;
   padding-left: 1.4rem;
