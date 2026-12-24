@@ -1,0 +1,730 @@
+{
+  "schema_version": "1.0.0",
+  "document": {
+    "source_file": "bilan.pdf",
+    "company_name": {
+      "status": "reported",
+      "value": "Mirabel Équipements SAS",
+      "source": {
+        "page": 1,
+        "label": "Mirabel Équipements SAS"
+      }
+    },
+    "siren": {
+      "status": "missing",
+      "value": null,
+      "source": null,
+      "reason": "Not present in the source document (fictitious company)."
+    },
+    "currency": {
+      "status": "reported",
+      "value": "EUR",
+      "source": {
+        "page": 1,
+        "label": "Montants en euros"
+      }
+    },
+    "unit_multiplier": {
+      "status": "reported",
+      "value": 1,
+      "source": {
+        "page": 1,
+        "label": "Montants en euros"
+      }
+    },
+    "fiscal_years": {
+      "n": {
+        "status": "reported",
+        "value": "2025-12-31",
+        "source": {
+          "page": 1,
+          "label": "exercices clos le 31/12/2025 (N)"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": "2024-12-31",
+        "source": {
+          "page": 1,
+          "label": "le 31/12/2024 (N-1)"
+        }
+      }
+    }
+  },
+  "balance_sheet": {
+    "assets": {
+      "intangible_assets": {
+        "n": {
+          "status": "reported",
+          "value": 30000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations incorporelles"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 30000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations incorporelles"
+          }
+        }
+      },
+      "tangible_assets_net": {
+        "n": {
+          "status": "reported",
+          "value": 260000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations corporelles (nettes)"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 270000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations corporelles (nettes)"
+          }
+        }
+      },
+      "financial_assets": {
+        "n": {
+          "status": "reported",
+          "value": 20000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations financières"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 20000,
+          "source": {
+            "page": 1,
+            "label": "Immobilisations financières"
+          }
+        }
+      },
+      "total_fixed_assets": {
+        "n": {
+          "status": "reported",
+          "value": 310000,
+          "source": {
+            "page": 1,
+            "label": "Total actif immobilisé"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 320000,
+          "source": {
+            "page": 1,
+            "label": "Total actif immobilisé"
+          }
+        }
+      },
+      "inventories": {
+        "n": {
+          "status": "reported",
+          "value": 420000,
+          "source": {
+            "page": 1,
+            "label": "Stocks de marchandises"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 380000,
+          "source": {
+            "page": 1,
+            "label": "Stocks de marchandises"
+          }
+        }
+      },
+      "trade_receivables": {
+        "n": {
+          "status": "reported",
+          "value": 1083000,
+          "source": {
+            "page": 1,
+            "label": "Créances clients"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 527800,
+          "source": {
+            "page": 1,
+            "label": "Créances clients"
+          }
+        }
+      },
+      "other_receivables": {
+        "n": {
+          "status": "reported",
+          "value": 40000,
+          "source": {
+            "page": 1,
+            "label": "Autres créances"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 35000,
+          "source": {
+            "page": 1,
+            "label": "Autres créances"
+          }
+        }
+      },
+      "cash": {
+        "n": {
+          "status": "reported",
+          "value": 12000,
+          "source": {
+            "page": 1,
+            "label": "Disponibilités"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 200000,
+          "source": {
+            "page": 1,
+            "label": "Disponibilités"
+          }
+        }
+      },
+      "total_current_assets": {
+        "n": {
+          "status": "reported",
+          "value": 1555000,
+          "source": {
+            "page": 1,
+            "label": "Total actif circulant"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 1142800,
+          "source": {
+            "page": 1,
+            "label": "Total actif circulant"
+          }
+        }
+      },
+      "total_assets": {
+        "n": {
+          "status": "reported",
+          "value": 1865000,
+          "source": {
+            "page": 1,
+            "label": "TOTAL ACTIF"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 1462800,
+          "source": {
+            "page": 1,
+            "label": "TOTAL ACTIF"
+          }
+        }
+      }
+    },
+    "equity": {
+      "share_capital": {
+        "n": {
+          "status": "reported",
+          "value": 300000,
+          "source": {
+            "page": 1,
+            "label": "Capital social"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 300000,
+          "source": {
+            "page": 1,
+            "label": "Capital social"
+          }
+        }
+      },
+      "reserves": {
+        "n": {
+          "status": "reported",
+          "value": 314000,
+          "source": {
+            "page": 1,
+            "label": "Réserves"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 180000,
+          "source": {
+            "page": 1,
+            "label": "Réserves"
+          }
+        }
+      },
+      "net_income_for_year": {
+        "n": {
+          "status": "reported",
+          "value": 67200,
+          "source": {
+            "page": 1,
+            "label": "Résultat de l'exercice"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 234000,
+          "source": {
+            "page": 1,
+            "label": "Résultat de l'exercice"
+          }
+        }
+      },
+      "total_equity": {
+        "n": {
+          "status": "reported",
+          "value": 681200,
+          "source": {
+            "page": 1,
+            "label": "Total capitaux propres"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 714000,
+          "source": {
+            "page": 1,
+            "label": "Total capitaux propres"
+          }
+        }
+      }
+    },
+    "liabilities": {
+      "bank_loans": {
+        "n": {
+          "status": "reported",
+          "value": 150000,
+          "source": {
+            "page": 1,
+            "label": "Emprunts bancaires"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 200000,
+          "source": {
+            "page": 1,
+            "label": "Emprunts bancaires"
+          }
+        }
+      },
+      "bank_overdrafts": {
+        "n": {
+          "status": "reported",
+          "value": 244500,
+          "source": {
+            "page": 1,
+            "label": "Concours bancaires courants (découvert)"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 0,
+          "source": {
+            "page": 1,
+            "label": "Concours bancaires courants (découvert)"
+          }
+        }
+      },
+      "trade_payables": {
+        "n": {
+          "status": "reported",
+          "value": 599300,
+          "source": {
+            "page": 1,
+            "label": "Dettes fournisseurs"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 368800,
+          "source": {
+            "page": 1,
+            "label": "Dettes fournisseurs"
+          }
+        }
+      },
+      "tax_and_social_liabilities": {
+        "n": {
+          "status": "reported",
+          "value": 165000,
+          "source": {
+            "page": 1,
+            "label": "Dettes fiscales et sociales"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 160000,
+          "source": {
+            "page": 1,
+            "label": "Dettes fiscales et sociales"
+          }
+        }
+      },
+      "other_liabilities": {
+        "n": {
+          "status": "reported",
+          "value": 25000,
+          "source": {
+            "page": 1,
+            "label": "Autres dettes"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 20000,
+          "source": {
+            "page": 1,
+            "label": "Autres dettes"
+          }
+        }
+      },
+      "total_liabilities": {
+        "n": {
+          "status": "reported",
+          "value": 1183800,
+          "source": {
+            "page": 1,
+            "label": "Total dettes"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 748800,
+          "source": {
+            "page": 1,
+            "label": "Total dettes"
+          }
+        }
+      }
+    },
+    "total_equity_and_liabilities": {
+      "n": {
+        "status": "reported",
+        "value": 1865000,
+        "source": {
+          "page": 1,
+          "label": "TOTAL PASSIF"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 1462800,
+        "source": {
+          "page": 1,
+          "label": "TOTAL PASSIF"
+        }
+      }
+    }
+  },
+  "income_statement": {
+    "revenue": {
+      "n": {
+        "status": "reported",
+        "value": 5000000,
+        "source": {
+          "page": 2,
+          "label": "Chiffre d'affaires net"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 4200000,
+        "source": {
+          "page": 2,
+          "label": "Chiffre d'affaires net"
+        }
+      }
+    },
+    "other_operating_income": {
+      "n": {
+        "status": "reported",
+        "value": 25000,
+        "source": {
+          "page": 2,
+          "label": "Autres produits d'exploitation"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 20000,
+        "source": {
+          "page": 2,
+          "label": "Autres produits d'exploitation"
+        }
+      }
+    },
+    "total_operating_income": {
+      "n": {
+        "status": "reported",
+        "value": 5025000,
+        "source": {
+          "page": 2,
+          "label": "Total produits d'exploitation"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 4220000,
+        "source": {
+          "page": 2,
+          "label": "Total produits d'exploitation"
+        }
+      }
+    },
+    "cost_of_goods_sold": {
+      "n": {
+        "status": "reported",
+        "value": 3643400,
+        "source": {
+          "page": 2,
+          "label": "Achats consommés de marchandises"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 2771500,
+        "source": {
+          "page": 2,
+          "label": "Achats consommés de marchandises"
+        }
+      }
+    },
+    "external_charges": {
+      "n": {
+        "status": "reported",
+        "value": 450000,
+        "source": {
+          "page": 2,
+          "label": "Autres achats et charges externes"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 380500,
+        "source": {
+          "page": 2,
+          "label": "Autres achats et charges externes"
+        }
+      }
+    },
+    "taxes_other_than_income": {
+      "n": {
+        "status": "reported",
+        "value": 50000,
+        "source": {
+          "page": 2,
+          "label": "Impôts et taxes"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 45000,
+        "source": {
+          "page": 2,
+          "label": "Impôts et taxes"
+        }
+      }
+    },
+    "personnel_costs": {
+      "n": {
+        "status": "reported",
+        "value": 700000,
+        "source": {
+          "page": 2,
+          "label": "Salaires et charges sociales"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 640000,
+        "source": {
+          "page": 2,
+          "label": "Salaires et charges sociales"
+        }
+      }
+    },
+    "depreciation": {
+      "n": {
+        "status": "reported",
+        "value": 65000,
+        "source": {
+          "page": 2,
+          "label": "Dotations aux amortissements"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 60000,
+        "source": {
+          "page": 2,
+          "label": "Dotations aux amortissements"
+        }
+      }
+    },
+    "total_operating_expenses": {
+      "n": {
+        "status": "reported",
+        "value": 4908400,
+        "source": {
+          "page": 2,
+          "label": "Total charges d'exploitation"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 3897000,
+        "source": {
+          "page": 2,
+          "label": "Total charges d'exploitation"
+        }
+      }
+    },
+    "operating_income": {
+      "n": {
+        "status": "reported",
+        "value": 116600,
+        "source": {
+          "page": 2,
+          "label": "Résultat d'exploitation"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 323000,
+        "source": {
+          "page": 2,
+          "label": "Résultat d'exploitation"
+        }
+      }
+    },
+    "financial_income": {
+      "n": {
+        "status": "reported",
+        "value": 1000,
+        "source": {
+          "page": 2,
+          "label": "Produits financiers"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 1000,
+        "source": {
+          "page": 2,
+          "label": "Produits financiers"
+        }
+      }
+    },
+    "financial_expenses": {
+      "n": {
+        "status": "reported",
+        "value": 28000,
+        "source": {
+          "page": 2,
+          "label": "Charges financières (intérêts)"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 12000,
+        "source": {
+          "page": 2,
+          "label": "Charges financières (intérêts)"
+        }
+      }
+    },
+    "financial_result": {
+      "n": {
+        "status": "reported",
+        "value": -27000,
+        "source": {
+          "page": 2,
+          "label": "Résultat financier"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": -11000,
+        "source": {
+          "page": 2,
+          "label": "Résultat financier"
+        }
+      }
+    },
+    "income_before_tax": {
+      "n": {
+        "status": "reported",
+        "value": 89600,
+        "source": {
+          "page": 2,
+          "label": "Résultat courant avant impôt"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 312000,
+        "source": {
+          "page": 2,
+          "label": "Résultat courant avant impôt"
+        }
+      }
+    },
+    "income_tax": {
+      "n": {
+        "status": "reported",
+        "value": 22400,
+        "source": {
+          "page": 2,
+          "label": "Impôt sur les bénéfices (25 %)"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 78000,
+        "source": {
+          "page": 2,
+          "label": "Impôt sur les bénéfices (25 %)"
+        }
+      }
+    },
+    "net_income": {
+      "n": {
+        "status": "reported",
+        "value": 67200,
+        "source": {
+          "page": 2,
+          "label": "RÉSULTAT NET"
+        }
+      },
+      "n_minus_1": {
+        "status": "reported",
+        "value": 234000,
+        "source": {
+          "page": 2,
+          "label": "RÉSULTAT NET"
+        }
+      }
+    }
+  }
+}
