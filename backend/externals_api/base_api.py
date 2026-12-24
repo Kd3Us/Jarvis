@@ -15,7 +15,7 @@ from typing import Any
 
 DEFAULT_TIMEOUT_SECONDS = 5
 MAX_RESPONSE_BYTES = 1_000_000
-USER_AGENT = "jarvis-demo"  # generic client name, no contact detail
+USER_AGENT = "echo-demo"  # generic client name, no contact detail
 
 
 class ExternalApiError(Exception):

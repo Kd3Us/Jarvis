@@ -215,7 +215,7 @@ French, as in the code.
   The Streamlit screen ([app.py](../backend/app.py)) stays as a fallback. Both use the same
   display functions ([analysis_view.py](../backend/analysis_view.py)).
 - **Consequence**: the API listens on 127.0.0.1:8000 only. It checks Host and Origin and
-  requires `X-Jarvis: 1` on every POST. The analysis runs in a thread and the screen polls
+  requires `X-Echo: 1` on every POST. The analysis runs in a thread and the screen polls
   the API every second. The model text is shown as plain text, without HTML.
 - **Limit**: one analysis at a time, kept in memory: restarting the API clears it. During
   the analysis, the screen shows the model calls and, once each call has answered, the names

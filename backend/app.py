@@ -1,4 +1,4 @@
-"""Jarvis analysis screen (Streamlit).
+"""Echo analysis screen (Streamlit).
 
 Run from the repo root:  streamlit run backend/app.py
 
@@ -47,13 +47,13 @@ from analysis_view import (
     trace_rows,
 )
 
-log = logging.getLogger("jarvis.app")
+log = logging.getLogger("echo.app")
 
 REPO_ROOT = BACKEND.parent
 EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
 REQUEST = ("Voici le bilan de mon entreprise. "
            "Dis-moi ce qui va bien, ce qui va mal et quoi faire.")
-SAVED_FILE_NAME = "analyse_jarvis.json"
+SAVED_FILE_NAME = "analyse_echo.json"
 
 
 # --- session state ----------------------------------------------------------------------------
@@ -292,8 +292,8 @@ def show_result(result) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Jarvis — analyse", layout="wide")
-    st.title("Jarvis — analyse financière")
+    st.set_page_config(page_title="Echo — analyse", layout="wide")
+    st.title("Echo — analyse financière")
     st.caption("Déposez le bilan : les agents disent ce qui va bien, ce qui va mal et quoi faire, "
                "avec la source de chaque constat. L'export du rapport attend votre validation.")
     new_column, saved_column = st.columns(2)

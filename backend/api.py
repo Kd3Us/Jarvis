@@ -1,11 +1,11 @@
-"""Jarvis React screen API (FastAPI): a thin layer over the existing analysis code.
+"""Echo React screen API (FastAPI): a thin layer over the existing analysis code.
 
 Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only)
 
 - Business logic stays in ``agents`` and ``analysis_view``: this file only checks the
   request, calls them and turns their result into JSON. Contract: docs/API_CONTRACT.md.
 - Local only: unknown Host refused (DNS rebinding), any Origin other than the local
-  frontend refused, every POST needs ``X-Jarvis: 1`` (forces a CORS preflight).
+  frontend refused, every POST needs ``X-Echo: 1`` (forces a CORS preflight).
 - The PDF is read from the raw body into memory (multipart would spool it to disk).
 - Human validation is enforced here: no report until the export is approved.
 - Text from the model, the PDF or a saved file goes out as plain JSON strings.
@@ -75,21 +75,21 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-log = logging.getLogger("jarvis.api")
+log = logging.getLogger("echo.api")
 
 HOST = "127.0.0.1"
 PORT = 8000
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 FRONTEND_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
-JARVIS_HEADER = "x-jarvis"
-FILENAME_HEADER = "x-jarvis-filename"
+ECHO_HEADER = "x-echo"
+FILENAME_HEADER = "x-echo-filename"
 MAX_SAVED_BYTES = 2 * 1024 * 1024
 MAX_CHAT_BYTES = 8 * 1024
 _MIB = 1024 * 1024
 
 REPO_ROOT = BACKEND.parent
 EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
-SAVED_FILE_NAME = "analyse_jarvis.json"
+SAVED_FILE_NAME = "analyse_echo.json"
 ACCOUNT_ERROR_CODES = frozenset({ErrorCode.CREDIT_EXHAUSTED, ErrorCode.MODEL_ACCESS_DENIED, ErrorCode.MODEL_NOT_FOUND})
 DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
 
@@ -122,7 +122,7 @@ def build_default_role_llms():
 
 
 def preload_rag_in_background() -> None:
-    """Load the .env (``JARVIS_EMBEDDINGS_OFFLINE``), then build the RAG tool in a daemon thread."""
+    """Load the .env (``ECHO_EMBEDDINGS_OFFLINE``), then build the RAG tool in a daemon thread."""
     from dotenv import load_dotenv
     from tools.rag import start_rag_preload
 
@@ -250,7 +250,7 @@ async def read_body(request: Request, limit: int, too_large_message: str) -> byt
 
 
 def file_name(request: Request) -> str:
-    """``X-Jarvis-Filename``, percent-encoded UTF-8 (encodeURIComponent), then cleaned."""
+    """``X-Echo-Filename``, percent-encoded UTF-8 (encodeURIComponent), then cleaned."""
     raw = request.headers.get(FILENAME_HEADER, "").strip()
     if not raw:
         raise ApiError(400, "invalid_request", "Nom du fichier manquant : redéposez le PDF.")
@@ -262,13 +262,13 @@ def file_name(request: Request) -> str:
 
 
 async def guard(request: Request, call_next):
-    """Local frontend only: Origin allow-list, ``X-Jarvis: 1`` on POST, no sniffing."""
+    """Local frontend only: Origin allow-list, ``X-Echo: 1`` on POST, no sniffing."""
     origin = request.headers.get("origin")
     if origin is not None and origin not in FRONTEND_ORIGINS:
         log.warning("origin_refused")
-        response = error_response(403, "origin_refused", "Requête refusée : elle ne vient pas de l'écran Jarvis local.")
-    elif request.method == "POST" and request.headers.get(JARVIS_HEADER) != "1":
-        response = error_response(403, "missing_header", "Requête refusée : en-tête X-Jarvis manquant.")
+        response = error_response(403, "origin_refused", "Requête refusée : elle ne vient pas de l'écran Echo local.")
+    elif request.method == "POST" and request.headers.get(ECHO_HEADER) != "1":
+        response = error_response(403, "missing_header", "Requête refusée : en-tête X-Echo manquant.")
     else:
         response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -292,7 +292,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             preload_rag_in_background()
         yield
 
-    app = FastAPI(title="Jarvis API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app = FastAPI(title="Echo API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.preload_rag = preload_rag
     # The model roles (JAR-02) only with the real providers: an injected factory is used for every agent
     session = AnalysisSession(llm_factory or (lambda: build_default_llm()),
@@ -300,9 +300,9 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                               None if llm_factory is not None else (lambda: build_default_role_llms()))
     app.state.session = session
 
-    # The last one added runs first: Host, then Origin / X-Jarvis, then CORS
+    # The last one added runs first: Host, then Origin / X-Echo, then CORS
     app.add_middleware(CORSMiddleware, allow_origins=FRONTEND_ORIGINS, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type", "X-Jarvis", "X-Jarvis-Filename"], allow_credentials=False)
+                       allow_headers=["Content-Type", "X-Echo", "X-Echo-Filename"], allow_credentials=False)
     app.add_middleware(BaseHTTPMiddleware, dispatch=guard)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
@@ -316,7 +316,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
 
     @app.exception_handler(ChatBusy)
     async def on_chat_busy(_request: Request, _exc: ChatBusy) -> JSONResponse:
-        return error_response(409, "chat_busy", "Une question est en cours : attendez la réponse de Jarvis.")
+        return error_response(409, "chat_busy", "Une question est en cours : attendez la réponse d'Echo.")
 
     @app.exception_handler(NoAnalysis)
     async def on_no_analysis(_request: Request, _exc: NoAnalysis) -> JSONResponse:

@@ -2,7 +2,7 @@
 
 - Host: only 127.0.0.1 / localhost (DNS rebinding).
 - Origin: only the local frontend (another site cannot drive the API).
-- Every POST needs ``X-Jarvis: 1`` (forces a CORS preflight, refused for other sites).
+- Every POST needs ``X-Echo: 1`` (forces a CORS preflight, refused for other sites).
 - Human validation is enforced server side: no report without an approval.
 - The PDF stays in memory; the Groq key and raw errors never reach a response.
 """
@@ -37,7 +37,7 @@ EVIL_ORIGIN = "https://evil.example"
 
 
 def post_routes() -> list[tuple[str, dict]]:
-    pdf = {"content": SAMPLE, "headers": {"Content-Type": "application/pdf", "X-Jarvis-Filename": "bilan.pdf"}}
+    pdf = {"content": SAMPLE, "headers": {"Content-Type": "application/pdf", "X-Echo-Filename": "bilan.pdf"}}
     saved = {"content": b"{}", "headers": {"Content-Type": "application/json"}}
     return [
         ("/api/analysis", pdf),
@@ -103,7 +103,7 @@ def test_a_post_from_another_site_is_refused_even_with_the_header(path, kwargs):
 def test_a_cors_preflight_from_another_site_gets_no_permission():
     response = client_for().options("/api/analysis/example", headers={
         "Origin": EVIL_ORIGIN, "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "x-jarvis"})
+        "Access-Control-Request-Headers": "x-echo"})
     assert response.headers.get("access-control-allow-origin") is None
 
 
@@ -112,7 +112,7 @@ def test_a_cors_preflight_from_another_site_gets_no_permission():
 def test_the_local_frontend_passes_the_cors_preflight(origin):
     response = client_for().options("/api/analysis/example", headers={
         "Origin": origin, "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "x-jarvis"})
+        "Access-Control-Request-Headers": "x-echo"})
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
 
@@ -125,18 +125,18 @@ def test_the_local_frontend_can_post(origin):
     assert response.headers["access-control-allow-origin"] == origin
 
 
-# --- X-Jarvis header --------------------------------------------------------------------------
+# --- X-Echo header ----------------------------------------------------------------------------
 
 
 @pytest.mark.security
 @pytest.mark.parametrize(("path", "kwargs"), post_routes())
 @pytest.mark.parametrize("value", [None, "0", ""])
-def test_a_post_without_the_jarvis_header_is_refused(path, kwargs, value):
+def test_a_post_without_the_echo_header_is_refused(path, kwargs, value):
     llm = fake_llm()
     client = client_for(llm)
     headers = dict(kwargs.get("headers", {}))
     if value is not None:
-        headers["X-Jarvis"] = value
+        headers["X-Echo"] = value
     response = client.post(path, content=kwargs.get("content"), headers=headers)
     assert response.status_code == 403
     assert error_code(response) == "missing_header"

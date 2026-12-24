@@ -1,4 +1,4 @@
-# Jarvis architecture
+# Echo architecture
 
 The user uploads a company balance sheet (PDF). Agents say what is good, what is bad and
 what to do, each finding with its source. The report export waits for a human approval,
@@ -111,7 +111,7 @@ the retries of an availability error, on Together only.
 
 ### Chat about the report (read-only)
 
-After a finished analysis, the round « Interroger Jarvis » button (bottom right of the React
+After a finished analysis, the round « Interroger Echo » button (bottom right of the React
 screen) opens a non-modal floating panel above it ([Chat.tsx](../frontend/src/components/Chat.tsx));
 below 600 px it takes the whole width. Closing the panel keeps the conversation, the draft and
 the pending question. The panel sends the written question to `POST /api/analysis/chat`
@@ -174,7 +174,7 @@ in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really follo
 | A tool result is cut at 4 000 characters. | [loop.py](../backend/agents/loop.py) | `test_agents_loop.py` |
 | A specialist cannot call another agent. | [orchestrator.py](../backend/agents/orchestrator.py) `validate_spec` | `test_agents_orchestrator.py` |
 | `calculer` accepts only numbers, `+ - * /` and parentheses, 200 characters at most. | [calculator_tool.py](../backend/agents/calculator_tool.py), [tools/calculator.py](../backend/tools/calculator.py) | `test_calculator.py`, `test_balance_sheet.py` |
-| Local API: Host limited to 127.0.0.1 / localhost, Origin limited to the local screen, `X-Jarvis: 1` header on every POST, one analysis at a time. | [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_api_security.py` |
+| Local API: Host limited to 127.0.0.1 / localhost, Origin limited to the local screen, `X-Echo: 1` header on every POST, one analysis at a time. | [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_api_security.py` |
 | No automatic restart of an analysis. Only the provider retries a call (Together: 3 retries then the fallback model; Groq SDK: 5 retries), never on 400, 401, 402, 403, 404. | [together_provider.py](../backend/providers/together_provider.py), [groq_provider.py](../backend/providers/groq_provider.py), [api_session.py](../backend/api_session.py) | `test_together_errors.py`, `test_cost_reduction.py` |
 | Read-only chat: its registry accepts only `lire_document`, `calculer` and `rechercher_rag`, refuses any tool with human validation, and the chat does not get the `RunState`. It can neither record a finding, nor validate, nor export. | [agents/chat.py](../backend/agents/chat.py) `build_chat_registry` | `test_chat.py`, `test_api_chat.py` |
 | Chat: analysis data outside the system prompt, one line per item, `<` and `>` escaped; PDF text never in the context; tool result cut at 2 500 characters with a notice; « Données fictives » line added after `rechercher_rag`; 3 model calls at most; one question at a time (`409 chat_busy`); question and answer absent from the logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
@@ -202,7 +202,7 @@ in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really follo
 | Human validation of the export | `exporter_rapport` has `requires_confirmation=True`: the loop never runs it, it waits in `state.pending`. Only `approve` (a click, `POST /api/analysis/pending/{index}/approve`) runs it, once. `GET /api/analysis/report` answers 403 `approval_required` before. A loaded file never carries a decision. The chat has no tool to approve. | It does not know who approved (local use, no account). The approval time shown next to « Approuvé » exists only in the browser. |
 | Fictitious data guard | `donnees_fictives` SPEC flag: source prefix « DONNÉES FICTIVES … », findings hidden from the agents on real data and never used for the revenue N, marked finding refused from them, « Fictif » badge, last line of « Limites ». | It does not filter the three sections written by the orchestrator (prompt only). |
 | Nothing written to disk | The PDF is read from the raw request body (no multipart, which would spool to disk), its text extracted in memory; the report and the saved analysis are built in memory and sent as downloads. The API keeps only the text of the last PDF in memory, for the chat. | The text leaves the computer: it is sent to the provider (Together and, for a passthrough model, the host of that model) for the analysis and for each chat reread. Only fictitious data should be uploaded. |
-| Local API | 127.0.0.1 only, Host and Origin allow-lists, `X-Jarvis: 1` on every POST (forces a CORS preflight), `nosniff`, `no-store`, bodies size-capped (PDF 5 MB, saved JSON 2 MB, chat 8 KB). | No authentication: not meant to be exposed. |
+| Local API | 127.0.0.1 only, Host and Origin allow-lists, `X-Echo: 1` on every POST (forces a CORS preflight), `nosniff`, `no-store`, bodies size-capped (PDF 5 MB, saved JSON 2 MB, chat 8 KB). | No authentication: not meant to be exposed. |
 | Secrets and logs | Only the key of the active provider is read from `.env`; it never appears in an error, a log or a `repr` (tested). Logs hold numbers and identifiers only: no prompt, no PDF text, no question, no answer, no provider error text. | |
 | Model text on screen | Shown as plain text (no HTML, no Markdown link or image). | |
 
@@ -224,7 +224,7 @@ List to update with every fix.
 - **RAG on fictitious data.** `rechercher_rag` (Interne agent and chat) searches the
   fictitious emails and notes of `data/internal/`. The API loads the embeddings model in the
   background as soon as it starts (about 25 s with the model cached); a search that arrives
-  earlier waits for it. `JARVIS_EMBEDDINGS_OFFLINE=1` reads it without network. 3 passages
+  earlier waits for it. `ECHO_EMBEDDINGS_OFFLINE=1` reads it without network. 3 passages
   of 300 characters at most.
 - **Request size** ([D15](DECISIONS.md#d15-request-forecast-from-the-real-tokens-7-000-threshold)):
   on Together the forecast limit is 32 000 tokens and is almost never reached; on Groq

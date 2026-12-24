@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { LanguageContext, type LanguageValue } from './context'
 import { DEFAULT_LANG, DICTIONARIES, type Lang } from './dictionary'
 
-const STORAGE_KEY = 'jarvis.lang'
+const STORAGE_KEY = 'echo.lang'
 
 // Storage can be missing or refused (private mode, blocked cookies): French then, no error
 function readStoredLang(): Lang {

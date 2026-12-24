@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from agents.orchestrator import AnalysisResult
 
-REPORT_FILE_NAME = "rapport_jarvis.md"
+REPORT_FILE_NAME = "rapport_echo.md"
 
 __all__ = ["REPORT_FILE_NAME", "build_report_markdown"]
 
@@ -36,7 +36,7 @@ def _has_own_titles(answer: str) -> bool:
 
 
 def build_report_markdown(result: AnalysisResult) -> str:
-    lines = ["# Rapport d'analyse Jarvis", ""]
+    lines = ["# Rapport d'analyse Echo", ""]
     if result.documents:
         lines.append("Documents analysés : "
                      + ", ".join(f"{d.name} ({d.pages} pages)" for d in result.documents) + ".")

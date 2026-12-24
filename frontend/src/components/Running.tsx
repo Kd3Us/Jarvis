@@ -58,7 +58,7 @@ export function Running({ view }: { view: View }) {
           </p>
         </div>
 
-        {/* 2. What Jarvis is doing now, from the last real event of the API */}
+        {/* 2. What Echo is doing now, from the last real event of the API */}
         <div className="running__now">
           <span className="running__spinner" aria-hidden="true" />
           <div>

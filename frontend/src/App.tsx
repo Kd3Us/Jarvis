@@ -195,7 +195,7 @@ export default function App() {
                   <path d="M4.5 8h5M4.5 11h3" stroke="#8dd1b6" strokeLinecap="round" strokeWidth="1.5" />
                 </svg>
               </span>
-              <span className="brand__name">Jarvis</span>
+              <span className="brand__name">Echo</span>
               <span className="brand__product">{t.app.product}</span>
             </p>
             <Toolbar
@@ -255,7 +255,7 @@ export default function App() {
 
           {/* 4. Footer */}
           <footer className="footer">
-            <p>© {new Date().getFullYear()} Jarvis</p>
+            <p>© {new Date().getFullYear()} Echo</p>
             <p>{t.app.footerNote}</p>
           </footer>
         </main>

@@ -17,7 +17,7 @@ The day before:
       (e.g. `..\analyse_demo_copie.json`). An analysis saved with the old balance sheet (Orion
       Logistique) no longer matches the uploaded PDF. To make it: run a real analysis from the
       React screen (about 2 minutes, Together credits), click « Enregistrer l'analyse » in the
-      top bar, then move the downloaded `analyse_jarvis.json`. (`try_orchestrator.py --save`
+      top bar, then move the downloaded `analyse_echo.json`. (`try_orchestrator.py --save`
       runs only on the alternative provider Groq.)
 - [ ] Read it back without key or network:
       `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
@@ -34,8 +34,8 @@ The day before:
       demo: it preloads the embeddings model in the background (about 25 s). Restarting it
       clears the previous analysis kept in memory.
 - [ ] Terminal 2: `cd frontend`, then `npm run preview`.
-- [ ] Open http://127.0.0.1:5173/?debug=1: the welcome screen shows « Votre bilan parle. Jarvis
-      vous l'explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
+- [ ] Open http://127.0.0.1:5173/?debug=1: the welcome screen shows « Votre bilan parle. Echo
+      vous l’explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
       reloading; without it, that section does not exist.
 - [ ] `data\bilan.pdf` is ready in the file explorer, to drag it.
 - [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
@@ -50,17 +50,17 @@ launched at 0:35, it is usually done between 2:15 and 2:45.
 
 | Time | Pilot | Voice |
 |---|---|---|
-| 0:00 | Welcome screen. | « Jarvis analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
+| 0:00 | Welcome screen. | « Echo analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
 | 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
-| 0:45 | Shows the « Analyse en cours » screen: timer on the right of the band, the « En ce moment » sentence (« Je lis votre bilan… », « Je consulte les données internes… »), then the finished steps, ticked. It follows the real progress events of the API (`progress`, with the tools the model asked for); nothing is announced in advance. | « Cela prend environ deux minutes. L'écran dit ce que Jarvis fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
+| 0:45 | Shows the « Analyse en cours » screen: timer on the right of the band, the « En ce moment » sentence (« Je lis votre bilan… », « Je consulte les données internes… »), then the finished steps, ticked. It follows the real progress events of the API (`progress`, with the tools the model asked for); nothing is announced in advance. | « Cela prend environ deux minutes. L'écran dit ce que Echo fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
 | 1:00 | Switches to the `ARCHITECTURE.md` tab, diagram 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
 | 2:00 | Stays on the tab, section 5 « Guardrails ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé, et la section Limites est écrite par le code. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
-| 2:45 | Back on the Jarvis screen. The results are usually there; otherwise waits (fallback plan if nothing at 3:15). | « Seul l'agent Interne tourne sur des données fictives : regardez comment le code le signale. Benchmark, lui, compare aux ratios réels de l'INPI-BCE, publiés sur data.economie.gouv.fr. Le chiffre d'affaires qui choisit la tranche de comparaison est transmis par le code, pas deviné par le modèle. Ces ratios datent de l'exercice le plus récent retenu dans la source, 2021 lors de nos essais : la comparaison reste indicative. » |
+| 2:45 | Back on the Echo screen. The results are usually there; otherwise waits (fallback plan if nothing at 3:15). | « Seul l'agent Interne tourne sur des données fictives : regardez comment le code le signale. Benchmark, lui, compare aux ratios réels de l'INPI-BCE, publiés sur data.economie.gouv.fr. Le chiffre d'affaires qui choisit la tranche de comparaison est transmis par le code, pas deviné par le modèle. Ces ratios datent de l'exercice le plus récent retenu dans la source, 2021 lors de nos essais : la comparaison reste indicative. » |
 | ~3:20 | Results shown. Shows the title of the band (it only counts the findings), then « Synthèse et limites » under the three sections. | « Trois sections, puis les limites. Cette section est écrite par le code à partir de l'état réel de l'analyse, pas par le modèle. Sa dernière phrase signale les données fictives. » |
 | 3:45 | Shows the source of a Bilan finding. Then an Interne finding with the small « Fictif » badge (hover: « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source : le document et la partie lue. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
 | 3:55 | « Détails techniques » exists only with `?debug=1` in the address: if needed, add it (http://127.0.0.1:5173/?debug=1) and reload, the API keeps the analysis. At the bottom of the note, opens **Détails techniques**, then shows the **Trace des agents et des outils** (see 2.1) and a `calculer` line of Bilan. | « Voici le chemin réellement suivi. Les calculs faits par l'outil sont ici, formule par formule. » |
 | 4:10 | In the bottom bar « Votre accord est requis pour générer le rapport », clicks **Approuver et générer**: the bar shows « Approuvé » and the **Télécharger le rapport (Markdown)** button. Clicks it. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
-| 4:25 | Clicks the round **Interroger Jarvis** button at the bottom right: the panel opens above it, the note stays usable. Clicks the first suggested question, presses Enter (see 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
+| 4:25 | Clicks the round **Interroger Echo** button at the bottom right: the panel opens above it, the note stays usable. Clicks the first suggested question, presses Enter (see 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
 | ~4:45 | Shows the answer and the source in parentheses. | « Citer ses sources et dire quand une information manque, c'est son prompt qui le demande, le code ne le vérifie pas. Ce que le code garantit, c'est qu'il ne touche à rien. » |
 | 4:55 | End. | « Questions ? » |
 
@@ -99,7 +99,7 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
 - The panel floats above the button (it takes the whole width only below 600 px). Close it
   (✕ button or Escape) to see the whole note again: the conversation is kept.
 - If the panel is closed when the answer arrives, the button shows « Réponse prête ».
-- The screen shows « Jarvis réfléchit… » while waiting. If the provider is overloaded, it
+- The screen shows « Echo réfléchit… » while waiting. If the provider is overloaded, it
   retries at most 2 times, then the screen shows « Service très sollicité ». The question
   stays in the field.
 - No answer at 4:50, or « Service très sollicité » banner: say « le service d'analyse est très

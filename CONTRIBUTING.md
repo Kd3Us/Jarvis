@@ -1,4 +1,4 @@
-# Contributing to Jarvis
+# Contributing to Echo
 
 Thanks for helping out! This guide explains how we work together.
 

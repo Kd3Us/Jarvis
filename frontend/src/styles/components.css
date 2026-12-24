@@ -264,7 +264,7 @@
   cursor: not-allowed;
 }
 
-/* 4. The « La grammaire Jarvis » legend */
+/* 4. The « La grammaire Echo » legend */
 .grammar {
   display: grid;
   gap: 0.75rem;
@@ -1168,7 +1168,7 @@
   background: #78c6a7;
 }
 
-/* « Jarvis réfléchit… », « Réponse prête »: a label above the bubble */
+/* « Echo réfléchit… », « Réponse prête »: a label above the bubble */
 .chat-tab__status {
   position: absolute;
   right: 0;
@@ -1410,7 +1410,7 @@
   cursor: not-allowed;
 }
 
-/* The bubbles: you on the right in dark green, Jarvis on the left in white */
+/* The bubbles: you on the right in dark green, Echo on the left in white */
 .chat__thread {
   list-style: none;
   padding: 0;

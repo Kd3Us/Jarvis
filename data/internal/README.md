@@ -4,7 +4,7 @@
 > The company, clients, people, emails and figures do not exist.
 > Any resemblance to a real company or person is accidental.
 
-This folder is the **internal data source** of the Jarvis MVP (ticket MVP-06).
+This folder is the **internal data source** of the Echo MVP (ticket MVP-06).
 The *Interne* agent reads it to explain the figures of the balance sheet.
 
 ## The company

@@ -6,7 +6,7 @@ import '@fontsource/dm-sans/400.css'
 import '@fontsource/dm-sans/500.css'
 import '@fontsource/dm-sans/600.css'
 import '@fontsource/dm-sans/700.css'
-// 2. Large titles: Newsreader, upright and italic (« Jarvis vous l'explique. »)
+// 2. Large titles: Newsreader, upright and italic (« Echo vous l’explique. »)
 import '@fontsource/newsreader/500.css'
 import '@fontsource/newsreader/500-italic.css'
 // 3. Small labels (ÉTAPE 01, sources): IBM Plex Mono

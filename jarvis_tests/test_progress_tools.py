@@ -1,6 +1,6 @@
 """Progress of a running analysis: the tools the model asked for (``ProgressLLM.on_tools``).
 
-The « analyse en cours » screen tells what Jarvis does from these real events only.
+The « analyse en cours » screen tells what Echo does from these real events only.
 """
 
 from __future__ import annotations

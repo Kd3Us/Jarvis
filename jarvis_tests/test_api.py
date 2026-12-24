@@ -37,7 +37,7 @@ from test_saved_analysis import successful_analysis
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = (ROOT / "data" / "bilan.pdf").read_bytes()
 BASE_URL = "http://127.0.0.1:8000"
-JARVIS = {"X-Jarvis": "1"}
+ECHO = {"X-Echo": "1"}
 WAIT_SECONDS = 10
 
 
@@ -97,9 +97,9 @@ def client_for(llm: LLMProvider | None = None, factory: CountingFactory | None =
 
 def upload(client: TestClient, data: bytes = SAMPLE, name: str | None = "bilan.pdf",
            content_type: str = "application/pdf"):
-    headers = {**JARVIS, "Content-Type": content_type}
+    headers = {**ECHO, "Content-Type": content_type}
     if name is not None:
-        headers["X-Jarvis-Filename"] = quote(name, safe="")
+        headers["X-Echo-Filename"] = quote(name, safe="")
     return client.post("/api/analysis", content=data, headers=headers)
 
 
@@ -129,7 +129,7 @@ def all_findings(view: dict) -> list[dict]:
 
 
 def post(client: TestClient, path: str, **kwargs):
-    return client.post(path, headers={**JARVIS, **kwargs.pop("headers", {})}, **kwargs)
+    return client.post(path, headers={**ECHO, **kwargs.pop("headers", {})}, **kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -353,7 +353,7 @@ def test_a_missing_file_name_is_refused():
 def test_a_badly_encoded_file_name_is_refused():
     client = client_for()
     response = client.post("/api/analysis", content=SAMPLE, headers={
-        **JARVIS, "Content-Type": "application/pdf", "X-Jarvis-Filename": "bilan%E9.pdf"})
+        **ECHO, "Content-Type": "application/pdf", "X-Echo-Filename": "bilan%E9.pdf"})
     assert response.status_code == 400
     assert error_code(response) == "invalid_request"
 
@@ -504,7 +504,7 @@ def test_approving_the_export_unlocks_the_markdown_report():
     assert report.headers["content-type"].startswith("text/markdown")
     assert REPORT_FILE_NAME in report.headers["content-disposition"]
     assert "attachment" in report.headers["content-disposition"]
-    assert report.text.startswith("# Rapport d'analyse Jarvis")
+    assert report.text.startswith("# Rapport d'analyse Echo")
 
 
 @pytest.mark.contract
@@ -596,7 +596,7 @@ def test_a_successful_analysis_can_be_saved_as_json():
     response = client.get("/api/analysis/saved-file")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")
-    assert "analyse_jarvis.json" in response.headers["content-disposition"]
+    assert "analyse_echo.json" in response.headers["content-disposition"]
     assert loads_analysis(response.text).findings
 
 

@@ -1,4 +1,4 @@
-"""Jarvis settings: LLM provider, model roles, max_tokens per role and API keys (JAR-02).
+"""Echo settings: LLM provider, model roles, max_tokens per role and API keys (JAR-02).
 
 The only place that names a model. Every value can be overridden by an environment
 variable (repo ``.env``); the functions read the environment at call time, so a ``.env``
