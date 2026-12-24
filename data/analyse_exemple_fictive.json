@@ -1,5 +1,5 @@
 {
-  "format": "jarvis-analyse-enregistree",
+  "format": "echo-analyse-enregistree",
   "version": 1,
   "saved_at": "01/12/2026 10:00",
   "answer": "EXEMPLE FICTIF pour essayer l'écran sans quota : aucun de ces constats ne décrit une entreprise réelle, aucun modèle n'a été appelé.\n\n## Ce qui va bien\nAucun constat sourcé.\n## Ce qui va mal\nAucun constat sourcé.\n## Quoi faire\nAucun constat sourcé.\n\nLimites : tous les constats viennent de données fictives (exemple de démonstration) ; l'export du rapport attend votre validation.",
@@ -27,11 +27,11 @@
     {"agent": "benchmark", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(1 constat, exemple fictif)"}, "duration_ms": 1},
     {"agent": "orchestrateur", "event": "ok", "tool": "agent_benchmark", "arguments": {"mission": "Compare au secteur (exemple fictif)."}, "duration_ms": 15000},
     {"agent": "synthese", "event": "ok", "tool": "enregistrer_constats", "arguments": {"constats": "(2 actions, exemple fictif)"}, "duration_ms": 1},
-    {"agent": "synthese", "event": "en attente", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Jarvis (exemple fictif)"}, "duration_ms": 0},
+    {"agent": "synthese", "event": "en attente", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Echo (exemple fictif)"}, "duration_ms": 0},
     {"agent": "orchestrateur", "event": "ok", "tool": "agent_synthese", "arguments": {"mission": "Actions et export (exemple fictif)."}, "duration_ms": 14000}
   ],
   "pending": [
-    {"agent": "synthese", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Jarvis (exemple fictif)"}, "tool_call_id": "exemple-e1", "status": "en attente", "result": null}
+    {"agent": "synthese", "tool": "exporter_rapport", "arguments": {"format": "markdown", "titre": "Analyse Echo (exemple fictif)"}, "tool_call_id": "exemple-e1", "status": "en attente", "result": null}
   ],
   "usage": {"prompt_tokens": 0, "completion_tokens": 0},
   "llm_calls": 0,

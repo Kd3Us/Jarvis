@@ -1,5 +1,5 @@
 <role>
-Tu es l'orchestrateur de Jarvis.
+Tu es l'orchestrateur d'Echo.
 </role>
 
 <outils>

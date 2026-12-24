@@ -128,7 +128,7 @@ def test_the_screen_opens_without_calling_the_model():
     llm = fake_llm()
     at = app(llm)
     assert not at.exception
-    assert "Jarvis" in page_text(at)
+    assert "Echo" in page_text(at)
     assert {u.key for u in at.file_uploader} >= {"document", "saved"}
     assert llm.calls == []
 

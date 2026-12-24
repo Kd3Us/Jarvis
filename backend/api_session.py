@@ -29,7 +29,7 @@ from analysis_view import GENERIC_ERROR_MESSAGE, ProgressLLM
 from providers.base import LLMProvider
 from services.error_translator import ErrorCode
 
-log = logging.getLogger("jarvis.api")
+log = logging.getLogger("echo.api")
 
 REQUEST = ("Voici le bilan de mon entreprise. "
            "Dis-moi ce qui va bien, ce qui va mal et quoi faire.")   # same request as backend/app.py
@@ -136,7 +136,7 @@ class AnalysisSession:
             self.documents = documents
             self.memory.reset()
             self._started = time.monotonic()
-        worker = threading.Thread(target=self._run, args=(name, data, llm), name="jarvis-analysis", daemon=True)
+        worker = threading.Thread(target=self._run, args=(name, data, llm), name="echo-analysis", daemon=True)
         worker.start()
 
     def _on_progress(self, agent: str, call_number: int) -> None:

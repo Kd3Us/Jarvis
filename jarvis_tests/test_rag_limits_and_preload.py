@@ -121,6 +121,7 @@ def fake_sentence_transformers(monkeypatch):
 @pytest.mark.unit
 def test_online_by_default(monkeypatch, fake_sentence_transformers):
     monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    monkeypatch.delenv("JARVIS_EMBEDDINGS_OFFLINE", raising=False)
     assert embeddings_offline() is False
     SentenceTransformerEmbedder()(["remise"])
     assert fake_sentence_transformers == [(MODEL_NAME, {"local_files_only": False})]
@@ -138,6 +139,7 @@ def test_offline_variable_loads_from_the_local_cache_only(monkeypatch, fake_sent
 @pytest.mark.unit
 @pytest.mark.parametrize("value", ["", "0", "false", "non"])
 def test_other_values_stay_online(monkeypatch, value):
+    monkeypatch.delenv("JARVIS_EMBEDDINGS_OFFLINE", raising=False)
     monkeypatch.setenv(OFFLINE_ENV, value)
     assert embeddings_offline() is False
 

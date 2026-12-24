@@ -150,7 +150,7 @@ def describe_documents(infos: list[DocumentInfo]) -> str:
 
 # --- documents of the running analysis ------------------------------------------------------------
 
-_CURRENT: ContextVar[dict[str, Document] | None] = ContextVar("jarvis_documents", default=None)
+_CURRENT: ContextVar[dict[str, Document] | None] = ContextVar("echo_documents", default=None)
 
 
 @contextmanager

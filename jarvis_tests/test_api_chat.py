@@ -397,7 +397,7 @@ def test_a_question_of_exactly_1000_characters_is_accepted():
 
 @pytest.mark.security
 @pytest.mark.parametrize("path, body", [(CHAT, {"question": QUESTION}), (RESET, None)])
-def test_chat_posts_need_the_jarvis_header(path, body):
+def test_chat_posts_need_the_echo_header(path, body):
     client = ready()
     response = client.post(path, json=body)
     assert response.status_code == 403

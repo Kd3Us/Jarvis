@@ -3,7 +3,7 @@ from collections.abc import Callable
 from typing import TypeVar
 
 from services.error_translator import (
-    JarvisError,
+    EchoError,
     ProviderTimeoutError,
     RateLimitError,
     translate,
@@ -12,7 +12,7 @@ from services.error_translator import (
 T = TypeVar("T")
 
 # Transient errors: retrying is allowed (ticket criterion: 429 and timeout)
-RETRYABLE_ERRORS: tuple[type[JarvisError], ...] = (RateLimitError, ProviderTimeoutError)
+RETRYABLE_ERRORS: tuple[type[EchoError], ...] = (RateLimitError, ProviderTimeoutError)
 
 
 class RetryPolicy:

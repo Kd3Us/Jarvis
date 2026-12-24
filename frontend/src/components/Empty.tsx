@@ -31,7 +31,7 @@ export function EmptyHero() {
         <p className="hero__lead">{t.empty.lead}</p>
       </div>
 
-      {/* 2. « La méthode Jarvis » box (wide screen only) */}
+      {/* 2. « La méthode Echo » box (wide screen only) */}
       <aside className="method hero__aside">
         <p className="method__label">{t.empty.methodLabel}</p>
         <p className="method__quote">{t.empty.methodQuote}</p>

@@ -91,7 +91,7 @@ def test_the_api_session_logs_the_duration_seen_by_the_screen(monkeypatch, caplo
                         lambda request, llm, documents=None, llm_for_role=None: api_session.AnalysisResult(answer="ok"))
     session = api_session.AnalysisSession(lambda: FakeLLMProvider())
     session._started = time.monotonic()   # set by start() before the worker runs
-    with caplog.at_level(logging.INFO, logger="jarvis.api"):
+    with caplog.at_level(logging.INFO, logger="echo.api"):
         session._run("bilan.pdf", b"", session.get_llm())
     found = lines(caplog, "analysis_done")
     assert len(found) == 1

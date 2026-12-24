@@ -1,4 +1,4 @@
-"""JAR-02: Together errors -> readable Jarvis errors, messages of the active provider."""
+"""JAR-02: Together errors -> readable Echo errors, messages of the active provider."""
 
 import pytest
 from agents import chat
@@ -27,8 +27,8 @@ from providers.errors import (
 from services.error_translator import (
     AuthError,
     CreditExhaustedError,
+    EchoError,
     ErrorCode,
-    JarvisError,
     ModelAccessDeniedError,
     ModelNotFoundError,
     ProviderTimeoutError,
@@ -48,9 +48,9 @@ SECRET = "tgp_v1_should_never_leak_42"
     (ProviderHTTPError(402), CreditExhaustedError),
     (ProviderHTTPError(403), ModelAccessDeniedError),
     (ProviderHTTPError(404), ModelNotFoundError),
-    (ProviderHTTPError(400, KIND_STREAMING_REQUIRED), JarvisError),
+    (ProviderHTTPError(400, KIND_STREAMING_REQUIRED), EchoError),
     (ProviderHTTPError(400, KIND_CONTEXT_LENGTH), RequestTooLargeError),
-    (ProviderHTTPError(400), JarvisError),
+    (ProviderHTTPError(400), EchoError),
     (ProviderHTTPError(413), RequestTooLargeError),
     (ProviderHTTPError(429), RateLimitError),
     (ProviderHTTPError(500), ProviderUnavailableError),

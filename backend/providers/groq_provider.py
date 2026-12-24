@@ -43,7 +43,7 @@ TOOL_USE_FAILED = "tool_use_failed"
 # highest value GenerationParams accepts (ParamLimits.max_max_tokens).
 AGENT_MAX_TOKENS = 4096
 # Retries of the Groq SDK itself (429, 5xx, timeouts; it waits as told by the
-# retry-after header). Jarvis never retries a provider error on top of it.
+# retry-after header). Echo never retries a provider error on top of it.
 GROQ_MAX_RETRIES = 5
 LIMIT_STATUSES = frozenset({413, 429})
 # Numbers read from the message of a Groq limit error, e.g. « (TPM): Limit 8000, Requested 9120 »

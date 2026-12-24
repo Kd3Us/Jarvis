@@ -16,7 +16,7 @@ from typing import Self
 
 
 class TempFileManager:
-    def __init__(self, prefix: str = "jarvis_") -> None:
+    def __init__(self, prefix: str = "echo_") -> None:
         self._prefix = prefix
         self._paths: set[Path] = set()
         self._lock = threading.Lock()
