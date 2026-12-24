@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Normalized balance sheet",
+  "description": "CTR-01. The single structure every agent and screen reads. Every value carries a status: reported (value + source), missing (null + reason) or ambiguous (null + reason + sourced candidates). See docs/schemas/balance_sheet.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "document", "balance_sheet", "income_statement"],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the document follows (major version 1).",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_file", "company_name", "siren", "currency", "unit_multiplier", "fiscal_years"],
+      "properties": {
+        "source_file": {
+          "description": "Name of the file the values were extracted from.",
+          "$ref": "#/$defs/non_blank_string"
+        },
+        "company_name": { "$ref": "#/$defs/text_value" },
+        "siren": { "$ref": "#/$defs/siren_value" },
+        "currency": { "$ref": "#/$defs/currency_value" },
+        "unit_multiplier": { "$ref": "#/$defs/unit_multiplier_value" },
+        "fiscal_years": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["n", "n_minus_1"],
+          "properties": {
+            "n": { "$ref": "#/$defs/date_value" },
+            "n_minus_1": { "$ref": "#/$defs/date_value" }
+          }
+        }
+      }
+    },
+    "balance_sheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assets", "equity", "liabilities", "total_equity_and_liabilities"],
+      "properties": {
+        "assets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "intangible_assets", "tangible_assets_net", "financial_assets", "total_fixed_assets",
+            "inventories", "trade_receivables", "other_receivables", "cash",
+            "total_current_assets", "total_assets"
+          ],
+          "properties": {
+            "intangible_assets": { "$ref": "#/$defs/line_item" },
+            "tangible_assets_net": { "$ref": "#/$defs/line_item" },
+            "financial_assets": { "$ref": "#/$defs/line_item" },
+            "total_fixed_assets": { "$ref": "#/$defs/line_item" },
+            "inventories": { "$ref": "#/$defs/line_item" },
+            "trade_receivables": { "$ref": "#/$defs/line_item" },
+            "other_receivables": { "$ref": "#/$defs/line_item" },
+            "cash": { "$ref": "#/$defs/line_item" },
+            "total_current_assets": { "$ref": "#/$defs/line_item" },
+            "total_assets": { "$ref": "#/$defs/line_item" }
+          }
+        },
+        "equity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["share_capital", "reserves", "net_income_for_year", "total_equity"],
+          "properties": {
+            "share_capital": { "$ref": "#/$defs/line_item" },
+            "reserves": { "$ref": "#/$defs/line_item" },
+            "net_income_for_year": { "$ref": "#/$defs/line_item" },
+            "total_equity": { "$ref": "#/$defs/line_item" }
+          }
+        },
+        "liabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bank_loans", "bank_overdrafts", "trade_payables", "tax_and_social_liabilities",
+            "other_liabilities", "total_liabilities"
+          ],
+          "properties": {
+            "bank_loans": { "$ref": "#/$defs/line_item" },
+            "bank_overdrafts": { "$ref": "#/$defs/line_item" },
+            "trade_payables": { "$ref": "#/$defs/line_item" },
+            "tax_and_social_liabilities": { "$ref": "#/$defs/line_item" },
+            "other_liabilities": { "$ref": "#/$defs/line_item" },
+            "total_liabilities": { "$ref": "#/$defs/line_item" }
+          }
+        },
+        "total_equity_and_liabilities": { "$ref": "#/$defs/line_item" }
+      }
+    },
+    "income_statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revenue", "other_operating_income", "total_operating_income", "cost_of_goods_sold",
+        "external_charges", "taxes_other_than_income", "personnel_costs", "depreciation",
+        "total_operating_expenses", "operating_income", "financial_income", "financial_expenses",
+        "financial_result", "income_before_tax", "income_tax", "net_income"
+      ],
+      "properties": {
+        "revenue": { "$ref": "#/$defs/line_item" },
+        "other_operating_income": { "$ref": "#/$defs/line_item" },
+        "total_operating_income": { "$ref": "#/$defs/line_item" },
+        "cost_of_goods_sold": { "$ref": "#/$defs/line_item" },
+        "external_charges": { "$ref": "#/$defs/line_item" },
+        "taxes_other_than_income": { "$ref": "#/$defs/line_item" },
+        "personnel_costs": { "$ref": "#/$defs/line_item" },
+        "depreciation": { "$ref": "#/$defs/line_item" },
+        "total_operating_expenses": { "$ref": "#/$defs/line_item" },
+        "operating_income": { "$ref": "#/$defs/line_item" },
+        "financial_income": { "$ref": "#/$defs/line_item" },
+        "financial_expenses": { "$ref": "#/$defs/line_item" },
+        "financial_result": { "$ref": "#/$defs/line_item" },
+        "income_before_tax": { "$ref": "#/$defs/line_item" },
+        "income_tax": { "$ref": "#/$defs/line_item" },
+        "net_income": { "$ref": "#/$defs/line_item" }
+      }
+    }
+  },
+  "$defs": {
+    "non_blank_string": {
+      "description": "A string with at least one non-whitespace character.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "source": {
+      "description": "Where a value was read: 1-based page number and the label exactly as printed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page", "label"],
+      "properties": {
+        "page": { "type": "integer", "minimum": 1 },
+        "label": { "$ref": "#/$defs/non_blank_string" }
+      }
+    },
+    "missing": {
+      "description": "No value could be read. value and source are null, reason says why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value", "source", "reason"],
+      "properties": {
+        "status": { "const": "missing" },
+        "value": { "type": "null" },
+        "source": { "type": "null" },
+        "reason": { "$ref": "#/$defs/non_blank_string" }
+      }
+    },
+
+    "amount": {
+      "description": "An amount as printed in the document (not multiplied by unit_multiplier). Cents allowed.",
+      "type": "number"
+    },
+    "siren": { "type": "string", "pattern": "^[0-9]{9}$" },
+    "currency": { "description": "ISO 4217 code.", "type": "string", "pattern": "^[A-Z]{3}$" },
+    "unit_multiplier": { "type": "integer", "enum": [1, 1000, 1000000] },
+    "date": {
+      "description": "Fiscal year end, ISO 8601 calendar date (YYYY-MM-DD).",
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+
+    "amount_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/amount" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/amount" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "text_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/non_blank_string" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/non_blank_string" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "siren_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/siren" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/siren" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "currency_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/currency" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/currency" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "unit_multiplier_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/unit_multiplier" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/unit_multiplier" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "date_value": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source"],
+          "properties": { "status": { "const": "reported" }, "value": { "$ref": "#/$defs/date" }, "source": { "$ref": "#/$defs/source" } }
+        },
+        { "$ref": "#/$defs/missing" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "value", "source", "reason", "candidates"],
+          "properties": {
+            "status": { "const": "ambiguous" }, "value": { "type": "null" }, "source": { "type": "null" },
+            "reason": { "$ref": "#/$defs/non_blank_string" },
+            "candidates": {
+              "type": "array", "minItems": 2,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["value", "source"],
+                "properties": { "value": { "$ref": "#/$defs/date" }, "source": { "$ref": "#/$defs/source" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    "line_item": {
+      "description": "One line of the statements, for the closing year (n) and the previous one (n_minus_1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "n_minus_1"],
+      "properties": {
+        "n": { "$ref": "#/$defs/amount_value" },
+        "n_minus_1": { "$ref": "#/$defs/amount_value" }
+      }
+    }
+  }
+}
