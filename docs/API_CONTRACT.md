@@ -4,7 +4,9 @@
 > v0.1 draft: `backend/api.py` implements none of these routes except `GET /api/health`.
 > The implemented API is the second part, « Balance sheet analysis API (React screen) ».
 > The text chat about an analysis that is implemented is not this draft: see « Chat about
-> the finished analysis » at the end (`/api/analysis/chat`, no SSE, no image, no voice).
+> the finished analysis » (`/api/analysis/chat`, no SSE, no image, no voice).
+> The last part, « Analysis contract v2 (CTR-02) », is a contract that is **not implemented**
+> yet: the API still serves the v1 `result`.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -400,3 +402,184 @@ A failed question is not stored: the screen keeps it in the input field.
 - When `rechercher_rag` succeeded, the code adds a last line saying that the internal
   extracts are fictitious demo data.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
+
+---
+
+# Analysis contract v2 (CTR-02)
+
+> **Not implemented (non implémentée).** This part is a contract only: `backend/api.py` still
+> serves the v1 `result` described in « Balance sheet analysis API (React screen) », which stays
+> the implemented API. v2 lets the backend, the React screen and the graph be built in parallel
+> against the same payload. No route serves it yet; when one does, this banner and the v1 part
+> are updated in the same change.
+
+Version: 2.0.0 (`contract_version`). Files:
+
+- Schema: `docs/schemas/analysis_v2.schema.json` (JSON Schema Draft 2020-12, `$defs/finding`,
+  `$defs/source`, `$defs/input`, `$defs/balance_sheet_field`).
+- Example: `jarvis_tests/fixtures/analysis_v2.json`, the demo `data/bilan.pdf`: 10 findings whose
+  balance sheet values match `jarvis_tests/fixtures/balance_sheet_complete.json` (CTR-01), whose
+  internal values match `data/internal/`, and one real sector value read once from
+  data.economie.gouv.fr.
+- Tests: `jarvis_tests/test_analysis_contract_v2.py` (schema, cross-checks, this document).
+
+The View envelope (`status`, `elapsed_s`, `document`, `progress`) does not change. Only `result`
+changes.
+
+## Finding
+
+```json
+{
+  "id": "F5", "agent": "bilan", "kind": "bad", "origin": "computed",
+  "text": "Les créances clients représentent 79 jours de chiffre d'affaires, contre 46 en N-1.",
+  "indicator_id": "efficiency.receivables_days",
+  "value": {"number": 79.06, "unit": "days"},
+  "formula_latex": "\\frac{\\text{Créances clients}_{N}}{\\text{CA}_{N}} \\times 365",
+  "inputs": [
+    {"field": "balance_sheet.assets.trade_receivables", "period": "n", "value": 1083000,
+     "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 1,
+                "label": "Créances clients", "fictitious": false}},
+    {"field": "income_statement.revenue", "period": "n", "value": 5000000,
+     "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2,
+                "label": "Chiffre d'affaires net", "fictitious": false}}
+  ],
+  "assumptions": ["Base de 365 jours.",
+                  "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
+                  "Solde de clôture des créances, pas une moyenne de l'exercice."],
+  "sources": [ "… the source of each input …" ],
+  "fictitious": false
+}
+```
+
+(The fixture's F5 also carries the two N-1 inputs that back « 46 en N-1 ».)
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `F<number>` | unique in the analysis; other findings and `pending_actions` refer to it |
+| `agent` | text | the agent that recorded it, set by the code (as in v1) |
+| `kind` | `good`, `bad`, `action` | |
+| `origin` | `extracted`, `computed`, `ai` | see below |
+| `text` | non-blank text | written by an agent; never cut |
+| `indicator_id` | id or `null` | see « Indicator ids » |
+| `value` | `{"number", "unit"}` or `null` | |
+| `formula_latex` | raw LaTeX or `null` | no `$` delimiters: the screen adds them |
+| `inputs` | list of `{field, period, value, source}` | the values `value` is made of |
+| `assumptions` | list of texts, may be empty | conventions behind `value` (base of days, HT/TTC, closing balance…) |
+| `sources` | list of typed sources, at least one | see « Sources » |
+| `fictitious` | boolean | `true` when at least one source is fictitious |
+
+### What `origin` means
+
+**`origin` qualifies `value` and its `inputs`, not the wording of `text`.** The sentence is always
+written by a model; `origin` says where the structured number comes from:
+
+| | `extracted` | `computed` | `ai` |
+|---|---|---|---|
+| Meaning | `value` is one value read as is (balance sheet, internal file, dataset) | `value` is computed by the code from `inputs` | no structured value: the model only wrote `text` |
+| `kind` | `good`, `bad` | `good`, `bad` | `good`, `bad`, `action` |
+| `indicator_id` | required, equals `inputs[0].field` | required | id or `null` |
+| `value` | required, equals `inputs[0].value` (× `unit_multiplier` for the balance sheet) | required | `null` |
+| `formula_latex` | `null` | required | `null` |
+| `inputs` | exactly 1 | at least 1 | none |
+| `sources` | include the input's source; no `none` | include every input's source; no `none` | at least 1; `none` allowed |
+
+- A number in a structured field always comes from a document or from the code, never from the
+  model. A figure quoted by the model stays in `text`, with its source.
+- `action` exists only for `ai`. Its `indicator_id` may name the indicator it targets.
+- The equalities the schema cannot express (value = input, input source listed in `sources`,
+  recomputation) are checked by the contract test.
+
+### Inputs
+
+| `source.type` | `field` | `period` |
+|---|---|---|
+| `balance_sheet` | a CTR-01 path among the 37 of `$defs/balance_sheet_field` (e.g. `income_statement.revenue`) | `n` or `n_minus_1` |
+| `internal` | `internal.<file>.<column>` (e.g. `internal.crm_clients.part_ca_n_pct`) | `n` or `n_minus_1`, the period of the column |
+| `external` | `external.<dataset>.<field>` (e.g. `external.ratios_inpi_bce_sectors.credit_clients_jours_q50`) | `null`: the date is `source.data_date` |
+
+- A `balance_sheet` input is allowed only when the CTR-01 field has the status `reported` for that
+  period, and its `value`, `page` and `label` are those of CTR-01. A `missing` or `ambiguous` value
+  never becomes an input: the indicator is not computed and a limit
+  `indicator_not_computable` says so (CTR-01 rule 1).
+- An `internal` input's `source.locator` names the row and the column (e.g.
+  `client_id CL-001, colonne part_ca_n_pct`).
+
+### Sources
+
+| `type` | Fields (all required) |
+|---|---|
+| `balance_sheet` | `document`, `page`, `label` (the CTR-01 `{page, label}`), `fictitious` |
+| `internal` | `document` (path under `data/internal/`), `locator` (row and column, or the e-mail), `fictitious` |
+| `external` | `provider`, `dataset`, `locator`, `data_date` (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the period the data describes), `retrieved_at` (`YYYY-MM-DD`: the day it was read), `fictitious` |
+| `finding` | `finding_id`, `fictitious` (the flag of the cited finding); no cycle between findings |
+| `none` | `reason` |
+
+- **A missing source is explicit, never silent**: `sources` cannot be empty, and a finding with no
+  source has exactly one `{"type": "none", "reason": "…"}`. `none` is allowed only for `ai`.
+- **Fictitious data** (« DONNÉES FICTIVES » in v1): every source that carries data has
+  `fictitious`; the finding's `fictitious` is `true` when at least one of its sources is. Every
+  finding of an agent in `fictitious_agents` is fictitious. `fictitious_agents` and
+  `fictitious_notice` are unchanged. A screen shows a badge from `fictitious`; the report writes
+  the « DONNÉES FICTIVES » mention itself.
+
+### Value
+
+`{"number": <number>, "unit": <unit>}`. `unit` is an ISO 4217 code (`EUR`), `percent`, `days`,
+`ratio`, `months` or `count`. `percent` is in points (19,05 % is `19.05`). Amounts are in currency
+units. Computed values are rounded to 2 decimals. The screen formats the number (« 19,05 % »).
+
+### Indicator ids
+
+Pattern `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`. **Provisional until DAT-04** (the indicator library
+does not exist yet): DAT-04 keeps these names or publishes a mapping.
+
+- extracted from the balance sheet: the CTR-01 path (`balance_sheet.assets.cash`);
+- extracted from an internal file or a dataset: `internal.<file>.<column>`,
+  `external.<dataset>.<field>`;
+- computed: `<domain>.<name>`, domains `growth`, `profitability`, `efficiency`, `liquidity`,
+  `solvency`, `concentration`, `benchmark`.
+
+Ids used in the fixture:
+
+| `indicator_id` | origin | Formula |
+|---|---|---|
+| `balance_sheet.assets.cash` | extracted | |
+| `balance_sheet.liabilities.bank_overdrafts` | extracted | |
+| `internal.crm_clients.part_ca_n_pct` | extracted | |
+| `growth.revenue_yoy_pct` | computed | (CA N − CA N-1) / CA N-1 × 100 |
+| `profitability.net_margin_pct` | computed | résultat net N / CA N × 100 |
+| `efficiency.receivables_days` | computed | créances clients N / CA N × 365 |
+| `benchmark.receivables_days_gap_vs_sector_median` | computed | créances clients N / CA N × 365 − médiane du secteur |
+
+`efficiency.receivables_days` is a ratio of balances (closing receivables, VAT included, over a
+revenue without VAT). It is never worded as a payment behaviour (« les clients paient en … »):
+« les créances clients représentent N jours de chiffre d'affaires ».
+
+## Analysis (`result`)
+
+| Field | Notes |
+|---|---|
+| `contract_version` | `"2.0.0"` |
+| `findings` | flat list, in recording order. The screen groups them by `kind` |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required) |
+| `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
+| `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
+| `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |
+
+The saved analysis file (`analyse_echo.json`) is out of scope: its format does not change.
+
+## Breaking changes
+
+Compared with the v1 `result`:
+
+1. Finding `type` (`bon`, `mauvais`, `action`) becomes `kind` (`good`, `bad`, `action`).
+2. `texte` becomes `text`.
+3. `chiffre` (French formatted text such as « 19,05 % ») becomes `value` `{number, unit}`; the screen formats it.
+4. `formule` (free text) becomes `formula_latex`, `null` unless `origin` is `computed`.
+5. `source` (one free text) and `source_affichee` become `sources`, a list of typed sources; a missing source is an explicit `none`.
+6. The « DONNÉES FICTIVES (démo, pas l'entreprise analysée) — » prefix is no longer written in a source; `fictive` becomes `fictitious`, on the finding and on each source.
+7. `groups` (three fixed groups) becomes the flat list `findings`.
+8. The `## Limites` section is no longer at the end of `answer`: it becomes `limits`.
+9. `pending` becomes `pending_actions`: `status` in English (`pending`, `approved`, `rejected` instead of `en attente`, `approuvée`, `rejetée`) and new `finding_ids`.
+10. New finding fields: `id`, `origin`, `indicator_id`, `inputs`, `assumptions`; new `contract_version`.
+11. The model provides no structured value any more: `value`, `inputs` and `formula_latex` come only from a document or from the code. In v1 the model wrote `chiffre` and `formule` itself.
