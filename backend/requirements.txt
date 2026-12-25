@@ -7,3 +7,4 @@ cryptography
 fastapi
 uvicorn
 chromadb
+jsonschema
