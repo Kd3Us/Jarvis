@@ -17,7 +17,8 @@ Rounding tolerance: 0.5 x the number of printed amounts in the identity, in the 
 is never replaced by 0 nor by a candidate: the check becomes unverifiable. The input is only
 read, and no exception is raised on an invalid document.
 
-Not wired into the agents, the API nor the extraction (DAT-07).
+Used by ``run_analysis`` (DAT-07): ``faulty_inputs`` gives the (field, period) pairs that no
+indicator may read. Not wired into the extraction nor the API (INT-01).
 """
 
 from __future__ import annotations
@@ -152,6 +153,35 @@ def validate(normalized: Any) -> list[dict[str, Any]]:
             if found is not None:
                 anomalies.append(found)
     return anomalies
+
+
+def faulty_inputs(anomalies: list[dict[str, Any]]) -> frozenset[tuple[str, str]]:
+    """(CTR-01 line, period) pairs at fault in the ``error`` anomalies of ``validate``.
+
+    A wrong identity puts every line it reads at fault for that year: which one is wrong cannot
+    be known. A non-finite amount means a broken extraction: it puts at fault its own line and
+    every line of the identities that read it (they can no longer be checked). Negative amounts
+    are already refused by the indicator engine (rule 4); warnings and unverifiable checks
+    block nothing.
+    """
+    by_check = {identity.check: identity for identity in IDENTITIES}
+    faulty: set[tuple[str, str]] = set()
+    for anomaly in anomalies:
+        if anomaly["severity"] != ERROR or anomaly["period"] is None:
+            continue
+        if anomaly["code"] == "IDENTITY_MISMATCH":
+            faulty.update((path, anomaly["period"]) for path in _identity_lines(by_check[anomaly["check"]]))
+        elif anomaly["code"] == "NON_FINITE_AMOUNT":
+            faulty.add((anomaly["field"], anomaly["period"]))
+            for identity in IDENTITIES:
+                lines = _identity_lines(identity)
+                if anomaly["field"] in lines:
+                    faulty.update((path, anomaly["period"]) for path in lines)
+    return frozenset(faulty)
+
+
+def _identity_lines(identity: Identity) -> list[str]:
+    return [identity.field] + [path for _sign, path in identity.terms]
 
 
 def _anomaly(code: str, severity: str, field: str | None, period: str | None, check: str | None,

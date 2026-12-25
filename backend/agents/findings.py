@@ -7,7 +7,8 @@ and to the user.
 from __future__ import annotations
 
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 FINDING_TYPES: tuple[str, ...] = ("bon", "mauvais", "action")
 _ALLOWED_CONTROL_CHARS = frozenset("\n\t")
@@ -33,6 +34,10 @@ _FINDING_ITEM_SCHEMA: dict = {
     "required": ["type", "texte", "source"],
     "additionalProperties": False,
 }
+
+# Fields of a finding in the v1 format (screen, report, saved file): the CTR-02 fields that
+# follow them on Finding are filled by the code only (DAT-07) and are not part of v1.
+V1_FIELDS: tuple[str, ...] = ("type", "texte", "source", "chiffre", "formule", "agent")
 
 # JSON Schema of a list of findings: {"constats": [Finding, ...]}
 FINDINGS_SCHEMA: dict = {
@@ -60,6 +65,11 @@ class Finding:
     """One finding. Invalid values raise ValueError at creation.
 
     ``agent`` is set by the agent that records the finding, never by the model.
+
+    DAT-07 (CTR-02, filled by the code from the indicator library, never by the model; empty
+    for every finding recorded without a normalized balance sheet): ``indicator_id``,
+    ``period``, ``value`` ``{number, unit}``, ``formula_latex``, ``inputs`` and
+    ``assumptions``. An action keeps only the ``indicator_id`` it targets.
     """
 
     type: str
@@ -68,6 +78,12 @@ class Finding:
     chiffre: str = ""
     formule: str = ""
     agent: str = ""
+    indicator_id: str = ""
+    period: str = ""
+    value: dict[str, Any] | None = None
+    formula_latex: str = ""
+    inputs: list[dict[str, Any]] = field(default_factory=list)
+    assumptions: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not isinstance(self.type, str) or self.type not in FINDING_TYPES:

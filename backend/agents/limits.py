@@ -5,6 +5,11 @@ the analysis covered. Fixed sentences, each one only when its condition is true,
 paragraph (no bullet), in a fixed order; the fictitious data sentence is always the last
 line. No condition true: no section at all. A « Limites » block written by the model anyway
 is removed by ``drop_model_limits``.
+
+DAT-07, with a normalized balance sheet: schema not followed (balance sheet not used),
+``error`` inconsistencies of ``extraction.validation`` (at most ``MAX_INCONSISTENCY_LINES``),
+the ``warning`` mismatch of the net income, then the indicators the code could not compute
+(one sentence each, or a single one when the unit of the amounts is not read).
 """
 
 from __future__ import annotations
@@ -27,6 +32,14 @@ NAF_LINE = "Code NAF proposé par l'agent Benchmark d'après l'activité du bila
 SECTOR_YEAR_LINE = ("Ratios sectoriels de l'exercice {years} (le plus récent retenu dans la source) : "
                     "comparaison indicative.")
 
+BALANCE_SHEET_INVALID_LINE = ("Bilan normalisé non conforme au schéma CTR-01 : il n'a pas été utilisé, "
+                              "aucun indicateur n'a été calculé par le code.")
+INCONSISTENCY_PREFIX = "Incohérence du bilan normalisé : "
+CHECK_WARNING_PREFIX = "Point à vérifier dans le bilan normalisé : "
+INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bilan normalisé n'est pas lue "
+                        "avec certitude, aucun montant ne peut servir à un calcul.")
+MAX_INCONSISTENCY_LINES = 5
+
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
 # A line that opens a « Limites » block of the model: « Limites : … », « ## Limites », « - Limites … »
 _MODEL_LIMITS = re.compile(r"^\s*(?:#+\s*|[-*]\s*)?(?:\*\*)?Limites\b", re.IGNORECASE)
@@ -36,6 +49,11 @@ def fictitious_line(agents: list[str]) -> str:
     """Last line of the answer when agents with fictitious data were called."""
     return (f"Données fictives : les constats des agents {', '.join(agents)} viennent de données "
             "de démonstration, pas de l'entreprise analysée.")
+
+
+def more_inconsistencies_line(count: int) -> str:
+    """Sentence for the inconsistencies left out after ``MAX_INCONSISTENCY_LINES``."""
+    return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan normalisé."
 
 
 @dataclass
@@ -48,6 +66,10 @@ class AnalysisLimits:
     synthesis_impossible: bool = False
     fictitious_agents: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    balance_sheet_invalid: bool = False                         # DAT-07: schema not followed
+    inconsistencies: list[str] = field(default_factory=list)    # messages of the error anomalies
+    check_warnings: list[str] = field(default_factory=list)     # messages of the warning mismatches
+    indicator_lines: list[str] = field(default_factory=list)    # not computable indicators
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -69,6 +91,7 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
         sentences.append(REVENUE_MISSING_LINE)
     if limits.synthesis_impossible:
         sentences.append(NO_SYNTHESIS_LINE)
+    sentences.extend(_balance_sheet_sentences(limits))
     benchmark = _benchmark_findings(limits.findings)
     if benchmark:
         sentences.append(NAF_LINE)
@@ -78,6 +101,16 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
     if limits.fictitious_agents:
         sentences.append(fictitious_line(limits.fictitious_agents))   # always the last line
     return sentences
+
+
+def _balance_sheet_sentences(limits: AnalysisLimits) -> list[str]:
+    sentences = [BALANCE_SHEET_INVALID_LINE] if limits.balance_sheet_invalid else []
+    shown = limits.inconsistencies[:MAX_INCONSISTENCY_LINES]
+    sentences += [INCONSISTENCY_PREFIX + message for message in shown]
+    if len(limits.inconsistencies) > len(shown):
+        sentences.append(more_inconsistencies_line(len(limits.inconsistencies) - len(shown)))
+    sentences += [CHECK_WARNING_PREFIX + message for message in limits.check_warnings]
+    return sentences + limits.indicator_lines
 
 
 def limits_section(limits: AnalysisLimits) -> str:
@@ -105,8 +138,13 @@ def add_limits(answer: str, limits: AnalysisLimits) -> str:
 
 
 __all__ = [
+    "BALANCE_SHEET_INVALID_LINE",
+    "CHECK_WARNING_PREFIX",
     "INCOMPLETE_LINE",
+    "INCONSISTENCY_PREFIX",
+    "INDICATORS_UNIT_LINE",
     "LIMITS_TITLE",
+    "MAX_INCONSISTENCY_LINES",
     "NAF_LINE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
@@ -118,4 +156,5 @@ __all__ = [
     "fictitious_line",
     "limits_section",
     "limits_sentences",
+    "more_inconsistencies_line",
 ]

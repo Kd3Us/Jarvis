@@ -19,12 +19,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import config
+from extraction.validation import faulty_inputs, validate
+from indicators.balance_sheet import document_value
 from providers.base import LLMProvider, Usage
 from services.error_translator import translate
 from services.params import DEFAULT_LIMITS
 
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
-from agents.calculator_tool import balance_sheet_available
+from agents.calculator_tool import (
+    any_indicator_computable,
+    balance_sheet_available,
+    current_balance_sheet,
+    current_blocked,
+    indicator_limits,
+)
 from agents.documents import (
     DOCUMENT_ERROR_CODE,
     Document,
@@ -35,8 +43,18 @@ from agents.documents import (
     load_document,
 )
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
+from agents.indicator_findings import (
+    INDICATOR_FINDINGS_SCHEMA,
+    indicator_findings_builder,
+)
 from agents.language import replace_english_words
-from agents.limits import NO_SYNTHESIS_LINE, AnalysisLimits, add_limits, fictitious_line
+from agents.limits import (
+    INDICATORS_UNIT_LINE,
+    NO_SYNTHESIS_LINE,
+    AnalysisLimits,
+    add_limits,
+    fictitious_line,
+)
 from agents.loop import (
     MAX_TOOL_RESULT_CHARS,
     PENDING_MESSAGE,
@@ -45,7 +63,7 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
-from agents.revenue import find_revenue_n, revenue_notice
+from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
 
@@ -79,6 +97,10 @@ MODEL_ROLE_KEY = "role_modele"
 # Optional SPEC key: True adds to the task the CA N extracted by the code from the Bilan
 # findings, or says it is missing (agents/revenue.py). Used by benchmark.
 REVENUE_N_KEY = "ca_n_requis"
+# Optional SPEC key (DAT-07): system prompt used instead of system_prompt when the analysis has
+# a usable normalized balance sheet. The specialist then records indicator findings: the model
+# sends type, texte, indicator_id and period, the code fills the figures (agents/indicator_findings.py).
+INDICATOR_PROMPT_KEY = "prompt_avec_bilan"
 DEFAULT_ORCHESTRATOR_MAX_TURNS = 8
 # 8 turns (D19): Interne used its 6 turns without recording on a real analysis
 DEFAULT_SPECIALIST_MAX_TURNS = 8
@@ -112,6 +134,13 @@ NO_FINDINGS_NOTICE = (
     "demande seulement l'export du rapport."
 )
 
+# Added by the code to the task of a prompt_avec_bilan specialist when no indicator of the
+# registry is computable for N: it then has no findings tool (no refusal loop)
+NO_INDICATOR_NOTICE = (
+    "Aucun indicateur n'est calculable sur le bilan normalisé : n'enregistre aucun constat, "
+    "dis seulement pourquoi en une phrase. Les limites sont écrites par le code."
+)
+
 # Size caps of the compact result sent back to the orchestrator
 _ANSWER_CHARS = 400
 _FINDING_TEXT_CHARS = 200
@@ -143,6 +172,8 @@ def validate_spec(spec: dict) -> None:
     for key in ("name", "description", "system_prompt"):
         if not _is_filled_string(spec[key]):
             raise ValueError(f"specialist spec {key!r} must be a non-empty string")
+    if INDICATOR_PROMPT_KEY in spec and not _is_filled_string(spec[INDICATOR_PROMPT_KEY]):
+        raise ValueError(f"specialist spec {INDICATOR_PROMPT_KEY!r} must be a non-empty string")
     if not _NAME_PATTERN.match(spec["name"]):
         raise ValueError(f"specialist name {spec['name']!r} must be snake_case")
     if not isinstance(spec["tools"], (list, tuple)):
@@ -292,6 +323,8 @@ class AgentTool(Tool):
         self.max_turns = max_turns
         # True when the last run of a ca_n_requis specialist found no CA N (read for « Limites »)
         self.revenue_missing = False
+        # True when the last run of a prompt_avec_bilan specialist had no computable indicator
+        self.no_indicator = False
 
     def _token_budget(self) -> int | None:
         """The SPEC budget; PROVIDER_BUDGET -> the provider's limit, else REQUEST_TOKEN_LIMIT."""
@@ -314,13 +347,24 @@ class AgentTool(Tool):
         fictitious = bool(self.spec.get(FICTITIOUS_DATA_KEY, False))
         # Nothing about the company to build on: no findings tool at all (guaranteed by the code)
         nothing_to_read = bool(self.spec.get(REQUIRES_FINDINGS_KEY, False)) and not _has_real_finding(self.state)
-        agent = Agent(self.spec["name"], self.spec["system_prompt"], registry, self.llm, self.max_turns,
-                      record_findings=not nothing_to_read,
+        balance_sheet = current_balance_sheet()
+        indicator_mode = INDICATOR_PROMPT_KEY in self.spec and balance_sheet is not None
+        prompt, schema, builder = self.spec["system_prompt"], None, None
+        self.no_indicator = False
+        if indicator_mode:
+            blocked = current_blocked()
+            prompt = self.spec[INDICATOR_PROMPT_KEY]
+            schema, builder = INDICATOR_FINDINGS_SCHEMA, indicator_findings_builder(balance_sheet, blocked)
+            self.no_indicator = not any_indicator_computable(balance_sheet, blocked)
+        agent = Agent(self.spec["name"], prompt, registry, self.llm, self.max_turns,
+                      record_findings=not nothing_to_read and not self.no_indicator,
                       stop_after_findings=not self.spec.get(CONTINUE_AFTER_FINDINGS_KEY, False),
                       fictitious_data=fictitious,
                       token_budget=self._token_budget(),
                       max_tokens=self._max_tokens(),
-                      call_limits=self.spec.get(CALL_LIMITS_KEY))
+                      call_limits=self.spec.get(CALL_LIMITS_KEY),
+                      findings_schema=schema,
+                      findings_builder=builder)
 
         before = len(self.state.findings)
         pending_before = len(self.state.pending)
@@ -329,8 +373,12 @@ class AgentTool(Tool):
         task = build_specialist_task(arguments["mission"], visible)
         if nothing_to_read:
             task = f"{task}\n\n{NO_FINDINGS_NOTICE}"
+        if self.no_indicator:
+            task = f"{task}\n\n{NO_INDICATOR_NOTICE}"
         if self.spec.get(REVENUE_N_KEY, False):
-            revenue = find_revenue_n(visible)
+            # DAT-07: with a normalized balance sheet, the CA N comes from it, never from a formula
+            revenue = (revenue_from_balance_sheet(balance_sheet) if balance_sheet is not None
+                       else find_revenue_n(visible))
             self.revenue_missing = revenue is None
             task = f"{task}\n\n{revenue_notice(revenue)}"
         try:
@@ -401,6 +449,39 @@ class AnalysisResult:
     state: RunState = field(default_factory=RunState)
     documents: list[DocumentInfo] = field(default_factory=list)   # metadata only, never the text
     fictitious_agents: list[str] = field(default_factory=list)    # called agents with donnees_fictives
+    # DAT-07: CTR-02 limits indicator_not_computable written by the code (served by DAT-09)
+    limits: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class BalanceSheetCheck:
+    """The normalized balance sheet of an analysis once checked by ``extraction.validation``.
+
+    ``usable``: the balance sheet, or None (none given, or its schema is not followed).
+    ``blocked``: the (line, period) pairs at fault, read by no indicator.
+    """
+
+    usable: dict | None = None
+    blocked: frozenset = frozenset()
+    invalid: bool = False
+    inconsistencies: list[str] = field(default_factory=list)
+    check_warnings: list[str] = field(default_factory=list)
+
+
+def check_balance_sheet(balance_sheet: dict | None) -> BalanceSheetCheck:
+    """Run ``validate`` (DAT-02) once on the balance sheet given to the analysis."""
+    if balance_sheet is None:
+        return BalanceSheetCheck()
+    anomalies = validate(balance_sheet)
+    if any(a["code"] == "SCHEMA_INVALID" for a in anomalies):
+        log.warning("balance_sheet_invalid anomalies=%d", len(anomalies))
+        return BalanceSheetCheck(invalid=True)
+    errors = [a["message"] for a in anomalies if a["severity"] == "error"]
+    warnings = [a["message"] for a in anomalies
+                if a["code"] == "IDENTITY_MISMATCH" and a["severity"] == "warning"]
+    log.info("balance_sheet_checked errors=%d warnings=%d", len(errors), len(warnings))
+    return BalanceSheetCheck(usable=balance_sheet, blocked=faulty_inputs(anomalies),
+                             inconsistencies=errors, check_warnings=warnings)
 
 
 def run_analysis(
@@ -431,7 +512,13 @@ def run_analysis(
 
     ``balance_sheet`` (DAT-05): a normalized balance sheet (CTR-01), usable by the bilan's
     ``calculer`` (indicator library) during this analysis only. None (default, and always until
-    DAT-01 produces one): the calculator behaves as before.
+    INT-01 wires the extraction): everything behaves as before.
+
+    DAT-07: the balance sheet is checked first (``check_balance_sheet``): a schema not followed
+    means it is not used; the lines of a wrong identity are read by no indicator. A specialist
+    with ``prompt_avec_bilan`` gets that prompt and records indicator findings filled by the
+    code; the « Limites » list the inconsistencies and the indicators the code could not
+    compute (``AnalysisResult.limits`` keeps them as CTR-02 limits).
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
@@ -449,9 +536,10 @@ def run_analysis(
     if infos:
         request = f"{request}\n\n{describe_documents(infos)}"
 
+    checked = check_balance_sheet(balance_sheet)
     error_code = ""
     try:
-        with documents_available(loaded), balance_sheet_available(balance_sheet):
+        with documents_available(loaded), balance_sheet_available(checked.usable, checked.blocked):
             answer = orchestrator.run(request, state)
     except Exception as exc:  # noqa: BLE001 - rule: any failure becomes a readable message
         error = translate(exc)
@@ -462,15 +550,19 @@ def run_analysis(
     answer, replaced = replace_english_words(answer)   # closed list of English words (D19)
     if replaced:
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
+    structured_limits: list[dict] = []
     if not error_code:
+        structured_limits = _indicator_limits(state, specialists, checked)
         # « Limites » written by the code from the real state, whatever the model wrote
-        answer = add_limits(answer, _analysis_limits(state, specialists, orchestrator))
+        limits = _analysis_limits(state, specialists, orchestrator)
+        _add_balance_sheet_limits(limits, checked, structured_limits)
+        answer = add_limits(answer, limits)
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
              len(state.findings), len(state.pending), len(infos), round((time.perf_counter() - start) * 1000))
-    return _result(answer, error_code, state, infos, specialists)
+    return _result(answer, error_code, state, infos, specialists, structured_limits)
 
 
 def _load_documents(documents: Mapping[str, bytes]) -> list[Document]:
@@ -505,6 +597,32 @@ def _synthesis_impossible(state: RunState, specialists: list[dict]) -> bool:
     return bool(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY)) and not _has_real_finding(state)
 
 
+def _indicator_limits(state: RunState, specialists: list[dict], checked: BalanceSheetCheck) -> list[dict]:
+    """CTR-02 limits of the not computable indicators, once a prompt_avec_bilan specialist ran."""
+    if checked.usable is None or not _called_agents(state, specialists, INDICATOR_PROMPT_KEY):
+        return []
+    return indicator_limits(checked.usable, checked.blocked)
+
+
+def _add_balance_sheet_limits(limits: AnalysisLimits, checked: BalanceSheetCheck,
+                              structured: list[dict]) -> None:
+    """Facts of the normalized balance sheet for « Limites » (DAT-07)."""
+    limits.balance_sheet_invalid = checked.invalid
+    limits.inconsistencies = list(checked.inconsistencies)
+    limits.check_warnings = list(checked.check_warnings)
+    if not structured:
+        return
+    unit = document_value(checked.usable, "unit_multiplier")
+    limits.indicator_lines = ([INDICATORS_UNIT_LINE] if unit["status"] != "reported"
+                              else [limit["text"] for limit in structured])
+
+
+def _flagged_tools(orchestrator: Agent, flag: str) -> list[str]:
+    """Specialists whose AgentTool has ``flag`` set after its last run."""
+    tools = [orchestrator.registry.get(name) for name in orchestrator.registry.names()]
+    return [tool.spec["name"] for tool in tools if isinstance(tool, AgentTool) and getattr(tool, flag)]
+
+
 def _revenue_missing(orchestrator: Agent) -> list[str]:
     """ca_n_requis specialists whose last run got no CA N (AgentTool.revenue_missing)."""
     tools = [orchestrator.registry.get(name) for name in orchestrator.registry.names()]
@@ -516,7 +634,7 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
     (no CA N, synthesis impossible) is not listed again among the agents without findings."""
     synthesis_impossible = _synthesis_impossible(state, specialists)
     revenue_missing = _revenue_missing(orchestrator)
-    explained = set(revenue_missing)
+    explained = set(revenue_missing) | set(_flagged_tools(orchestrator, "no_indicator"))
     if synthesis_impossible:
         explained |= set(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY))
     with_findings = {f.agent for f in state.findings}
@@ -532,7 +650,7 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
 
 
 def _result(answer: str, error_code: str, state: RunState, infos: list[DocumentInfo],
-            specialists: list[dict]) -> AnalysisResult:
+            specialists: list[dict], limits: list[dict] | None = None) -> AnalysisResult:
     return AnalysisResult(
         answer=answer,
         findings=state.findings,
@@ -545,6 +663,7 @@ def _result(answer: str, error_code: str, state: RunState, infos: list[DocumentI
         state=state,
         documents=list(infos),
         fictitious_agents=_fictitious_agents(state, specialists),
+        limits=list(limits or []),
     )
 
 
@@ -554,8 +673,10 @@ __all__: list[str] = [
     "CONTINUE_AFTER_FINDINGS_KEY",
     "FICTITIOUS_DATA_KEY",
     "FICTITIOUS_SOURCE_PREFIX",
+    "INDICATOR_PROMPT_KEY",
     "MAX_TOKENS_KEY",
     "NO_FINDINGS_NOTICE",
+    "NO_INDICATOR_NOTICE",
     "NO_SYNTHESIS_LINE",
     "ORCHESTRATOR_NAME",
     "REQUIRES_FINDINGS_KEY",

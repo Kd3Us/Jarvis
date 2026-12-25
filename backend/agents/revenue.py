@@ -12,15 +12,25 @@ Fallback, only when no growth formula is found: in ratio formulas ``X/D*100`` an
 ``X/D*365`` (margins, DSO...) the CA N is the usual denominator. The denominator ``D``
 shared by at least 2 distinct real Bilan findings is taken as the CA N; a tie between
 denominators, a single finding or ``D <= 0`` gives no CA N rather than a guess.
+
+With a normalized balance sheet (DAT-07), the CA N is read in it instead, never in a formula:
+``income_statement.revenue`` N ``reported`` × ``document.unit_multiplier`` ``reported``
+(``revenue_from_balance_sheet``); anything else gives no CA N (« introuvable »).
 """
 
 from __future__ import annotations
 
+import math
 import re
+from decimal import Decimal
+from typing import Any
+
+from indicators.balance_sheet import document_value, line_value
 
 from agents.findings import Finding, is_fictitious
 
 BILAN_AGENT = "bilan"
+REVENUE_FIELD = "income_statement.revenue"
 
 _NUMBER = r"([0-9]+(?:\.[0-9]+)?)"
 # (A-B)/B*100 and ((A-B)/B)*100, spaces removed first
@@ -108,6 +118,23 @@ def find_revenue_n(findings: list[Finding]) -> str | None:
     return _revenue_from_ratios(bilan)
 
 
+def revenue_from_balance_sheet(balance_sheet: dict[str, Any]) -> str | None:
+    """CA N in currency units (digits only) read in the normalized balance sheet, else None.
+
+    Needs the revenue N and the unit multiplier both ``reported`` (rules 1 and 2 of CTR-01) and
+    a positive finite revenue; a missing, ambiguous or unusable value gives None, never a guess.
+    """
+    revenue = line_value(balance_sheet, REVENUE_FIELD, "n")
+    multiplier = document_value(balance_sheet, "unit_multiplier")
+    if revenue["status"] != "reported" or multiplier["status"] != "reported":
+        return None
+    if not math.isfinite(revenue["value"]) or revenue["value"] <= 0:
+        return None
+    amount = Decimal(str(revenue["value"])) * Decimal(str(multiplier["value"]))
+    text = format(amount, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def revenue_notice(revenue: str | None) -> str:
     """Block added by the code to the Benchmark task: the CA N, or why there is none."""
     value, instruction = ((revenue, REVENUE_FOUND_INSTRUCTION) if revenue is not None
@@ -122,5 +149,6 @@ __all__ = [
     "REVENUE_MISSING_VALUE",
     "REVENUE_TAG",
     "find_revenue_n",
+    "revenue_from_balance_sheet",
     "revenue_notice",
 ]

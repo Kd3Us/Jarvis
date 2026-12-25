@@ -38,8 +38,9 @@ from indicators.balance_sheet import (
     PREVIOUS_PERIOD,
     document_value,
     line_value,
+    schema_order,
 )
-from indicators.base import COMPUTED
+from indicators.base import COMPUTED, NOT_COMPUTABLE
 from indicators.registry import (
     BANK_LOANS,
     COGS,
@@ -70,6 +71,7 @@ ORIGIN_INDICATOR = "indicateur"
 ORIGIN_ADHOC = "adhoc"
 NOT_COMPUTABLE_STATUS = "non calculable"
 LIMIT_CODE = "indicator_not_computable"
+INCONSISTENT = "inconsistent"   # reason of an indicator that reads a line at fault (DAT-07)
 
 FREE_SOURCE = "outil calculer"
 INDICATOR_SOURCE = "outil calculer, bibliothèque d'indicateurs"
@@ -106,22 +108,62 @@ _CENT = Decimal("0.01")
 
 # --- balance sheet of the running analysis ----------------------------------------------------
 
+Inputs = frozenset[tuple[str, str]]   # (CTR-01 line, period)
+
 _CURRENT: ContextVar[dict[str, Any] | None] = ContextVar("echo_balance_sheet", default=None)
+_BLOCKED: ContextVar[Inputs] = ContextVar("echo_blocked_inputs", default=frozenset())
 
 
 @contextmanager
-def balance_sheet_available(balance_sheet: dict[str, Any] | None) -> Iterator[None]:
+def balance_sheet_available(balance_sheet: dict[str, Any] | None,
+                            blocked: Inputs = frozenset()) -> Iterator[None]:
     """Make ``balance_sheet`` (CTR-01) usable by ``BILAN_CALCULATOR_TOOL`` inside the block only.
 
-    ``None``: no balance sheet, the tool behaves as before DAT-05.
+    ``None``: no balance sheet, the tool behaves as before DAT-05. ``blocked`` (DAT-07): the
+    (line, period) pairs at fault (``extraction.validation.faulty_inputs``): an indicator that
+    reads one of them is not computable.
     """
     if balance_sheet is not None and not isinstance(balance_sheet, dict):
         raise ValueError("le bilan normalisé doit être un objet CTR-01 (dict)")
     token = _CURRENT.set(balance_sheet)
+    blocked_token = _BLOCKED.set(frozenset(blocked) if balance_sheet is not None else frozenset())
     try:
         yield
     finally:
+        _BLOCKED.reset(blocked_token)
         _CURRENT.reset(token)
+
+
+def current_balance_sheet() -> dict[str, Any] | None:
+    """The balance sheet of the running analysis (``balance_sheet_available``), else None."""
+    return _CURRENT.get()
+
+
+def current_blocked() -> Inputs:
+    """The (line, period) pairs at fault in the balance sheet of the running analysis."""
+    return _BLOCKED.get()
+
+
+def checked_compute(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                    blocked: Inputs | None = None) -> IndicatorResult:
+    """``Indicator.compute``, but not computable when it reads a line at fault (DAT-07).
+
+    Checked before computing: a line at fault may hold a non-finite amount.
+    ``blocked`` None: those of the running analysis.
+    """
+    indicator = REGISTRY[indicator_id]
+    blocked = current_blocked() if blocked is None else blocked
+    if not blocked or (indicator.two_years and period not in PREVIOUS_PERIOD):
+        return indicator.compute(balance_sheet, period)   # no N-2: the engine says so
+    at_fault = [pair for pair in indicator.required_inputs(period) if pair in blocked]
+    if at_fault:
+        texts = ", ".join(f"{path} ({p})" for path, p in at_fault)
+        fields = sorted({path for path, _p in at_fault}, key=schema_order)
+        return IndicatorResult(
+            indicator_id=indicator_id, period=period, status=NOT_COMPUTABLE, value=None,
+            reason=f"not computable: {INCONSISTENT} {texts}", fields=tuple(fields), inputs=(),
+            formula_latex=indicator.formula_latex, assumptions=indicator.assumptions)
+    return indicator.compute(balance_sheet, period)
 
 
 # --- numeric formulas (plain text, evaluable by tools.calculator) ------------------------------
@@ -216,8 +258,7 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
         raise ValueError(f"indicateur inconnu : {indicator_id!r}. Identifiants possibles : {', '.join(REGISTRY)}")
     if period not in PERIODS:
         raise ValueError(f"période inconnue : {period!r} (attendu : {' ou '.join(PERIODS)})")
-    indicator = REGISTRY[indicator_id]
-    current = indicator.compute(balance_sheet, period)
+    current = checked_compute(indicator_id, balance_sheet, period)
     if current.status != COMPUTED:
         return _not_computable(current)
 
@@ -234,7 +275,7 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
     }
     if period in PREVIOUS_PERIOD:
         previous_period = PREVIOUS_PERIOD[period]
-        previous = indicator.compute(balance_sheet, previous_period)
+        previous = checked_compute(indicator_id, balance_sheet, previous_period)
         if previous.status == COMPUTED:
             output["n_moins_1"] = {
                 "resultat": previous.value["number"],
@@ -265,6 +306,9 @@ def _cause_fr(reason: str) -> str:
         return "division par zéro " + cause.removeprefix("division by zero").strip()
     if cause.startswith("non-positive"):
         return "capitaux propres négatifs : le ratio n'aurait pas de sens"
+    if cause.startswith(INCONSISTENT):
+        lines = cause.removeprefix(INCONSISTENT).strip()
+        return f"incohérence comptable du bilan normalisé sur {lines} (contrôles de cohérence)"
     if cause.startswith("negative"):
         return f"montant négatif non autorisé ({cause})"
     return f"lignes du bilan manquantes ou ambiguës : {cause}"
@@ -286,6 +330,29 @@ def indicator_limit(result: IndicatorResult) -> dict[str, Any]:
         "indicator_id": result.indicator_id,
         "fields": limit_fields(result),
     }
+
+
+def indicator_limits(balance_sheet: dict[str, Any], blocked: Inputs = frozenset()) -> list[dict[str, Any]]:
+    """Limit of every not computable indicator of the registry, for N then N-1 (DAT-07).
+
+    Computed by the code whatever the model asked. A two-year indicator (growth) is never
+    computable for N-1 (no N-2 in CTR-01): not a data problem, so no limit.
+    """
+    limits = []
+    for indicator_id, indicator in REGISTRY.items():
+        for period in PERIODS:
+            if indicator.two_years and period not in PREVIOUS_PERIOD:
+                continue
+            result = checked_compute(indicator_id, balance_sheet, period, blocked)
+            if result.status != COMPUTED:
+                limits.append(indicator_limit(result))
+    return limits
+
+
+def any_indicator_computable(balance_sheet: dict[str, Any], blocked: Inputs = frozenset()) -> bool:
+    """True when at least one indicator of the registry is computable for N."""
+    return any(checked_compute(indicator_id, balance_sheet, "n", blocked).status == COMPUTED
+               for indicator_id in REGISTRY)
 
 
 # --- the tool ---------------------------------------------------------------------------------
@@ -346,8 +413,13 @@ __all__ = [
     "CALCULATOR_TOOL",
     "MAX_FORMULA_CHARS",
     "CalculatorTool",
+    "any_indicator_computable",
     "balance_sheet_available",
+    "checked_compute",
+    "current_balance_sheet",
+    "current_blocked",
     "indicator_limit",
+    "indicator_limits",
     "indicator_result",
     "limit_fields",
     "numeric_formula",
