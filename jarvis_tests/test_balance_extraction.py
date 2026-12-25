@@ -732,11 +732,19 @@ def test_a_file_that_is_not_a_pdf_is_refused_readably():
 
 @pytest.mark.unit
 def test_extraction_is_not_wired_into_agents_or_api():
+    """Le pipeline d'extraction n'est pas branché (INT-01). Seul extraction.validation (DAT-02,
+    contrôle pur) est importable par les agents depuis DAT-07 : ni le paquet extraction, ni
+    extract_balance_sheet, ni un autre de ses modules."""
     backend = ROOT / "backend"
     files = [*(backend / "agents").rglob("*.py"), backend / "api.py", backend / "api_session.py", backend / "app.py"]
-    pattern = re.compile(r"^\s*(from|import)\s+extraction\b", re.MULTILINE)
-    wired = [str(path) for path in files if pattern.search(path.read_text(encoding="utf-8"))]
+    pattern = re.compile(r"^\s*(?:from\s+(extraction(?:\.\w+)*)\s+import|import\s+(extraction(?:\.\w+)*))",
+                         re.MULTILINE)
+    allowed = "extraction.validation"
+    wired = [f"{path}: {module}" for path in files
+             for match in pattern.finditer(path.read_text(encoding="utf-8"))
+             if (module := match.group(1) or match.group(2)) != allowed]
     assert wired == []
+    assert "extract_balance_sheet" not in "".join(path.read_text(encoding="utf-8") for path in files)
 
 
 @pytest.mark.unit
