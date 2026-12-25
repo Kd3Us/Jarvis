@@ -577,3 +577,35 @@ French, as in the code.
   protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
   screen part has no automated test (D13).
 - **Alternatives rejected**: To be completed.
+
+## D21. Consistency checks of the normalized balance sheet, rounding tolerance in printed units
+
+- **Context**: an extraction can follow CTR-01 and still be broken (a line read in the wrong
+  row, a total taken for a sub-total). Nothing checked the figures before the analysis.
+- **Choice** ([validation.py](../backend/extraction/validation.py), DAT-02):
+  `validate(sheet)` returns anomalies `{code, severity, field, period, check, message}`
+  (see [balance_sheet.md](schemas/balance_sheet.md), « Consistency checks »): schema first
+  (the validator of `schema.py`; nothing else when it fails), then 14 accounting identities
+  for N and N-1, rule 4 signs, non-finite amounts, unit not `reported`, N-1 absent (every N-1
+  amount `missing`). The identities are computed on the amounts as printed, even when the
+  unit is not `reported`. A `missing` or `ambiguous` term gives `IDENTITY_UNVERIFIABLE`
+  (info), never a 0 nor a candidate. Only reads the document and never raises. Not wired
+  into the agents, the API nor the extraction (DAT-07).
+- **Tolerance**: 0.5 × the number of printed amounts in the identity, in the printed unit
+  (not multiplied by `unit_multiplier`): each printed amount may be rounded by up to half a
+  unit, so an identity of m amounts can be off by up to 0.5 × m. From 1 to 3. The partial
+  fixture (`financial_income` = 1000.75, `financial_result` printed -27000, gap 0.75) gives
+  no anomaly.
+- **Guaranteed by the code (tested, `test_balance_validation.py`, written first)**: both
+  fixtures (none / exactly 5 anomalies), each identity, tolerance bounds, never 0 nor a
+  candidate, signs, NaN and infinity, unit, N-1, invalid documents without exception, input
+  unchanged.
+- **Limit**: CTR-01 has no exceptional result nor employee profit-sharing line: a real
+  statement that has them breaks `net_income = income_before_tax − income_tax`, so that
+  mismatch is a **warning** whose message says so. When the unit really differs between
+  pages, the identity « balance sheet net income = income statement net income » compares
+  page 1 with page 2 without noticing it. The `reason` of a value and the detail of a schema
+  error are inserted as written (English in the fixtures and in `jsonschema`).
+- **Alternatives rejected**: a fixed tolerance of 1 printed unit (too tight for five-line
+  sums, too loose for equalities); checking whether a candidate satisfies the identity
+  (rule 1: only the extraction chooses a candidate).
