@@ -561,7 +561,7 @@ revenue without VAT). It is never worded as a payment behaviour (« les clients 
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |

@@ -24,6 +24,7 @@ from services.error_translator import translate
 from services.params import DEFAULT_LIMITS
 
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
+from agents.calculator_tool import balance_sheet_available
 from agents.documents import (
     DOCUMENT_ERROR_CODE,
     Document,
@@ -410,6 +411,7 @@ def run_analysis(
     specialist_max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
     documents: Mapping[str, bytes] | None = None,
     llm_for_role: Callable[[str], LLMProvider] | None = None,
+    balance_sheet: dict | None = None,
 ) -> AnalysisResult:
     """Single entry point for the interface.
 
@@ -426,6 +428,10 @@ def run_analysis(
 
     ``llm_for_role`` (JAR-02): ``role -> provider`` (``providers.factory.RoleLLMs``); the
     orchestrator and each specialist then use the model of their role. None: ``llm`` for all.
+
+    ``balance_sheet`` (DAT-05): a normalized balance sheet (CTR-01), usable by the bilan's
+    ``calculer`` (indicator library) during this analysis only. None (default, and always until
+    DAT-01 produces one): the calculator behaves as before.
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
@@ -445,7 +451,7 @@ def run_analysis(
 
     error_code = ""
     try:
-        with documents_available(loaded):
+        with documents_available(loaded), balance_sheet_available(balance_sheet):
             answer = orchestrator.run(request, state)
     except Exception as exc:  # noqa: BLE001 - rule: any failure becomes a readable message
         error = translate(exc)
