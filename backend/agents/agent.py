@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -93,10 +94,21 @@ def _french_texts(constats: list, agent_name: str) -> list:
     return cleaned
 
 
-def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None) -> Tool:
+# (findings sent by the model, agent name) -> findings; raises ValueError to refuse them all
+FindingsBuilder = Callable[[list, str], list[Finding]]
+
+
+def _default_builder(constats: list, agent_name: str) -> list[Finding]:
+    return [Finding(**item, agent=agent_name) for item in constats]
+
+
+def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None,
+                   schema: dict | None = None, builder: FindingsBuilder | None = None) -> Tool:
+    build = builder or _default_builder
+
     def record(constats: list[dict]) -> dict:
         # Build every finding first: one invalid finding records none (all or nothing)
-        new = [Finding(**item, agent=agent_name) for item in _french_texts(constats, agent_name)]
+        new = build(_french_texts(constats, agent_name), agent_name)
         if fictitious_data is False and any(
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
@@ -111,7 +123,7 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
     return Tool(
         name=FINDINGS_TOOL_NAME,
         description=FINDINGS_TOOL_DESCRIPTION,
-        parameters=FINDINGS_SCHEMA,
+        parameters=schema or FINDINGS_SCHEMA,
         func=record,
     )
 
@@ -130,6 +142,8 @@ class Agent:
         token_budget: int | None = None,
         max_tokens: int | None = None,
         call_limits: dict[str, int] | None = None,
+        findings_schema: dict | None = None,
+        findings_builder: FindingsBuilder | None = None,
     ) -> None:
         """``fictitious_data``: True prefixes the source of every finding with
         « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
@@ -138,7 +152,11 @@ class Agent:
         ``token_budget``: limit of the forecast (prompt + max_tokens) of every
         request; over it the context is reduced, then only ``enregistrer_constats``
         is offered (agents/loop.py). ``max_tokens``: sent instead of the provider's
-        value. ``call_limits``: tool name -> calls run per model answer."""
+        value. ``call_limits``: tool name -> calls run per model answer.
+
+        ``findings_schema`` / ``findings_builder`` (DAT-07): schema of ``enregistrer_constats``
+        and the function that turns its items into findings (the Bilan with a normalized
+        balance sheet: the code fills the figures). None: ``FINDINGS_SCHEMA``, ``Finding(**item)``."""
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
         self.name = name
@@ -152,6 +170,8 @@ class Agent:
         self.token_budget = token_budget
         self.max_tokens = max_tokens
         self.call_limits = dict(call_limits or {})
+        self.findings_schema = findings_schema
+        self.findings_builder = findings_builder
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -172,7 +192,8 @@ class Agent:
         for tool_name in self.registry.names():
             registry.register(self.registry.get(tool_name))
         if self.record_findings:
-            registry.register(_findings_tool(state, self.name, self.fictitious_data))
+            registry.register(_findings_tool(state, self.name, self.fictitious_data,
+                                             self.findings_schema, self.findings_builder))
 
         messages = [
             {"role": "system", "content": self.system_prompt},

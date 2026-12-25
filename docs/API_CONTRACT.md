@@ -301,6 +301,18 @@ Example (values shortened; field names and types are those of `backend/api.py`):
 
 - `answer` ends with the `## Limites` section written by the code (`agents/limits.py`),
   absent when nothing applies or after an error.
+- With a normalized balance sheet given to `run_analysis` (DAT-07; no route passes one until
+  INT-01), « Limites » can also say, before the Benchmark sentences: the balance sheet does not
+  follow CTR-01 and was not used; « Incohérence du bilan normalisé : … » (the `error` anomalies
+  of `extraction/validation.py`, at most 5, then « Et N autres incohérences … »); « Point à
+  vérifier dans le bilan normalisé : … » (net income mismatch, a warning); one sentence per
+  indicator the code could not compute (« Marge nette (N) non calculable : … »), or a single one
+  when the unit of the amounts is not read. The JSON format is unchanged: these are sentences of
+  `answer`, the CTR-02 `limits` array is served by DAT-09.
+- With a normalized balance sheet, the Bilan findings keep the v1 fields: `chiffre` (« 79,06
+  jours »), `formule` (numeric formula in currency units) and `source` (document, year, labels
+  and pages) are written by the code from the indicator library, never by the model. The
+  saved analysis file keeps only these v1 fields.
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 

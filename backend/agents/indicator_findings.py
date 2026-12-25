@@ -1,0 +1,128 @@
+"""Findings of the Bilan built by the code from the indicator library (DAT-07).
+
+With a normalized balance sheet (CTR-01), the model sends only ``type``, ``texte``,
+``indicator_id`` and ``period`` for each finding. The code fills everything else:
+
+- CTR-02 fields: ``value``, ``formula_latex``, ``inputs`` (with their balance sheet sources)
+  and ``assumptions``, from ``indicators`` (computed again here: the model's copy is never read);
+- v1 fields, so the screen, the report and the saved file keep working: ``chiffre`` (French
+  format, « 79,06 jours »), ``formule`` (numeric formula in currency units, the one
+  ``agents/revenue.py`` used to read) and ``source`` (document, year, labels and pages).
+
+A ``bon`` or ``mauvais`` finding must name an indicator computed by the code; a not computable
+or inconsistent indicator is refused (the code writes its limit). An ``action`` may target an
+indicator: it then shows that indicator's ``chiffre``, ``formule`` and ``source`` but carries
+no structured value (``ai`` in CTR-02). Typed CTR-02 ``sources`` are DAT-08, ``id`` and
+``origin`` DAT-09.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from indicators import REGISTRY, IndicatorResult
+from indicators.balance_sheet import PERIODS
+from indicators.base import COMPUTED
+
+from agents.calculator_tool import (
+    Inputs,
+    checked_compute,
+    indicator_limit,
+    numeric_formula,
+)
+from agents.findings import FINDING_TYPES, Finding
+
+ACTION = "action"
+PERIOD_LABELS = {"n": "N", "n_minus_1": "N-1"}
+UNIT_SUFFIXES = {"percent": " %", "days": " jours", "ratio": ""}
+NORMALIZED_SOURCE_SUFFIX = "bilan normalisé"
+
+INDICATOR_FINDINGS_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "constats": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "type": {"type": "string", "enum": list(FINDING_TYPES)},
+                    "texte": {"type": "string"},
+                    "indicator_id": {"type": "string", "enum": list(REGISTRY)},
+                    "period": {"type": "string", "enum": list(PERIODS)},
+                },
+                "required": ["type", "texte"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["constats"],
+    "additionalProperties": False,
+}
+
+MISSING_INDICATOR = ("un constat « bon » ou « mauvais » doit porter indicator_id : un indicateur "
+                     "calculé par le code. Renvoie tous les constats avec leur indicator_id.")
+NOT_COMPUTABLE_REFUSAL = ("{indicator_id} ({period}) non calculable : {cause} N'enregistre aucun "
+                          "constat sur cet indicateur (le code écrit la limite) et renvoie les autres.")
+
+
+def _french_number(number: float, decimals: int) -> str:
+    return f"{number:,.{decimals}f}".replace(",", " ").replace(".", ",")
+
+
+def format_chiffre(value: dict[str, Any]) -> str:
+    """``{number, unit}`` as shown in v1: « 19,05 % », « 79,06 jours », « 1,50 », « 521 200 EUR »."""
+    number, unit = value["number"], value["unit"]
+    if unit in UNIT_SUFFIXES:
+        return _french_number(number, 2) + UNIT_SUFFIXES[unit]
+    decimals = 0 if float(number).is_integer() else 2   # an amount, unit = ISO 4217 code
+    return f"{_french_number(number, decimals)} {unit}"
+
+
+def _source(result: IndicatorResult, document: str) -> str:
+    labels = ", ".join(f"{i['source']['label']} ({PERIOD_LABELS[i['period']]}, p. {i['source']['page']})"
+                       for i in result.inputs)
+    return f"{document}, {NORMALIZED_SOURCE_SUFFIX} : {labels}"
+
+
+def _computed(indicator_id: str, period: str, balance_sheet: dict[str, Any], blocked: Inputs) -> IndicatorResult:
+    result = checked_compute(indicator_id, balance_sheet, period, blocked)
+    if result.status != COMPUTED:
+        text = indicator_limit(result)["text"]
+        cause = text.split(" non calculable : ", 1)[-1]
+        raise ValueError(NOT_COMPUTABLE_REFUSAL.format(indicator_id=indicator_id, period=period, cause=cause))
+    return result
+
+
+def _build_one(item: dict[str, Any], agent: str, balance_sheet: dict[str, Any], blocked: Inputs) -> Finding:
+    kind, texte = item["type"], item["texte"]
+    indicator_id = item.get("indicator_id")
+    period = item.get("period", "n")
+    document = balance_sheet["document"]["source_file"]
+    if indicator_id is None:
+        if kind != ACTION:
+            raise ValueError(MISSING_INDICATOR)
+        return Finding(kind, texte, f"{document}, {NORMALIZED_SOURCE_SUFFIX}", agent=agent)
+
+    result = _computed(indicator_id, period, balance_sheet, blocked)
+    shown = {"source": _source(result, document), "chiffre": format_chiffre(result.value),
+             "formule": numeric_formula(indicator_id, balance_sheet, period)}
+    if kind == ACTION:   # targets the indicator, no structured value of its own
+        return Finding(kind, texte, agent=agent, indicator_id=indicator_id, **shown)
+    return Finding(kind, texte, agent=agent, indicator_id=indicator_id, period=period,
+                   value=dict(result.value), formula_latex=result.formula_latex,
+                   inputs=[dict(i) for i in result.inputs], assumptions=list(result.assumptions), **shown)
+
+
+def indicator_findings_builder(balance_sheet: dict[str, Any], blocked: Inputs):
+    """``findings_builder`` of ``Agent`` for the Bilan with a normalized balance sheet."""
+    def build(constats: list, agent: str) -> list[Finding]:
+        return [_build_one(item, agent, balance_sheet, blocked) for item in constats]
+
+    return build
+
+
+__all__ = [
+    "INDICATOR_FINDINGS_SCHEMA",
+    "format_chiffre",
+    "indicator_findings_builder",
+]

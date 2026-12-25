@@ -18,7 +18,7 @@ from providers.base import Usage
 
 from agents.agent import RunState
 from agents.documents import DocumentInfo
-from agents.findings import Finding
+from agents.findings import V1_FIELDS, Finding
 from agents.loop import STATUS_PENDING, PendingAction, TraceStep
 from agents.orchestrator import AnalysisResult
 from agents.specialists import ACTIVE_SPECIALISTS
@@ -66,7 +66,8 @@ def dumps_analysis(result: AnalysisResult) -> str:
         "version": FORMAT_VERSION,
         "saved_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "answer": _strip_notice(result.answer),
-        "findings": [vars(f) for f in result.findings],
+        # v1 fields only: the CTR-02 fields (DAT-07) are not saved until DAT-09
+        "findings": [{name: getattr(f, name) for name in V1_FIELDS} for f in result.findings],
         "trace": [vars(s) for s in result.trace],
         "pending": [
             {"agent": p.agent, "tool": p.tool.name, "arguments": p.arguments,

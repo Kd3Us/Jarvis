@@ -609,3 +609,53 @@ French, as in the code.
 - **Alternatives rejected**: a fixed tolerance of 1 printed unit (too tight for five-line
   sums, too loose for equalities); checking whether a candidate satisfies the identity
   (rule 1: only the extraction chooses a candidate).
+
+## D22. Bilan on the normalized balance sheet: figures by the code, checks before indicators
+
+- **Context**: with a normalized balance sheet (DAT-05), `calculer` already returned the values
+  of the indicator library, but the Bilan model still wrote `chiffre`, `formule` and `source`
+  of its findings, `validate()` (D21) ran nowhere, and no `indicator_not_computable` limit
+  reached the answer. Its prompt also left the bank overdrafts out of the short-term debts and
+  of the debt ratio (DAT-12), unlike `backend/indicators/`.
+- **Choice** (DAT-07, DAT-12):
+  - **two prompts** ([bilan.py](../backend/agents/specialists/bilan.py), SPEC key
+    `prompt_avec_bilan`): without a normalized balance sheet, `balance_sheet.md` (free formulas,
+    DAT-12 fixed: overdrafts in the short-term debts, debt = (loans + overdrafts) / equity,
+    equity ratio on total assets, « Créances clients en jours de CA »; return on equity and
+    payroll weight kept, they are not in the registry); with one, `balance_sheet_indicators.md`
+    (registry `indicator_id` only, no formula, without those two ratios);
+  - **findings filled by the code** ([indicator_findings.py](../backend/agents/indicator_findings.py)):
+    the model sends `type`, `texte`, `indicator_id`, `period`; the code computes the indicator
+    again and fills `value`, `formula_latex`, `inputs`, `assumptions` and, for v1, `chiffre`,
+    `formule`, `source`. A `bon` / `mauvais` finding needs a computed indicator; an action may
+    target one, without a structured value. No computable indicator: no findings tool and a
+    notice, so the agent ends normally instead of being refused until its last turn;
+  - **checks first** ([orchestrator.py](../backend/agents/orchestrator.py),
+    `check_balance_sheet`): schema not followed = balance sheet not used (current behaviour);
+    an `error` anomaly is written in « Limites » and **blocks** every indicator that reads a
+    line of the wrong identity (`faulty_inputs`, which line is wrong cannot be known). A
+    non-finite amount blocks its line **and every line of the identities that read it**: no
+    indicator reads `cash` directly, so blocking the line alone would let a broken extraction
+    through (decided with the tests). The net income warning is written without blocking;
+  - **limits by the code**: every registry indicator not computable for N or N-1 (never growth
+    N-1: no N-2) once the Bilan ran, one sentence each (one only when the unit is not read),
+    kept as CTR-02 dicts in `AnalysisResult.limits` (served by DAT-09);
+  - **CA N of the Benchmark** read in the balance sheet (revenue N `reported` × unit multiplier
+    `reported`), never in a formula; otherwise « introuvable ».
+- **Guaranteed by the code (tested, `test_bilan_normalized.py`, `test_bilan_prompt_ratios.py`,
+  written first)**: without a balance sheet nothing changes; figures and sources never from
+  the model; refusals; missing / ambiguous values give a limit, never a figure; blocking and
+  sentences of the checks; end without a refusal loop; v1 screen, report and saved file keys;
+  CA N in currency units; overdrafts in both formulas of the prompt.
+- **Limit**: the saved file keeps only the v1 fields: the CTR-02 fields of a finding are lost
+  when an analysis is reloaded, until DAT-09. A line not modelled by CTR-01 (exceptional
+  result, profit-sharing, an asset or debt line the extraction did not map) breaks an identity
+  and can block indicators that are right. The model still writes the numbers quoted in
+  `texte` (copied from `calculer`, not checked by the code). Typed `sources` are DAT-08, `id`
+  and `origin` DAT-09; no route passes a balance sheet until INT-01, so the screen still runs
+  the prompt without one (DAT-12 applies there). `extraction.validation` is the only
+  `extraction` module the agents may import (`test_balance_extraction.py`).
+- **Alternatives rejected**: computing the blocked indicators with a warning (a figure would
+  still rest on a line at fault); one limit sentence per indicator when the unit is not read
+  (twenty-three sentences for a single cause); adding return on equity and payroll weight to
+  the registry here (DAT-04 scope).
