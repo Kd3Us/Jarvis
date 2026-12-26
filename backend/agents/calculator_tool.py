@@ -12,6 +12,11 @@ Two instances:
   again from ``indicator_id``. A free formula is still allowed and its result carries
   ``origine: "adhoc"``.
 
+DAT-06: for ``efficiency.receivables_days`` in period ``n``, the result also has
+``effet_tresorerie`` (``cash_effect``): CA N / 365 × gap of the exact days N-1 → N, at constant
+revenue, « trésorerie immobilisée » or « trésorerie libérée » with the amount without sign; no
+block when the amount is zero, N-1 is not computable or the currency is not reported.
+
 Without a balance sheet, the schema and the results are exactly those of MVP-11.
 
 The numeric ``formule`` of an indicator uses the amounts in currency units (printed value x
@@ -41,6 +46,7 @@ from indicators.balance_sheet import (
     schema_order,
 )
 from indicators.base import COMPUTED, NOT_COMPUTABLE
+from indicators.cash import cash_tied_up
 from indicators.registry import (
     BANK_LOANS,
     COGS,
@@ -213,6 +219,61 @@ def numeric_formula(indicator_id: str, balance_sheet: dict[str, Any], period: st
     return _NUMERIC_FORMULAS[indicator_id](amount_for(period), amount_for(previous))
 
 
+# --- cash effect of the receivables days (DAT-06) ---------------------------------------------
+
+CASH_EFFECT_INDICATOR = "efficiency.receivables_days"
+CASH_EFFECT_KEY = "effet_tresorerie"
+CONSTANT_REVENUE = "à chiffre d'affaires constant"
+CASH_TIED_UP = "trésorerie immobilisée"
+CASH_RELEASED = "trésorerie libérée"
+
+
+def _amounts(balance_sheet: dict[str, Any], period: str) -> tuple[Decimal, Decimal]:
+    """(receivables, revenue) of a period, printed value x ``unit_multiplier``."""
+    multiplier = Decimal(str(document_value(balance_sheet, "unit_multiplier")["value"]))
+    return tuple(Decimal(str(line_value(balance_sheet, path, period)["value"])) * multiplier
+                 for path in (RECEIVABLES, REVENUE))
+
+
+def cash_effect_amount(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                       blocked: Inputs | None = None) -> Decimal | None:
+    """Signed cash effect between N-1 and N (``cash_tied_up`` on the exact days), or None.
+
+    Only for ``efficiency.receivables_days`` in period ``n``, both years computed and the
+    currency reported (an amount needs its unit).
+    """
+    if indicator_id != CASH_EFFECT_INDICATOR or period not in PREVIOUS_PERIOD:
+        return None
+    previous_period = PREVIOUS_PERIOD[period]
+    for of_period in (period, previous_period):
+        if checked_compute(indicator_id, balance_sheet, of_period, blocked).status != COMPUTED:
+            return None
+    if document_value(balance_sheet, "currency")["status"] != "reported":
+        return None
+    receivables, revenue = _amounts(balance_sheet, period)
+    receivables_before, revenue_before = _amounts(balance_sheet, previous_period)
+    days = receivables / revenue * 365
+    days_before = receivables_before / revenue_before * 365
+    return cash_tied_up(revenue, days_before, days)
+
+
+def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str) -> dict[str, Any] | None:
+    """Block ``effet_tresorerie`` of ``calculer``; None when there is none or it is zero."""
+    amount = cash_effect_amount(indicator_id, balance_sheet, period)
+    if amount is None or amount == 0:
+        return None
+    direction = CASH_TIED_UP if amount > 0 else CASH_RELEASED
+    receivables, revenue = (_number_text(a) for a in _amounts(balance_sheet, period))
+    before, revenue_before = (_number_text(a) for a in _amounts(balance_sheet, PREVIOUS_PERIOD[period]))
+    return {
+        "sens": direction,
+        "montant": float(abs(amount)),
+        "unite": document_value(balance_sheet, "currency")["value"],
+        "formule": f"{revenue}/365*({receivables}/{revenue}*365-{before}/{revenue_before}*365)",
+        "formulation": f"{direction} {CONSTANT_REVENUE}",
+    }
+
+
 # --- result sent to the model -----------------------------------------------------------------
 
 
@@ -283,6 +344,9 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
                 "entrees": _entries(previous),
             }
             output["ecart"], output["unite_ecart"] = _gap(current, previous)
+            effect = cash_effect(indicator_id, balance_sheet, period)
+            if effect is not None:
+                output[CASH_EFFECT_KEY] = effect
         else:
             output["n_moins_1"] = {"statut": NOT_COMPUTABLE_STATUS, "motif": previous.reason}
     output["source"] = INDICATOR_SOURCE

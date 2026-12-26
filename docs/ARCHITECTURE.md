@@ -210,6 +210,13 @@ in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really follo
 
 List to update with every fix.
 
+- **Receivables days are an aggregate** ([D25](DECISIONS.md#d25-receivables-days-named-as-an-aggregate-cash-effect-computed-by-the-code)):
+  `efficiency.receivables_days` relates the closing receivables to the revenue of the year. It
+  says nothing about each customer: per-customer analysis needs invoice-level data
+  (« facture par facture »), on the roadmap. The CRM delays are another datum, fictitious; on
+  Mirabel they coincide with the aggregate only by construction (D16). The cash effect is at
+  constant revenue, revenue HT against receivables TTC, without VAT correction.
+
 - **Interne agent: fictitious data** (`data/internal/`). Its findings are marked
   « DONNÉES FICTIVES » and carry the « Fictif » badge.
 - **Benchmark agent (MVP-14, [D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now))**:

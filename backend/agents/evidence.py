@@ -5,6 +5,7 @@ register of an agent (``RunState.evidence[agent]``) is filled by the code only:
 
 - ``calculer`` with an indicator: result N and N-1, their gap and every input (amount × unit
   multiplier), recomputed from the balance sheet (full labels, never the cut text sent to the model);
+  for ``efficiency.receivables_days``, also the amount of ``effet_tresorerie`` (DAT-06);
 - ``calculer`` with a free formula: its result only when **every operand** is itself evidence (or a
   neutral constant 100, 365, 360, 12): the sources are those of the operands;
 - ``lire_table``: every numeric cell, located by its row key and column;
@@ -40,6 +41,7 @@ from indicators.base import COMPUTED, IndicatorResult
 from tools.sector_benchmark import INDICATORS, SOURCE_NAME
 
 from agents.calculator_tool import (
+    cash_effect_amount,
     checked_compute,
     current_balance_sheet,
     current_blocked,
@@ -194,6 +196,11 @@ def indicator_evidence(indicator_id: str, balance_sheet: dict[str, Any], period:
             found.append(Evidence(float(gap.quantize(_CENT, rounding=ROUND_HALF_UP)), unit,
                                   tuple(i["source"] for i in inputs), indicator_id,
                                   tuple(i["period"] for i in inputs)))
+            amount = cash_effect_amount(indicator_id, balance_sheet, period, blocked)
+            if amount:   # DAT-06: the effet_tresorerie of calculer, written without sign
+                found.append(Evidence(float(abs(amount)), currency,
+                                      tuple(i["source"] for i in inputs), indicator_id,
+                                      tuple(i["period"] for i in inputs)))
     return found
 
 
