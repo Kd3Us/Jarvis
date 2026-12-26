@@ -109,9 +109,11 @@
          "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2, "label": "Chiffre d'affaires net", "fictitious": false}}
       ],
       "assumptions": [
+        "Indicateur agrégé : rapport entre le solde des créances clients à la clôture et le chiffre d'affaires de l'exercice, un agrégat et non une mesure client par client. L'analyse par client exige les données facture par facture (feuille de route).",
         "Base de 365 jours.",
         "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
-        "Solde de clôture des créances, pas une moyenne de l'exercice."
+        "Solde de clôture des créances, pas une moyenne de l'exercice.",
+        "Effet sur la trésorerie entre N-1 et N : CA N / 365 × écart de jours, à chiffre d'affaires constant. CA HT et créances TTC : le montant est la variation des créances TTC ; il ne se compare pas à un délai contractuel sans correction de TVA, dont le taux est inconnu."
       ],
       "sources": [
         {"type": "balance_sheet", "document": "bilan.pdf", "page": 1, "label": "Créances clients", "fictitious": false},
