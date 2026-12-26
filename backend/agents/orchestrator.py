@@ -42,6 +42,7 @@ from agents.documents import (
     documents_available,
     load_document,
 )
+from agents.evidence import findings_evidence, revenue_evidence
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
 from agents.indicator_findings import (
     INDICATOR_FINDINGS_SCHEMA,
@@ -376,12 +377,17 @@ class AgentTool(Tool):
             task = f"{task}\n\n{NO_FINDINGS_NOTICE}"
         if self.no_indicator:
             task = f"{task}\n\n{NO_INDICATOR_NOTICE}"
+        # DAT-08: what the code gives the agent is evidence (existing findings, CA N of the balance sheet)
+        register = self.state.evidence.setdefault(self.spec["name"], [])
+        register.extend(findings_evidence(self.state.findings, visible))
         if self.spec.get(REVENUE_N_KEY, False):
             # DAT-07: with a normalized balance sheet, the CA N comes from it, never from a formula
             revenue = (revenue_from_balance_sheet(balance_sheet) if balance_sheet is not None
                        else find_revenue_n(visible))
             self.revenue_missing = revenue is None
             task = f"{task}\n\n{revenue_notice(revenue)}"
+            if revenue is not None and balance_sheet is not None:
+                register.extend(revenue_evidence(balance_sheet))
         try:
             result = agent.run_result(task, self.state)
         except Exception as exc:
