@@ -52,10 +52,12 @@ NET_MARGIN = "profitability.net_margin_pct"
 RECEIVABLES_DAYS = "efficiency.receivables_days"
 GROWTH = "growth.revenue_yoy_pct"
 
-# Champs de la sérialisation partielle (DAT-09) : sans sources ni inputs typés (DAT-08)
-V2_PARTIAL_KEYS = {"id", "agent", "kind", "origin", "text", "indicator_id", "value", "formula_latex",
-                   "assumptions", "fictitious"}
-CTR02_FINDING_KEYS = {"indicator_id", "period", "value", "formula_latex", "inputs", "assumptions"}
+# Champs de la sérialisation CTR-02 : ceux de DAT-09, plus inputs, sources et text_numbers (DAT-08)
+V2_FINDING_KEYS = {"id", "agent", "kind", "origin", "text", "indicator_id", "value", "formula_latex",
+                   "inputs", "assumptions", "sources", "fictitious", "text_numbers"}
+# DAT-08 : sources et text_numbers sont enregistrés (le registre des preuves n'existe plus au rechargement)
+CTR02_FINDING_KEYS = {"indicator_id", "period", "value", "formula_latex", "inputs", "assumptions",
+                      "sources", "text_numbers"}
 V1_FINDING_KEYS = {"type", "texte", "source", "chiffre", "formule", "agent"}
 
 
@@ -67,6 +69,7 @@ def _partial_finding_schema() -> dict:
 
 
 PARTIAL_FINDING = Draft202012Validator(_partial_finding_schema())
+FINDING = Draft202012Validator({"$defs": SCHEMA["$defs"], "$ref": "#/$defs/finding"})
 LIMIT = Draft202012Validator({"$defs": SCHEMA["$defs"], "$ref": "#/$defs/limit"})
 
 
@@ -292,8 +295,8 @@ def test_findings_are_serialized_with_id_kind_and_origin(sheet):
     assert [i["origin"] for i in items] == [COMPUTED_ORIGIN, COMPUTED_ORIGIN, AI_ORIGIN, AI_ORIGIN]
     assert [i["indicator_id"] for i in items] == [RECEIVABLES_DAYS, GROWTH, RECEIVABLES_DAYS, None]
     for item, found in zip(items, result.findings, strict=True):
-        assert set(item) == V2_PARTIAL_KEYS
-        assert errors_of(PARTIAL_FINDING, item) == [], item
+        assert set(item) == V2_FINDING_KEYS
+        assert errors_of(FINDING, item) == [], item
         assert (item["agent"], item["text"], item["fictitious"]) == (found.agent, found.texte, False)
     bad, growth, action, free = items
     assert bad["value"] == {"number": 79.06, "unit": "days"}
