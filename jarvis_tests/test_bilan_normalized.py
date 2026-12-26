@@ -429,7 +429,8 @@ def test_indicators_reading_a_field_of_a_wrong_identity_are_blocked(complete):
     ])
     calculer = tool_results(llm.calls_of("bilan")[1])[0]
     assert calculer["statut"] == "non calculable"
-    blocked = {limit["indicator_id"]: limit["text"] for limit in result.limits}
+    blocked = {limit["indicator_id"]: limit["text"] for limit in result.limits
+               if limit["code"] == "indicator_not_computable"}
     for indicator_id in (CURRENT_RATIO, RECEIVABLES_DAYS):     # lisent l'actif circulant ou ses termes
         assert "incohérence" in blocked[indicator_id]
         assert blocked[indicator_id] in limits_part(result.answer)
@@ -452,7 +453,8 @@ def test_a_non_finite_amount_blocks_the_indicators_reading_it(complete):
     [non_finite] = anomalies(sheet, code="NON_FINITE_AMOUNT")
     section = limits_part(result.answer)
     assert f"{INCONSISTENCY_PREFIX}{non_finite['message']}" in section
-    blocked = {limit["indicator_id"]: limit["text"] for limit in result.limits}
+    blocked = {limit["indicator_id"]: limit["text"] for limit in result.limits
+               if limit["code"] == "indicator_not_computable"}
     assert "incohérence" in blocked[CURRENT_RATIO]
 
 
