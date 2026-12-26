@@ -27,6 +27,7 @@ French, as in the code.
 | D18 | Together AI as default provider, one model per role, streamed calls |
 | D19 | A specialist always records: last turn in final mode, 8 turns, revenue required, English words replaced |
 | D20 | Revenue N and « Limites » written by the code, trace behind `?debug=1` |
+| D23 | Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file |
 
 ---
 
@@ -659,3 +660,54 @@ French, as in the code.
   still rest on a line at fault); one limit sentence per indicator when the unit is not read
   (twenty-three sentences for a single cause); adding return on equity and payroll weight to
   the registry here (DAT-04 scope).
+
+## D23. Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file
+
+- **Context**: after DAT-07 (D22), the Bilan findings carried the CTR-02 values filled by the
+  code, but nothing told apart a value read in a document, a value computed by the code and a
+  sentence of the model. D22 left four points to DAT-09: the CTR-02 serialization (`id`,
+  `origin`, `kind`), the place of a free calculation (`adhoc`), a limit code for an
+  inconsistency of the balance sheet, and the CTR-02 fields lost when a saved analysis is
+  reloaded.
+- **Choice** (DAT-09):
+  - **`origin` is a read-only property of `Finding`**, not a field
+    ([findings.py](../backend/agents/findings.py)): `value` + `formula_latex` + inputs =
+    `computed`, `value` + one input without formula = `extracted` (no producer before DAT-08 /
+    INT-01), no `value` = `ai`. Nobody can give it: not the model (closed schemas), not a
+    caller (no constructor argument), not a saved file (never written). `Finding` refuses the
+    combinations CTR-02 forbids (a value on an action, a value without its indicator or its
+    inputs, a formula or inputs without a value, a number that is not finite);
+  - **`adhoc` is `ai`** by construction: a free formula of `calculer` never fills `value`, only
+    `indicator_id` leads to the builder of D22. The output of `calculer` sent to the model does
+    not change;
+  - **numbers in `text`**: `origin` qualifies `value`, never the sentence. A computed finding
+    shows the figure of the code (`value`, and the v1 `chiffre` formatted by the code); the
+    numbers the model writes in `texte` stay unchecked text. A finding without a structured
+    value is `ai` whatever numbers its sentence holds, so a number typed by the model never
+    ends up in a field marked `computed`;
+  - **partial serialization** ([findings_v2.py](../backend/agents/findings_v2.py)): `id` (`F` +
+    position, stable after a reload), `agent`, `kind` (`bon` / `mauvais` / `action` → `good` /
+    `bad` / `action`), `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
+    `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
+    no route serves CTR-02 (the v1 screen, report and saved `findings` entries are unchanged);
+  - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
+    anomaly of `extraction.validation`, text = the « Incohérence du bilan normalisé : … »
+    sentence, `fields` = the CTR-01 line of the check, no cap of 5. Kept in
+    `AnalysisResult.limits` before the `indicator_not_computable` limits;
+  - **saved file**: a `ctr02` block (`findings` aligned by position, `limits`), format version 1
+    kept. A file without it loads with every finding `ai`; a block that does not hold together
+    gives the usual « Analyse enregistrée invalide : … » (`400 invalid_saved`).
+- **Guaranteed by the code (tested, `test_findings_provenance.py`, written first)**: the text and
+  figures of the model always `ai`; every indicator value of `calculer` `computed` with the
+  value of the tool; `origin` neither given nor assigned; refused combinations; ids, kinds and
+  schema validity of the serialization; inconsistency limits; round trip of the saved file and
+  refusal of every forged `ctr02` block, also through the API.
+- **Limit**: the numbers of `text` are still not compared with `value` (D22). A reloaded value
+  is not recomputed (the inputs do not carry `unit_multiplier`): a forged but consistent `ctr02`
+  block is trusted as much as a v1 `chiffre`, and the « Analyse enregistrée » banner says it is
+  not a fresh analysis. The schema invalid and net income warning sentences have no CTR-02 code.
+- **Alternatives rejected**: an explicit `origin` field set by the builders (one more value to
+  forge, which could contradict `value`); checking the numbers of the text against `value` (false
+  positives: « 79 » vs 79,06, N-1 values, rounding; and the text would have to be blocked or
+  rewritten); a separate field for the inconsistency limits (two lists for one CTR-02 array);
+  recomputing on reload (not possible without the whole balance sheet).

@@ -6,11 +6,19 @@ and to the user.
 
 from __future__ import annotations
 
+import math
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
 FINDING_TYPES: tuple[str, ...] = ("bon", "mauvais", "action")
+ACTION_TYPE = "action"
+
+# CTR-02 origin (DAT-09): deduced from the fields the code filled, never a field of its own
+ORIGIN_EXTRACTED = "extracted"
+ORIGIN_COMPUTED = "computed"
+ORIGIN_AI = "ai"
+ORIGINS: tuple[str, ...] = (ORIGIN_EXTRACTED, ORIGIN_COMPUTED, ORIGIN_AI)
 _ALLOWED_CONTROL_CHARS = frozenset("\n\t")
 
 # Added by the code to the source of every finding of an agent flagged donnees_fictives
@@ -70,6 +78,12 @@ class Finding:
     for every finding recorded without a normalized balance sheet): ``indicator_id``,
     ``period``, ``value`` ``{number, unit}``, ``formula_latex``, ``inputs`` and
     ``assumptions``. An action keeps only the ``indicator_id`` it targets.
+
+    DAT-09: ``origin`` (CTR-02) is a read-only property deduced from these fields, so neither the
+    model, nor a caller, nor a saved file can give it. It qualifies ``value``, never ``texte``:
+    the numbers a model writes in its sentence (and the v1 ``chiffre`` / ``formule`` it writes
+    without a normalized balance sheet) stay ``ai``. The combinations CTR-02 forbids raise
+    ValueError (a value on an action, a value without its inputs, a formula without a value...).
     """
 
     type: str
@@ -103,3 +117,45 @@ class Finding:
                     f"{name} contient un caractère de contrôle (U+{ord(char):04X}) : renvoie tous les "
                     "constats en écrivant les accents directement (é, è, à), sans séquence \\u"
                 )
+        self._check_ctr02()
+
+    @property
+    def origin(self) -> str:
+        """CTR-02 origin of ``value``: computed (formula), extracted (one input read as is) or ai."""
+        if self.value is None:
+            return ORIGIN_AI
+        return ORIGIN_COMPUTED if self.formula_latex else ORIGIN_EXTRACTED
+
+    def _check_ctr02(self) -> None:
+        """The CTR-02 fields filled by the code must agree with each other (DAT-09)."""
+        for name in ("indicator_id", "period", "formula_latex"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} doit être un texte")  # noqa: TRY004
+        if not isinstance(self.inputs, list) or not all(isinstance(i, dict) for i in self.inputs):
+            raise ValueError("inputs doit être une liste d'objets")
+        if not isinstance(self.assumptions, list) or not all(isinstance(a, str) for a in self.assumptions):
+            raise ValueError("assumptions doit être une liste de textes")
+        if self.value is None:
+            if self.formula_latex or self.inputs:
+                raise ValueError("formula_latex et inputs n'existent qu'avec une valeur calculée par le code")
+            return
+        if self.type == ACTION_TYPE:
+            raise ValueError("une action ne porte aucune valeur structurée (origin ai)")
+        if not _is_filled_string(self.indicator_id):
+            raise ValueError("une valeur structurée doit nommer son indicator_id")
+        _check_value(self.value)
+        if not self.inputs:
+            raise ValueError("une valeur structurée doit avoir ses entrées (inputs)")
+        if not self.formula_latex and len(self.inputs) != 1:
+            raise ValueError("une valeur extraite a exactement une entrée")
+
+
+def _check_value(value: object) -> None:
+    """``{number, unit}``: a finite number (not a boolean) and a non-empty unit."""
+    if not isinstance(value, dict) or set(value) != {"number", "unit"}:
+        raise ValueError("value doit être un objet {number, unit}")
+    number = value["number"]
+    if isinstance(number, bool) or not isinstance(number, int | float) or not math.isfinite(number):
+        raise ValueError("value.number doit être un nombre fini")
+    if not _is_filled_string(value["unit"]):
+        raise ValueError("value.unit doit être un texte non vide")

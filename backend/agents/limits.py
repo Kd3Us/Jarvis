@@ -10,12 +10,16 @@ DAT-07, with a normalized balance sheet: schema not followed (balance sheet not 
 ``error`` inconsistencies of ``extraction.validation`` (at most ``MAX_INCONSISTENCY_LINES``),
 the ``warning`` mismatch of the net income, then the indicators the code could not compute
 (one sentence each, or a single one when the unit of the amounts is not read).
+
+DAT-09: every ``error`` inconsistency is also a CTR-02 limit ``balance_sheet_inconsistent``
+(``inconsistency_limit``, kept in ``AnalysisResult.limits``, without the cap of the sentences).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from agents.findings import Finding, is_fictitious
 
@@ -40,6 +44,14 @@ INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bi
                         "avec certitude, aucun montant ne peut servir à un calcul.")
 MAX_INCONSISTENCY_LINES = 5
 
+# CTR-02 $defs/limit codes (docs/schemas/analysis_v2.schema.json)
+INCONSISTENCY_CODE = "balance_sheet_inconsistent"
+NOT_COMPUTABLE_CODE = "indicator_not_computable"
+LIMIT_CODES: tuple[str, ...] = (
+    "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
+    "sector_year", "fictitious_data", NOT_COMPUTABLE_CODE, INCONSISTENCY_CODE,
+)
+
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
 # A line that opens a « Limites » block of the model: « Limites : … », « ## Limites », « - Limites … »
 _MODEL_LIMITS = re.compile(r"^\s*(?:#+\s*|[-*]\s*)?(?:\*\*)?Limites\b", re.IGNORECASE)
@@ -54,6 +66,15 @@ def fictitious_line(agents: list[str]) -> str:
 def more_inconsistencies_line(count: int) -> str:
     """Sentence for the inconsistencies left out after ``MAX_INCONSISTENCY_LINES``."""
     return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan normalisé."
+
+
+def inconsistency_limit(anomaly: dict[str, Any]) -> dict[str, Any]:
+    """CTR-02 limit of an ``error`` anomaly of ``extraction.validation``: the sentence of
+    « Limites » and the CTR-01 line it names."""
+    limit: dict[str, Any] = {"code": INCONSISTENCY_CODE, "text": INCONSISTENCY_PREFIX + anomaly["message"]}
+    if anomaly.get("field"):
+        limit["fields"] = [anomaly["field"]]
+    return limit
 
 
 @dataclass
@@ -141,11 +162,14 @@ __all__ = [
     "BALANCE_SHEET_INVALID_LINE",
     "CHECK_WARNING_PREFIX",
     "INCOMPLETE_LINE",
+    "INCONSISTENCY_CODE",
     "INCONSISTENCY_PREFIX",
     "INDICATORS_UNIT_LINE",
     "LIMITS_TITLE",
+    "LIMIT_CODES",
     "MAX_INCONSISTENCY_LINES",
     "NAF_LINE",
+    "NOT_COMPUTABLE_CODE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
     "SECTOR_YEAR_LINE",
@@ -154,6 +178,7 @@ __all__ = [
     "add_limits",
     "drop_model_limits",
     "fictitious_line",
+    "inconsistency_limit",
     "limits_section",
     "limits_sentences",
     "more_inconsistencies_line",
