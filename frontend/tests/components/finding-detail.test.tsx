@@ -331,16 +331,22 @@ describe('numbers of the sentence (text_numbers)', () => {
     expect(norm(mark?.textContent)).toContain('46 jours')
   })
 
-  test('without text_numbers, a sentence with figures says they were not checked by the code', async () => {
+  test('without text_numbers, a sentence with figures says the figure check is not available', async () => {
     const { container, user } = show(fixture(), 'good')
     const panel = await open(user, card(container, 'Le chiffre d\'affaires progresse'))
-    expect(within(panel).getByText(/Chiffres de la phrase non contrôlés par le code/)).toBeTruthy()
+    expect(within(panel).getByText(/Contrôle des chiffres non disponible pour cette analyse/)).toBeTruthy()
+  })
+
+  test('in English: « Figure check not available for this analysis »', async () => {
+    const { container, user } = show(fixture(), 'good', 'en')
+    const panel = await open(user, card(container, 'Le chiffre d\'affaires progresse'))
+    expect(within(panel).getByText('Figure check not available for this analysis')).toBeTruthy()
   })
 
   test('without text_numbers, a sentence without figure has no such notice', async () => {
     const { container, user } = show(fixture(), 'action')
     const panel = await open(user, card(container, 'Faire relire cette analyse'))
-    expect(within(panel).queryByText(/non contrôlés par le code/)).toBeNull()
+    expect(within(panel).queryByText(/Contrôle des chiffres non disponible/)).toBeNull()
   })
 
   test('in English: « Unverified figures », « no source »', async () => {
@@ -385,13 +391,13 @@ describe('v1 findings keep showing', () => {
     }
   })
 
-  test('v1 without figure: « Voir le détail »; v1 figures not checked by the code', async () => {
+  test('v1 without figure: « Voir le détail »; v1: figure check not available', async () => {
     const action = show(v1Result(groups), 'action')
     expect(norm(summaryOf(card(action.container, 'Relancer les factures')).textContent)).toBe('Voir le détail')
     action.unmount()
     const { container, user } = show(v1Result(groups), 'good')
     const panel = await open(user, card(container, 'Le CA progresse'))
-    expect(within(panel).getByText(/Chiffres de la phrase non contrôlés par le code/)).toBeTruthy()
+    expect(within(panel).getByText(/Contrôle des chiffres non disponible pour cette analyse/)).toBeTruthy()
   })
 
   test('in English: « Origin not specified »', async () => {
@@ -402,6 +408,14 @@ describe('v1 findings keep showing', () => {
 })
 
 // --- injection ---------------------------------------------------------------------------------
+
+// The document as rendered: without the MathML <annotation> where KaTeX copies the LaTeX source as
+// inert text (never displayed, never an attribute nor a style)
+function renderedHtml(root: HTMLElement): string {
+  const copy = root.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('annotation').forEach((annotation) => annotation.remove())
+  return copy.innerHTML
+}
 
 describe('no HTML injection from model or file content', () => {
   const HTML = '<img src=x onerror=alert(1)><script>alert(2)</script>'
@@ -451,7 +465,7 @@ describe('no HTML injection from model or file content', () => {
     await waitFor(() => expect(panel.querySelector('.katex') ?? within(panel).queryByText(/Formule illisible/)).toBeTruthy())
     expect(activeContent(container)).toEqual([])
     expect(container.querySelector('.pwned, #pwned')).toBeNull()
-    expect(container.innerHTML).not.toMatch(/url\(https:\/\/example\.invalid/)
+    expect(renderedHtml(container)).not.toMatch(/url\(https:\/\/example\.invalid/)
   })
 
   test('an infinite macro does not freeze nor break the screen', async () => {
@@ -464,7 +478,7 @@ describe('no HTML injection from model or file content', () => {
     const { container, user } = show(withFinding('F3', { formula_latex: '\\rule{1000em}{1000em}' }), 'good')
     const panel = await open(user, card(container, 'Le chiffre d\'affaires progresse'))
     await waitFor(() => expect(panel.querySelector('.katex') ?? within(panel).queryByText(/Formule illisible/)).toBeTruthy())
-    expect(container.innerHTML).not.toContain('1000em')
+    expect(renderedHtml(container)).not.toContain('1000em')
   })
 })
 
