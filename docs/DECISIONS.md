@@ -31,6 +31,7 @@ French, as in the code.
 | D24 | A typed source for every number of a finding, checked by the code; `text_numbers` |
 | D25 | Receivables days named as an aggregate, cash effect computed by the code |
 | D26 | Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency |
+| D27 | Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom) |
 
 ---
 
@@ -880,3 +881,49 @@ French, as in the code.
   v1 into v2 (would invent `origin`, `inputs`); a component test framework (new dependencies, not
   needed for the logic); copying the fixture into `frontend/` (two copies to keep in step); a flag
   from an environment variable alone (could be set by mistake on a production build).
+
+## D27. Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom)
+
+- **Context** (UX-03): every figure must be checkable in one click. D26 showed `formula_latex` as
+  raw LaTeX and neither the v2 inputs, assumptions nor `text_numbers`; the React components had
+  no automated test.
+- **Choice**:
+  - **panel in the native `<details>` of the card** ([FindingDetail.tsx](../frontend/src/components/FindingDetail.tsx)):
+    label « Vérifier ce chiffre » when the finding has a figure, else « Voir le détail ». In order:
+    origin badge (« Extrait », « Calculé », « IA »; « Origine non précisée » for v1, never an
+    invented origin), formula, table « Données utilisées », « Hypothèses », « Sources » (a `none`
+    source is an alert with its reason), « Chiffres non vérifiés », agent. No raw field id, period
+    or JSON: labels and locators of the sources, N / N-1, numbers formatted for the language;
+  - **formula**: v2 only, rendered by KaTeX 0.19.1 (`htmlAndMathml`) loaded by `import()` when the
+    panel opens, in a separate chunk with its stylesheet and fonts
+    ([katexRender.ts](../frontend/src/components/katexRender.ts)). `katex.render()` builds DOM
+    nodes (no HTML string, frontend/README.md rule); `trust: false`, `maxExpand: 100`,
+    `maxSize: 10`, 500 characters at most, `throwOnError`. Any failure, plus an error boundary:
+    « Formule illisible », message only (no raw LaTeX), the rest of the panel stays. The free v1
+    formula is plain text, never given to KaTeX;
+  - **numbers of the sentence** ([report/detail.ts](../frontend/src/report/detail.ts)): `no_source`
+    and `ambiguous` numbers are marked in the sentence (tint and dotted underline, « (sans source) »
+    / « (ambigu) » for screen readers) and listed with their reason. Offsets count code points
+    (Python) and are converted; a number whose offsets do not give back its text is not marked but
+    stays listed. Without `text_numbers` (v1, or one malformed entry), a sentence with a digit says
+    « Contrôle des chiffres non disponible pour cette analyse »;
+  - **narrow screens**: below 560 px the rows of the table are stacked, each value under its header
+    (explicit ARIA roles keep the table semantics), and the labels of the formula and agent go above
+    their value;
+  - **component tests**: Vitest 4.1.12, jsdom 29.1.1, Testing Library (react 16.3.3, dom 10.4.2,
+    user-event 14.6.15), the last versions running on Node 20 (CI). `npm test` runs `node --test`
+    then Vitest and the type check of the component tests (`tsconfig.components.json`).
+- **Guaranteed by the code (tested, written first: `tests/components/finding-detail.test.tsx`,
+  `finding-detail-crash.test.tsx`, `tests/unit/report-detail.test.ts`, `no-raw-html.test.ts`,
+  `tests/bundle/katex-lazy.test.ts`)**: labels, badges, formula, inputs, assumptions, sources and
+  numbers of the sentence in FR and EN; v1 findings unchanged and nothing invented; no active
+  content from any backend string nor from KaTeX commands; an invalid formula or a KaTeX crash
+  leaves the screen working; KaTeX out of the entry chunk and stylesheet.
+- **Limit**: jsdom does not open a `<details>` with Enter or Space (checked on a bare `<details>`):
+  the tests check what lets the browser do it (native `<summary>`, no handler nor tabindex of ours,
+  Tab order, focus kept), and Enter, Space and the 360 px layout were checked in Chromium. KaTeX adds
+  259 kB of JavaScript (78 kB gzip) and 59 font files to `dist/`, loaded only with a formula. Adding a
+  frontend dependency needs npm 11.6 or newer (npm/cli#9787, see README).
+- **Alternatives rejected**: a side panel or a dialog (focus management to write, harder at 360 px);
+  `react-dom/server` without test dependency (no keyboard nor focus test); `katex.renderToString` with
+  `dangerouslySetInnerHTML` (an HTML string injected); `output: 'mathml'` (lighter, less faithful).

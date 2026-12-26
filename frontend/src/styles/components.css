@@ -1731,6 +1731,213 @@
   display: block;
 }
 
+/* --- Detail panel of a finding (UX-03) ----------------------------------------------------- */
+
+.finding-detail {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--side);
+  font-size: 0.86rem;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.finding-detail .finding__meta {
+  margin-top: 0;
+}
+
+.finding-detail__origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.55rem;
+}
+
+/* The origin is always written: the badge never relies on its colour alone */
+.badge-origin {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.badge-origin--extracted { color: var(--brand); }
+.badge-origin--computed { color: var(--good); }
+.badge-origin--ai { color: var(--todo); }
+.badge-origin--unknown { color: var(--muted); }
+
+.finding-detail__origin-help {
+  color: var(--muted);
+}
+
+.finding-detail__formula {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* The KaTeX overrides are in components/katex-overrides.css, loaded with KaTeX only */
+
+.finding-detail__formula-loading {
+  color: var(--muted);
+}
+
+.finding-detail__formula-error {
+  padding: 0.35rem 0.6rem;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.finding-detail__inputs {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.finding-detail__inputs caption {
+  margin-bottom: 0.3rem;
+  text-align: left;
+  font-weight: 700;
+}
+
+.finding-detail__inputs th,
+.finding-detail__inputs td {
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.finding-detail__inputs thead th {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.finding-detail__inputs tbody th {
+  font-weight: 600;
+}
+
+.finding-detail__inputs .finding-detail__value {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.finding-detail__title {
+  margin-bottom: 0.2rem;
+  font-weight: 700;
+}
+
+.finding-detail__list {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.1rem;
+}
+
+.finding-detail__list li {
+  overflow-wrap: anywhere;
+}
+
+/* A finding without source: said, never silent */
+.finding-detail__list .finding-detail__no-source {
+  margin-left: -1.1rem;
+  padding: 0.35rem 0.6rem;
+  list-style: none;
+  border-left: 3px solid var(--warn);
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.finding-detail__not-checked {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.finding-detail__unverified .finding-detail__number {
+  font-weight: 700;
+}
+
+.finding-detail__status {
+  font-weight: 700;
+  color: var(--warn);
+}
+
+/* In the sentence: a number the code could not attach to a source. Dotted underline and a tint:
+   not colour alone; screen readers hear « (sans source) » / « (ambigu) ». */
+.finding__unverified {
+  padding: 0 0.1em;
+  border-radius: 3px;
+  background: var(--warn-wash);
+  color: inherit;
+  text-decoration: underline dotted var(--warn) 2px;
+  text-underline-offset: 0.2em;
+}
+
+/* Narrow screens (360 px): the rows of the table are stacked, each value under its header */
+@media (max-width: 560px) {
+  .finding-detail {
+    padding: 0.75rem 0.8rem;
+  }
+
+  /* « Formule » and « Agent » above their value: the formula gets the whole width */
+  .finding-detail .finding__meta > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+
+  .finding-detail__inputs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .finding-detail__inputs tr {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.1rem 0.6rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .finding-detail__inputs tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .finding-detail__inputs td {
+    display: contents;
+  }
+
+  .finding-detail__inputs th,
+  .finding-detail__inputs td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .finding-detail__inputs td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .finding-detail__inputs .finding-detail__value {
+    text-align: left;
+  }
+}
+
 /* « Limites »: under the tabs, whatever the tab */
 .limits {
   display: grid;

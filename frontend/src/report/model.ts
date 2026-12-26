@@ -4,13 +4,16 @@
 // Pure module: type imports only, run by `npm test` under Node (tests/unit/report-model.test.ts).
 
 import type {
+  FindingOrigin,
   FindingType,
   FindingV2,
+  InputV2,
   PendingAction,
   PendingStatus,
   Result,
   ResultV2,
   SourceV2,
+  TextNumberV2,
   TraceStep,
 } from '../types.ts'
 
@@ -27,10 +30,18 @@ export interface ReportFinding {
   agent: string
   text: string
   figure: Figure | null
-  // v1: free text written by the model; v2: raw LaTeX, shown as is
+  // v1: free text written by the model; v2: raw LaTeX
   formula: string | null
+  // UX-03: only a v2 formula is LaTeX (rendered by KaTeX); a v1 one is shown as plain text
+  formulaIsLatex: boolean
   sources: SourceRef[]
   fictitious: boolean
+  // UX-03, the detail panel. v1 sends none of these: nothing is invented (null origin, empty lists)
+  origin: FindingOrigin | null
+  inputs: InputV2[]
+  assumptions: string[]
+  // null: the numbers of the sentence were not checked (v1, or v2 without `text_numbers`)
+  textNumbers: TextNumberV2[] | null
 }
 
 export interface Report {
@@ -146,13 +157,36 @@ function fromV1(raw: Result): Report {
         text: finding.texte,
         figure: finding.chiffre ? { kind: 'text', text: finding.chiffre } : null,
         formula: finding.formule,
+        formulaIsLatex: false,
         sources: [{ type: 'text', text: finding.source_affichee }],
         fictitious: finding.fictive,
+        origin: null,
+        inputs: [],
+        assumptions: [],
+        textNumbers: null,
       })
     })
   }
   const { synthesis, limits } = splitLimits(raw.answer)
   return { version: 1, findings, synthesis, limits, pending: raw.pending, ...common(raw) }
+}
+
+const NUMBER_STATUSES: readonly unknown[] = ['sourced', 'no_source', 'ambiguous']
+
+function isTextNumber(raw: unknown): raw is TextNumberV2 {
+  if (!isObject(raw)) return false
+  return typeof raw.text === 'string' && Number.isInteger(raw.start) && Number.isInteger(raw.end)
+    && typeof raw.value === 'number' && (raw.unit === null || typeof raw.unit === 'string')
+    && NUMBER_STATUSES.includes(raw.status) && Array.isArray(raw.source_refs)
+    && (raw.reason === null || typeof raw.reason === 'string')
+}
+
+// UX-03: absent, or one malformed entry, and the numbers count as not checked (null): the panel
+// then says the check is not available. A number is never dropped alone, silently.
+function textNumbersOf(finding: FindingV2): TextNumberV2[] | null {
+  const raw = finding.text_numbers
+  if (!Array.isArray(raw) || !raw.every(isTextNumber)) return null
+  return raw
 }
 
 function findingOfV2(finding: FindingV2): ReportFinding {
@@ -162,8 +196,13 @@ function findingOfV2(finding: FindingV2): ReportFinding {
     text: finding.text,
     figure: finding.value ? { kind: 'value', number: finding.value.number, unit: finding.value.unit } : null,
     formula: finding.formula_latex,
+    formulaIsLatex: finding.formula_latex !== null,
     sources: finding.sources,
     fictitious: finding.fictitious,
+    origin: finding.origin,
+    inputs: Array.isArray(finding.inputs) ? finding.inputs : [],
+    assumptions: Array.isArray(finding.assumptions) ? finding.assumptions : [],
+    textNumbers: textNumbersOf(finding),
   }
 }
 

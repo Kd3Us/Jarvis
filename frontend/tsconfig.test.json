@@ -22,5 +22,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["tests"]
+  "include": ["tests"],
+  // UX-03: the component tests (.tsx, jsdom) are run by Vitest, not by `node --test`
+  "exclude": ["tests/components"]
 }
