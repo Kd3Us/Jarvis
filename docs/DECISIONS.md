@@ -30,6 +30,7 @@ French, as in the code.
 | D23 | Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file |
 | D24 | A typed source for every number of a finding, checked by the code; `text_numbers` |
 | D25 | Receivables days named as an aggregate, cash effect computed by the code |
+| D26 | Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency |
 
 ---
 
@@ -831,3 +832,51 @@ French, as in the code.
   file changes, left to the report redesign); a VAT correction at 20 % (rate unknown, mixed rates
   possible); letting the model compute the amount with a free formula (the target days would not
   be evidence in the Bilan register); rounded days (an amount that does not follow from the lines).
+
+## D26. Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency
+
+- **Context** (UX-01): the results were one long page. The tabs must be built on the CTR-02
+  payload (`jarvis_tests/fixtures/analysis_v2.json`), while the API still serves the v1 `result`:
+  a real analysis must keep showing, with nothing lost (human validation, chat, export, trace).
+  The frontend had no automated test (D13).
+- **Choice**:
+  - **one display model** ([report/model.ts](../frontend/src/report/model.ts)): `toReport()` reads a
+    v1 result (`groups`, `pending`, « Limites » at the end of `answer`) or a v2 result
+    (`contract_version` `2.0.0`, `findings`, `limits`, `pending_actions`) into the same `Report`;
+    any other shape is refused with `unknown_format` and an alert, never half shown. v2 statuses
+    become the v1 ones for the decision bar; v2 values and typed sources are formatted by the
+    screen ([report/format.ts](../frontend/src/report/format.ts));
+  - **v1 « Limites »**: only the last `## Limites` block, when no other title follows it, is taken
+    out of the answer (the block `limits.py` appends, D20). A `## Limites` written higher up by the
+    model stays in the synthesis: nothing of the answer disappears;
+  - **four tabs**, WAI-ARIA Tabs pattern (one tab in the Tab order, ←/→ wrap, Home/End, automatic
+    activation): « Ce qui va mal » (open first), « Ce qui va bien », « Quoi faire », « Rapport
+    final ». The essential first (figure, sentence, « Fictif » badge); source, formula and agent,
+    as in v1, in a native `<details>`. « Limites » under the tabs, outside them, whatever the tab.
+    The decision bar, the chat and `?debug=1` are unchanged and outside the tabs. The tab list
+    scrolls sideways below 700 px;
+  - **fixture in development only** ([dev/fixture.ts](../frontend/src/dev/fixture.ts)): shown when
+    `import.meta.env.DEV` **and** `?fixture=v2`; no API call, every action locked, no chat, a
+    « Mode fixture (développement) » notice. In a production build the branch is dead code: the
+    fixture and the flag reading are not in `dist/`. `vite.config.ts` allows only
+    `../jarvis_tests/fixtures` besides the workspace root, for `vite dev`;
+  - **tests without dependency**: `npm test` compiles `frontend/tests/` with the installed
+    TypeScript (`tsconfig.test.json`, `rewriteRelativeImportExtensions`) into `.test-build/` and runs
+    it with `node --test` (works on Node 20, the CI version). The tested modules are pure: type
+    imports only, or explicit `.ts` paths. CI runs `npm test` after `npm run build`.
+- **Guaranteed by the code (tested, written first: `tests/unit/report-model.test.ts`,
+  `report-format.test.ts`, `tabs.test.ts`, `fixture-flag.test.ts`,
+  `tests/bundle/no-fixture-in-build.test.ts`)**: v1 and v2 grouping and fields, nothing lost for
+  validation, save, trace and documents; the « Limites » extraction cases (title higher up, title
+  followed by a section, Windows line endings, dashes); refusal of unknown shapes; FR/EN
+  formatting of the v2 units and sources; keyboard moves; the flag needs both conditions; no
+  fixture text nor flag reading in `dist/` (checked to fail once the DEV guard is removed).
+- **Limit**: the React components (rendering, focus, `<details>`, narrow screen) have no automated
+  test, only a manual check; a component test would need a DOM (Vitest, jsdom, Testing Library:
+  not added). `formula_latex` is shown as raw LaTeX. The v2 inputs, assumptions and `text_numbers`
+  are not shown (detail panel, UX-03). The open tab is not kept in the address. The bundle test
+  needs a build newer than `src/`.
+- **Alternatives rejected**: converting v2 into v1 (would lose the typed sources and the units) or
+  v1 into v2 (would invent `origin`, `inputs`); a component test framework (new dependencies, not
+  needed for the logic); copying the fixture into `frontend/` (two copies to keep in step); a flag
+  from an environment variable alone (could be set by mistake on a production build).

@@ -1,6 +1,6 @@
 import { argumentsLine, plural } from '../format'
 import { useT } from '../i18n/useT'
-import type { Result } from '../types'
+import type { AnyResult } from '../types'
 
 // Event values sent by the API (French): used as keys, and shown as they are with lang="fr"
 const PROBLEM_EVENTS = new Set(['erreur', 'bloqué'])
@@ -15,7 +15,8 @@ function eventClass(event: string): string {
 // « Technical details », shown only with ?debug=1 (Results.tsx), closed by default (a native
 // <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
 // even those the agents got past.
-export function Trace({ result }: { result: Result }) {
+// Only the trace fields, the same in a v1 and a v2 result
+export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_problems' | 'llm_calls' | 'total_tokens'> }) {
   const { t } = useT()
   const numbers = new Intl.NumberFormat(t.locale)
   const steps = result.trace

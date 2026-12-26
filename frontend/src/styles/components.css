@@ -558,10 +558,12 @@
   padding: 0;
 }
 
-/* The figure sits in the margin, facing its sentence */
+/* The figure sits in the margin, facing its sentence. The margin is about 6.4 times the size of
+   the figure (13.5rem for 2.1rem, 10.5rem for 1.65rem): wide enough for one value and its unit on
+   one line, up to « 454 666,67 € » (6.1 em measured in DM Sans 700; « 79,06 jours »: 5.1 em). */
 .finding {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 13.5rem minmax(0, 1fr);
   gap: 0.4rem 2rem;
   padding: 1.15rem 0;
   border-bottom: 1px solid var(--rule);
@@ -573,15 +575,19 @@
 }
 
 .figure {
-  font-size: 2.3rem;
+  font-size: 2.1rem;
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: var(--c);
-  overflow-wrap: anywhere;
+  /* Never cut inside a word (« 244 500 € » keeps its no-break spaces); a two-value text such as
+     « 96 j contre 60 j » wraps at a space, balanced: « 96 j contre / 60 j », never « 60 / j ». */
+  overflow-wrap: normal;
+  text-wrap: balance;
 }
 
-.figure--none {
+/* Two classes: stays small and quiet whatever the size of .figure in the media queries below */
+.figure.figure--none {
   padding-top: 0.3rem;
   font-size: 0.95rem;
   font-weight: 600;
@@ -630,12 +636,12 @@
 
 @media (max-width: 1280px) {
   .finding {
-    grid-template-columns: 8.5rem minmax(0, 1fr);
+    grid-template-columns: 10.5rem minmax(0, 1fr);
     gap: 0.4rem 1.4rem;
   }
 
   .figure {
-    font-size: 1.9rem;
+    font-size: 1.65rem;
   }
 }
 
@@ -1581,4 +1587,182 @@
 .chat__count.is-over {
   color: var(--bad);
   font-weight: 700;
+}
+
+/* --- Report in tabs (UX-01) ---------------------------------------------------------------- */
+
+/* The counts of the band open a tab: buttons drawn like the former links */
+.toc__link {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report {
+  display: grid;
+  gap: 1rem;
+}
+
+/* One line of tabs, underlined like the section heads; it scrolls on a narrow screen */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  /* Sideways only: the underline of the tabs (margin-bottom: -1px) must not add a vertical bar */
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tab {
+  --c: var(--ink);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: -1px;
+  padding: 0.7rem 1rem 0.75rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab--mauvais {
+  --c: var(--bad);
+}
+
+.tab--bon {
+  --c: var(--good);
+}
+
+.tab--action {
+  --c: var(--todo);
+}
+
+.tab--report {
+  --c: var(--sea);
+}
+
+.tab:hover {
+  background: var(--side);
+  color: var(--ink);
+}
+
+/* The selected tab: its color and its underline, never the color alone (word + count) */
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--c);
+  color: var(--c);
+}
+
+/* Inside the scrolling list, an outer outline would be cut */
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.tab .sign {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.tab__count {
+  min-width: 1.6rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--side);
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.tab[aria-selected='true'] .tab__count {
+  background: var(--c);
+  color: var(--page);
+}
+
+.tabpanel:focus-visible {
+  outline-offset: 6px;
+}
+
+.section__count--tab {
+  margin-left: 0;
+}
+
+/* The details of a finding, on a click (native <details>) */
+.finding__details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--focus);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.finding__details summary::-webkit-details-marker {
+  display: none;
+}
+
+.finding__details summary::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.finding__details[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.finding__details .finding__meta {
+  margin-top: 0.5rem;
+}
+
+.finding__source {
+  display: block;
+}
+
+/* « Limites »: under the tabs, whatever the tab */
+.limits {
+  display: grid;
+  gap: 0.45rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--warn);
+  border-radius: 10px;
+  background: var(--side);
+}
+
+.limits__list {
+  display: grid;
+  gap: 0.3rem;
+  padding-left: 1.2rem;
+}
+
+.limits__list li {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .tabs {
+    scroll-snap-type: x proximity;
+  }
+
+  .tab {
+    padding: 0.6rem 0.75rem 0.65rem;
+    scroll-snap-align: start;
+  }
+
+  .limits {
+    padding: 0.85rem 1rem;
+  }
 }

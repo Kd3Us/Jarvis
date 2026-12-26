@@ -1,8 +1,12 @@
-import { inReadingOrder, plural, sectionId } from '../format'
+// The findings of one tab (UX-01). The essential first: the figure, the sentence, the « Fictif »
+// badge. The details of v1 (source, formula, agent) open on a click, in a native <details>:
+// keyboard and screen readers handle it. The rich detail panel is UX-03.
+
+import { plural } from '../format'
 import { useT } from '../i18n/useT'
-import { sectionTitle } from '../labels'
-import type { Finding, FindingGroup } from '../types'
-import { Sign } from './Sign'
+import { formatFigure, sourceLine } from '../report/format'
+import { KIND_TYPE } from '../report/model'
+import type { ReportFinding, ReportKind } from '../report/model'
 
 function FictiveBadge() {
   const { t } = useT()
@@ -14,77 +18,75 @@ function FictiveBadge() {
   )
 }
 
-// The text, figure, source, formula and agent come from the backend, in French: lang="fr"
-function FindingItem({ finding }: { finding: Finding }) {
-  const { t } = useT()
+// v1 figures and sources, and every text of a finding, come from the backend in French: lang="fr".
+// v2 values are formatted by the screen, in the current language.
+function FindingItem({ finding }: { finding: ReportFinding }) {
+  const { t, lang } = useT()
+  const figure = finding.figure
   return (
     <li className="finding">
       <div className="finding__figure">
-        {finding.chiffre ? (
+        {figure ? (
           <p className="figure">
             <span className="visually-hidden">{t.findings.figure}</span>
-            <span lang="fr">{finding.chiffre}</span>
+            <span lang={figure.kind === 'text' ? 'fr' : undefined}>{formatFigure(figure, lang)}</span>
           </p>
         ) : (
           <p className="figure figure--none">{t.findings.noFigure}</p>
         )}
       </div>
       <div className="finding__body">
-        <p className="finding__text" lang="fr">{finding.texte}</p>
-        <dl className="finding__meta">
-          <div>
-            <dt>{t.findings.source}</dt>
-            <dd>
-              {finding.fictive && <FictiveBadge />}
-              <span className="finding__source" lang="fr">{finding.source_affichee}</span>
-            </dd>
-          </div>
-          {finding.formule && (
+        <p className="finding__text">
+          {finding.fictitious && <FictiveBadge />}
+          <span lang="fr">{finding.text}</span>
+        </p>
+        <details className="finding__details">
+          <summary>{t.report.details}</summary>
+          <dl className="finding__meta">
             <div>
-              <dt>{t.findings.formula}</dt>
-              <dd className="finding__formula" lang="fr">{finding.formule}</dd>
+              <dt>{t.findings.source}</dt>
+              <dd>
+                {finding.sources.map((source, i) => (
+                  <span key={i} className="finding__source" lang="fr">{sourceLine(source, lang)}</span>
+                ))}
+              </dd>
             </div>
-          )}
-          <div>
-            <dt>{t.findings.agent}</dt>
-            <dd lang="fr">{finding.agent}</dd>
-          </div>
-        </dl>
+            {finding.formula && (
+              <div>
+                <dt>{t.findings.formula}</dt>
+                <dd className="finding__formula" lang="fr">{finding.formula}</dd>
+              </div>
+            )}
+            <div>
+              <dt>{t.findings.agent}</dt>
+              <dd lang="fr">{finding.agent}</dd>
+            </div>
+          </dl>
+        </details>
       </div>
     </li>
   )
 }
 
-export function Findings({ groups }: { groups: FindingGroup[] }) {
+export function Findings({ kind, findings }: { kind: ReportKind; findings: ReportFinding[] }) {
   const { t } = useT()
+  const count = findings.length
   return (
-    <>
-      {inReadingOrder(groups).map((group) => {
-        const count = group.findings.length
-        return (
-          <section key={group.type} id={sectionId(group.type)} className={`section section--${group.type}`}
-            aria-labelledby={`${sectionId(group.type)}-title`} tabIndex={-1}>
-            <header className="section__head">
-              <Sign type={group.type} />
-              <h2 id={`${sectionId(group.type)}-title`}>{sectionTitle(t, group.type)}</h2>
-              <span className="section__count">
-                {group.type === 'action'
-                  ? plural(t, count, t.findings.action, t.findings.actions)
-                  : plural(t, count, t.findings.finding, t.findings.findings)}
-              </span>
-            </header>
-            {count === 0 ? (
-              <p className="section__empty">{t.findings.none}</p>
-            ) : (
-              <ul className="findings">
-                {group.findings.map((finding, i) => (
-                  <FindingItem key={i} finding={finding} />
-                ))}
-              </ul>
-            )}
-          </section>
-        )
-      })}
-    </>
+    <div className={`section section--${KIND_TYPE[kind]}`}>
+      <p className="section__count section__count--tab">
+        {kind === 'action'
+          ? plural(t, count, t.findings.action, t.findings.actions)
+          : plural(t, count, t.findings.finding, t.findings.findings)}
+      </p>
+      {count === 0 ? (
+        <p className="section__empty">{t.report.empty[kind]}</p>
+      ) : (
+        <ul className="findings">
+          {findings.map((finding) => (
+            <FindingItem key={finding.id} finding={finding} />
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

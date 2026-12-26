@@ -43,6 +43,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm test
       - name: No frontend yet
         if: ${{ hashFiles('frontend/package.json') == '' }}
         run: echo "No frontend/package.json yet, skipping build (see JAR-08)."
