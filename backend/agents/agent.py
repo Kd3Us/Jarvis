@@ -20,6 +20,7 @@ from agents.findings import (
     FINDINGS_SCHEMA,
     Finding,
 )
+from agents.journal import TOOL_EXCEPTION, summarize_arguments
 from agents.language import replace_english_words
 from agents.loop import (
     INCOMPLETE_MESSAGE,
@@ -293,7 +294,7 @@ def approve(state: RunState, i: int) -> Any:
     try:
         action.result = action.tool.execute(action.arguments)
     except Exception:
-        _trace_decision(state, action, "erreur", start)
+        _trace_decision(state, action, "erreur", start, TOOL_EXCEPTION)
         raise
     _trace_decision(state, action, STATUS_APPROVED, start)
     return action.result
@@ -306,7 +307,10 @@ def reject(state: RunState, i: int) -> None:
     _trace_decision(state, action, STATUS_REJECTED, time.perf_counter())
 
 
-def _trace_decision(state: RunState, action: PendingAction, event: str, start: float) -> None:
+def _trace_decision(state: RunState, action: PendingAction, event: str, start: float,
+                    error_code: str = "") -> None:
+    """The trace gets the journal summary; the action keeps its raw arguments (QUA-01)."""
     duration_ms = round((time.perf_counter() - start) * 1000)
-    state.trace.append(TraceStep(action.agent, event, action.tool.name, dict(action.arguments), duration_ms))
+    state.trace.append(TraceStep(action.agent, event, action.tool.name,
+                                 summarize_arguments(action.tool.name, action.arguments), duration_ms, error_code))
     log.info("agent_decision agent=%s tool=%s event=%s", action.agent, action.tool.name, event)

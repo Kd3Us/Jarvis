@@ -59,6 +59,7 @@ from analysis_view import (
     pending_rows,
     report_available,
     setup_error_message,
+    trace_journal,
     trace_problems,
     trace_rows,
 )
@@ -203,10 +204,11 @@ def result_json(result: AnalysisResult) -> dict[str, Any]:
         ],
         "report_available": report_available(result),
         "can_save": not result.error_code and not result.incomplete,
+        # QUA-01: each step also carries its journal (attempt, error code); arguments are a summary
         "trace": [
             {"number": row["N°"], "agent": row["Agent"], "event": row["Événement"], "tool": row["Outil"],
-             "arguments": row["Arguments"], "duration_ms": row["Durée (ms)"]}
-            for row in trace_rows(result)
+             "arguments": row["Arguments"], "duration_ms": row["Durée (ms)"], **entry}
+            for row, entry in zip(trace_rows(result), trace_journal(result), strict=True)
         ],
         "trace_problems": trace_problems(result),
         "llm_calls": result.llm_calls,

@@ -344,7 +344,7 @@
       }
     },
     "trace_step": {
-      "description": "Unchanged from v1.",
+      "description": "Unchanged from v1 (QUA-01 adds the optional attempt and error_code).",
       "type": "object",
       "additionalProperties": false,
       "required": ["number", "agent", "event", "tool", "arguments", "duration_ms"],
@@ -354,7 +354,9 @@
         "event": { "enum": ["ok", "erreur", "bloqué", "en attente", "approuvée", "rejetée"] },
         "tool": { "type": "string" },
         "arguments": { "type": "string", "maxLength": 300 },
-        "duration_ms": { "type": "number", "minimum": 0 }
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "attempt": { "description": "QUA-01, optional.", "type": "integer", "minimum": 1 },
+        "error_code": { "description": "QUA-01, optional.", "type": ["string", "null"] }
       }
     }
   }

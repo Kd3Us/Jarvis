@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 from agents.documents import DocumentError, load_document
 from agents.findings import Finding, is_fictitious
+from agents.journal import api_error_code, attempts
 from agents.loop import EVENT_BLOCKED, EVENT_ERROR, STATUS_APPROVED
 from agents.orchestrator import (
     ORCHESTRATOR_NAME,
@@ -82,6 +83,7 @@ __all__ = [
     "rate_limit_message",
     "report_available",
     "setup_error_message",
+    "trace_journal",
     "trace_problems",
     "trace_rows",
 ]
@@ -165,6 +167,12 @@ def trace_rows(result: AnalysisResult) -> list[dict]:
          "Arguments": _arguments(s.arguments), "Durée (ms)": s.duration_ms}
         for number, s in enumerate(result.trace, start=1)
     ]
+
+
+def trace_journal(result: AnalysisResult) -> list[dict]:
+    """QUA-01, one entry per step of the trace: ``attempt`` and ``error_code`` (None without error)."""
+    return [{"attempt": attempt, "error_code": api_error_code(s)}
+            for s, attempt in zip(result.trace, attempts(result.trace), strict=True)]
 
 
 def trace_problems(result: AnalysisResult) -> list[str]:

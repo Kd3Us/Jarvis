@@ -49,6 +49,18 @@ from providers.base import LLMProvider, ToolCall, Usage
 from services.error_translator import RequestTooLargeError, translate
 from services.params import GenerationParams
 
+from agents.journal import (
+    ARGUMENTS_INVALID,
+    ARGUMENTS_UNREADABLE,
+    CALL_LIMIT,
+    FINAL_MODE_BLOCKED,
+    REPEATED_CALL,
+    TOOL_UNKNOWN,
+    UNKNOWN_TOOL,
+    exception_code,
+    summarize_arguments,
+)
+
 # The size names are also imported from here by the agents and the tests (re-exports)
 from agents.request_budget import (  # noqa: F401
     CHARS_PER_TOKEN,
@@ -101,11 +113,15 @@ STATUS_PENDING, STATUS_APPROVED, STATUS_REJECTED = "en attente", "approuvée", "
 
 @dataclass
 class TraceStep:
+    """One step. ``arguments`` is the journal summary, never the raw arguments (QUA-01,
+    ``agents/journal.py``); ``error_code`` is empty for a step without error."""
+
     agent: str
     event: str
     tool: str
     arguments: dict[str, Any] = field(default_factory=dict)
     duration_ms: int = 0
+    error_code: str = ""
 
 
 @dataclass
@@ -349,34 +365,41 @@ class AgentLoop:
 
     def _handle(self, call: ToolCall, seen: Counter, result: AgentResult, final: bool,
                 per_answer: Counter) -> tuple[str, str]:
-        """Run one tool call; return its trace event and the content sent back to the model."""
+        """Run one tool call; return its trace event and the content sent back to the model.
+
+        The trace and the log get the journal summary of the arguments and, for a tool unknown to
+        the registry, ``inconnu`` instead of the name the model wrote (QUA-01)."""
         start = time.perf_counter()
-        event, content = self._outcome(call, seen, result, final, per_answer)
+        event, content, error_code = self._outcome(call, seen, result, final, per_answer)
         duration_ms = round((time.perf_counter() - start) * 1000)
-        result.trace.append(TraceStep(self.agent_name, event, call.name, dict(call.arguments), duration_ms))
+        tool_name = call.name if call.name in self.registry.names() else UNKNOWN_TOOL
+        result.trace.append(TraceStep(self.agent_name, event, tool_name,
+                                      summarize_arguments(tool_name, call.arguments), duration_ms, error_code))
         log.info("tool_call tool=%s agent=%s duration_ms=%d ok=%s",
-                 call.name, self.agent_name, duration_ms, "true" if event == EVENT_OK else "false")
+                 tool_name, self.agent_name, duration_ms, "true" if event == EVENT_OK else "false")
         return event, content
 
     def _outcome(self, call: ToolCall, seen: Counter, result: AgentResult, final: bool,
-                 per_answer: Counter) -> tuple[str, str]:
+                 per_answer: Counter) -> tuple[str, str, str]:
+        """Event, content sent back to the model, error code (empty without error)."""
         if call.name not in self.registry.names():
             available = ", ".join(self.registry.names()) or "aucun"
-            return EVENT_ERROR, _error(f"outil inconnu « {call.name} ». Outils disponibles : {available}")
+            return (EVENT_ERROR, _error(f"outil inconnu « {call.name} ». Outils disponibles : {available}"),
+                    TOOL_UNKNOWN)
         if final and call.name not in self.finalize_tools:
-            return EVENT_BLOCKED, _error(BUDGET_BLOCKED)
+            return EVENT_BLOCKED, _error(BUDGET_BLOCKED), FINAL_MODE_BLOCKED
         if call.arguments_error:
-            return EVENT_ERROR, _error(f"arguments illisibles : {call.arguments_error}")
+            return EVENT_ERROR, _error(f"arguments illisibles : {call.arguments_error}"), ARGUMENTS_UNREADABLE
 
         tool = self.registry.get(call.name)
         problems = validate_arguments(tool.schema()["parameters"], call.arguments)
         if problems:
-            return EVENT_ERROR, _error("arguments invalides : " + " ; ".join(problems))
+            return EVENT_ERROR, _error("arguments invalides : " + " ; ".join(problems)), ARGUMENTS_INVALID
 
         limit = self.call_limits.get(call.name)
         if limit is not None:
             if per_answer[call.name] >= limit:
-                return EVENT_BLOCKED, _error(CALL_LIMIT_MESSAGE.format(limit=limit, tool=call.name))
+                return EVENT_BLOCKED, _error(CALL_LIMIT_MESSAGE.format(limit=limit, tool=call.name)), CALL_LIMIT
             per_answer[call.name] += 1
 
         key = _call_key(call)
@@ -385,18 +408,19 @@ class AgentLoop:
             return EVENT_BLOCKED, _error(
                 f"appel identique déjà fait {MAX_IDENTICAL_CALLS} fois, non exécuté. "
                 "Utilise les résultats précédents ou change d'approche."
-            )
+            ), REPEATED_CALL
 
         if tool.requires_confirmation:
+            # Raw arguments: they are executed if a human approves the action
             result.pending.append(PendingAction(self.agent_name, tool, dict(call.arguments), call.id))
             return STATUS_PENDING, json.dumps(
                 {"statut": f"Action non exécutée, {PENDING_MESSAGE}."}, ensure_ascii=False
-            )
+            ), ""
 
         try:
             output = tool.execute(call.arguments)
         except Exception as exc:  # noqa: BLE001 - any tool failure goes back to the model
             log.warning("agent_tool_exception agent=%s tool=%s error=%s",
                         self.agent_name, call.name, type(exc).__name__)
-            return EVENT_ERROR, _error(f"l'outil a échoué ({type(exc).__name__}) : {exc}")
-        return EVENT_OK, serialize_result(output)
+            return EVENT_ERROR, _error(f"l'outil a échoué ({type(exc).__name__}) : {exc}"), exception_code(exc)
+        return EVENT_OK, serialize_result(output), ""
