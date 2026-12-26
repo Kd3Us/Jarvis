@@ -29,6 +29,7 @@ French, as in the code.
 | D20 | Revenue N and « Limites » written by the code, trace behind `?debug=1` |
 | D23 | Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file |
 | D24 | A typed source for every number of a finding, checked by the code; `text_numbers` |
+| D25 | Receivables days named as an aggregate, cash effect computed by the code |
 
 ---
 
@@ -784,3 +785,49 @@ French, as in the code.
   did not compute (false matches); a tolerance in percent (accepts « 80 » for 79,06); refusing a
   finding with an unsourced number (refusal loops on the last turn, findings lost); rewriting the
   text; `none` next to other sources (forbidden by CTR-02).
+
+## D25. Receivables days named as an aggregate, cash effect computed by the code
+
+- **Context**: `efficiency.receivables_days` (closing trade receivables / revenue × 365) is a ratio of
+  balances over the whole customer base. Presented as the time customers take to pay, it misleads:
+  a few large late customers, the VAT of the receivables or a December peak of sales move it as
+  much as the behaviour of the customers. The user also wants the cash at stake as a figure, which
+  the model must not compute nor source itself.
+- **Choice** (DAT-06):
+  - **names**: « Créances clients en jours de chiffre d'affaires (agrégé) » / « Receivable days
+    (aggregate) »; the explanation of the aggregate is the **first assumption** of the indicator
+    (so it reaches the findings, the report and the saved file without a schema change); the
+    screen will show it with the redesign of the report, not in this ticket;
+  - **cash effect** ([cash.py](../backend/indicators/cash.py)): `cash_tied_up(CA, days_before,
+    days_after)` = CA / 365 × gap, Decimal, rounded half away from zero. `calculer` with
+    `efficiency.receivables_days` in period `n` adds `effet_tresorerie` (exact days, not the rounded
+    ones: 454 666,67 € on Mirabel), « trésorerie immobilisée » or « trésorerie libérée » with the
+    amount without sign and the words « à chiffre d'affaires constant »; nothing when the amount is
+    zero, N-1 not computable or the currency not reported;
+  - **sourced as in D24**: the amount is evidence of the register with the receivables and revenue
+    lines of N and N-1;
+  - **HT and TTC**: revenue HT, receivables TTC. Between two values of the aggregate the amount is the
+    change of the TTC receivables at constant revenue, which is real cash; against a real delay
+    (contractual or CRM) it would be overstated by the VAT, whose rate CTR-01 does not give: no
+    correction, said by the last assumption of the indicator;
+  - **prompt**: the Bilan prompt forbids presenting the indicator as a delay or as the time customers
+    take to pay, and asks to quote the amount followed by its `formulation`;
+  - **wording**: neither the screen, the prompts nor the ratio sheet of the RAG
+    (`interpretation_ratios.md`, section renamed, formula line kept, note that Echo computes on the
+    HT revenue) use the two forbidden expressions for this indicator. The CRM per-customer delays
+    (`crm_clients.csv`, e-mails, notes, Interne description) are another datum and are not renamed.
+- **Guaranteed by the code (tested, `test_receivables_cash_impact.py`, written first)**: 45 against
+  79 days on 5 000 000 € = 465 753,42 €; sign, zero, rounding, refused inputs; names and explanation
+  first; immobilisée, libérée and no block on what `calculer` returns; formula re-evaluated; amount in
+  the register with its four sources and a text quoting it sourced; vocabulary of prompts, specialist
+  descriptions, `frontend/src`, registry, `calculator_tool.py` and the ratio sheet; CRM columns
+  unchanged; this documentation.
+- **Limit**: the model may still omit « à chiffre d'affaires constant » (prompt only; D24 forbids
+  rewriting the text). The aggregate and the CRM delays coincide on Mirabel only by construction
+  (D16: receivables = revenue × weighted CRM delay / 365). The ratio sheet still writes « CA TTC ».
+  Per-customer analysis needs invoice-level data (roadmap). The Bilan does not compare the aggregate
+  with a contractual term: the 45 days of the e-mails are fictitious data of the Interne agent (D5).
+- **Alternatives rejected**: an `explication` field shown on the screen (schema, frontend and saved
+  file changes, left to the report redesign); a VAT correction at 20 % (rate unknown, mixed rates
+  possible); letting the model compute the amount with a free formula (the target days would not
+  be evidence in the Bilan register); rounded days (an amount that does not follow from the lines).

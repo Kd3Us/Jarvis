@@ -461,9 +461,11 @@ changes.
      "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2,
                 "label": "Chiffre d'affaires net", "fictitious": false}}
   ],
-  "assumptions": ["Base de 365 jours.",
+  "assumptions": ["Indicateur agrégé : rapport entre le solde des créances clients à la clôture et le chiffre d'affaires de l'exercice, un agrégat et non une mesure client par client. L'analyse par client exige les données facture par facture (feuille de route).",
+                  "Base de 365 jours.",
                   "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
-                  "Solde de clôture des créances, pas une moyenne de l'exercice."],
+                  "Solde de clôture des créances, pas une moyenne de l'exercice.",
+                  "Effet sur la trésorerie entre N-1 et N : CA N / 365 × écart de jours, à chiffre d'affaires constant. CA HT et créances TTC : le montant est la variation des créances TTC ; il ne se compare pas à un délai contractuel sans correction de TVA, dont le taux est inconnu."],
   "sources": [ "… the source of each input …" ],
   "fictitious": false
 }
@@ -560,6 +562,7 @@ its typed sources (`agents/evidence.py`):
 | Origin | Values | Source |
 |---|---|---|
 | `calculer` with an indicator | result N and N-1, their gap, every input (× `unit_multiplier`) | `balance_sheet` of the inputs |
+| `calculer` with `efficiency.receivables_days` (DAT-06) | the `montant` of `effet_tresorerie` | `balance_sheet`: receivables and revenue, N and N-1 |
 | `calculer` with a free formula | its result, only when every operand is evidence (or 100, 365, 360, 12) | sources of the operands |
 | `lire_table` | every numeric cell | `internal`, locator `client_id CL-001, colonne part_ca_n_pct` |
 | `rechercher_rag` | the numbers of the excerpts | `internal`, locator `e-mail du 2025-10-20, client CL-001` |
@@ -627,6 +630,28 @@ Ids used in the fixture:
 `efficiency.receivables_days` is a ratio of balances (closing receivables, VAT included, over a
 revenue without VAT). It is never worded as a payment behaviour (« les clients paient en … »):
 « les créances clients représentent N jours de chiffre d'affaires ».
+
+Since DAT-06 ([D25](DECISIONS.md#d25-receivables-days-named-as-an-aggregate-cash-effect-computed-by-the-code)) its names are
+« Créances clients en jours de chiffre d'affaires (agrégé) » / « Receivable days (aggregate) », and
+its first assumption is the explanation of the aggregate (closing balance over the revenue of the
+year, not a per-customer measure; per-customer analysis needs invoice-level data). The real
+per-customer delays of the CRM (`crm_clients.csv`) are another datum and keep their names.
+
+For this indicator in period `n`, when N-1 is computed, the result of `calculer` (sent to the model,
+not served by a route) also has an `effet_tresorerie` block, computed by the code
+(`indicators.cash.cash_tied_up`: CA N / 365 × gap of the exact days N-1 → N, at constant revenue):
+
+```json
+"effet_tresorerie": {"sens": "trésorerie immobilisée", "montant": 454666.67, "unite": "EUR",
+                     "formule": "5000000/365*(1083000/5000000*365-527800/4200000*365)",
+                     "formulation": "trésorerie immobilisée à chiffre d'affaires constant"}
+```
+
+`sens` is « trésorerie immobilisée » (amount > 0) or « trésorerie libérée » (amount < 0); `montant`
+has no sign; `formule` gives the signed amount. No block when the amount is zero, N-1 is not
+computable or the currency is not reported. The amount is evidence (D24) with the four balance
+sheet lines as sources. Revenue is HT and receivables TTC: the amount is the change of the TTC
+receivables at constant revenue; no VAT correction (rate unknown), said by the last assumption.
 
 ## Analysis (`result`)
 

@@ -277,6 +277,10 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 - React screen: a thin FastAPI layer over the existing analysis code, local only
   (127.0.0.1, CORS and Origin limited to the local frontend, `X-Echo` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.
+- « Créances clients en jours de chiffre d'affaires (agrégé) » is an aggregate, never a payment
+  behaviour; `calculer` gives the cash tied up or released at constant revenue, computed and
+  sourced by the code (D25). Roadmap: per-customer analysis from invoice-level data
+  (« facture par facture »).
 
 ## Documentation
 

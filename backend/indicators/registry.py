@@ -44,6 +44,15 @@ CONSUMED_PURCHASES = ("Achats consommés de marchandises : ils intègrent la var
 LOANS_LONG_TERM = "Emprunts bancaires supposés à plus d'un an : CTR-01 ne donne pas les échéances."
 SHORT_TERM_DEBTS = ("Dettes à court terme : découverts, dettes fournisseurs, dettes fiscales et "
                     "sociales et autres dettes, supposées à moins d'un an.")
+# DAT-06 : l'indicateur des créances est un agrégat ; son explication vient en tête des hypothèses
+RECEIVABLES_EXPLANATION = (
+    "Indicateur agrégé : rapport entre le solde des créances clients à la clôture et le chiffre d'affaires "
+    "de l'exercice, un agrégat et non une mesure client par client. L'analyse par client exige les données "
+    "facture par facture (feuille de route).")
+RECEIVABLES_CASH_EFFECT = (
+    "Effet sur la trésorerie entre N-1 et N : CA N / 365 × écart de jours, à chiffre d'affaires "
+    "constant. CA HT et créances TTC : le montant est la variation des créances TTC ; il ne se "
+    "compare pas à un délai contractuel sans correction de TVA, dont le taux est inconnu.")
 
 
 def _short_term(cur: Getter) -> Decimal:
@@ -174,14 +183,16 @@ INDICATORS = (
         formula=_equity_ratio),
     Indicator(
         indicator_id="efficiency.receivables_days",
-        name_fr="Créances clients en jours de chiffre d'affaires",
-        name_en="Trade receivables in days of revenue",
+        name_fr="Créances clients en jours de chiffre d'affaires (agrégé)",
+        name_en="Receivable days (aggregate)",
         formula_latex=r"\frac{\text{Créances clients}_{N}}{\text{CA}_{N}} \times 365",
         required_fields=(RECEIVABLES, REVENUE), unit="days",
-        assumptions=("Base de 365 jours.",
+        assumptions=(RECEIVABLES_EXPLANATION,
+                     "Base de 365 jours.",
                      ("Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases "
                      "ne sont pas homogènes."),
-                     "Solde de clôture des créances, pas une moyenne de l'exercice."),
+                     "Solde de clôture des créances, pas une moyenne de l'exercice.",
+                     RECEIVABLES_CASH_EFFECT),
         formula=_receivables_days),
     Indicator(
         indicator_id="efficiency.payables_days",

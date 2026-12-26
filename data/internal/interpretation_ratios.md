@@ -31,10 +31,11 @@ Formule : CA du premier client / CA total * 100
 Lecture : au-delà d'environ 20 à 25 %, la dépendance devient un risque (perte du client, pression sur les prix, retards de paiement).
 Données : crm_clients.csv.
 
-## Délai moyen de paiement des clients (DSO)
+## Créances clients en jours de CA (agrégé)
 Formule : créances clients / CA TTC * 365
-Lecture : nombre de jours que les clients mettent à payer. S'il dépasse nettement les conditions accordées (30 à 60 jours), la trésorerie se dégrade même si l'entreprise vend plus.
-Données : bilan (créances clients), crm_clients.csv (délais par client).
+Attention : l'indicateur d'Echo est calculé sur le CA HT, faute de taux de TVA ; il n'est donc pas comparable à ce ratio TTC.
+Lecture : créances clients en jours de chiffre d'affaires, un agrégat de tout le portefeuille calculé sur le solde de clôture, pas la durée de chaque client. S'il augmente nettement, la trésorerie se dégrade même si l'entreprise vend plus.
+Données : bilan (créances clients). Le comportement de chaque client se lit dans crm_clients.csv (délais par client).
 
 ## Taux de marge nette
 Formule : résultat net / CA net * 100
