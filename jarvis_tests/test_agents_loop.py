@@ -285,9 +285,9 @@ def test_trace_records_agent_event_tool_arguments_and_duration():
     result = make_loop(llm, make_tool(Recorder())).run(USER)
 
     ok, error = result.trace
-    assert (ok.agent, ok.event, ok.tool, ok.arguments) == ("bilan", "ok", "lire", {"x": 1})
+    assert (ok.agent, ok.event, ok.tool, ok.arguments) == ("bilan", "ok", "lire", {"arguments_non_prevus": 1})
     assert isinstance(ok.duration_ms, int) and ok.duration_ms >= 0
-    assert (error.event, error.tool) == ("erreur", "inexistant")
+    assert (error.event, error.tool) == ("erreur", "inconnu")
 
 
 @pytest.mark.integration

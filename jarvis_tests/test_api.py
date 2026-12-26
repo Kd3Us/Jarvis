@@ -280,7 +280,7 @@ def test_trace_lists_agents_and_tools_in_order():
     assert [step["number"] for step in trace] == list(range(1, len(trace) + 1))
     assert set(trace[0]) >= {"number", "agent", "event", "tool", "arguments", "duration_ms"}
     tools = [step["tool"] for step in trace]
-    assert tools.index("lire_poste_bilan") < tools.index("agent_bilan")   # a step is written at the end of its call
+    assert tools.index("enregistrer_constats") < tools.index("agent_bilan")   # a step is written at the end of its call
     assert isinstance(view["result"]["trace_problems"], list)
 
 
