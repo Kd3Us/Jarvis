@@ -82,19 +82,42 @@ export type SourceV2 =
   | { type: 'finding'; finding_id: string; fictitious: boolean }
   | { type: 'none'; reason: string }
 
+export type FindingOrigin = 'extracted' | 'computed' | 'ai'
+
+type SourceOf<T extends SourceV2['type']> = Extract<SourceV2, { type: T }>
+
+// CTR-02 « Inputs »: the values `value` is made of (period null: the date is source.data_date)
+export type InputV2 =
+  | { field: string; period: 'n' | 'n_minus_1'; value: number; source: SourceOf<'balance_sheet'> }
+  | { field: string; period: 'n' | 'n_minus_1'; value: number; source: SourceOf<'internal'> }
+  | { field: string; period: null; value: number; source: SourceOf<'external'> }
+
+// DAT-08 « Numbers of the text »: start and end count code points (Python), not UTF-16 units
+export interface TextNumberV2 {
+  text: string
+  start: number
+  end: number
+  value: number
+  unit: string | null
+  status: 'sourced' | 'no_source' | 'ambiguous'
+  source_refs: number[]
+  reason: string | null
+}
+
 export interface FindingV2 {
   id: string
   agent: string
   kind: FindingKind
-  origin: 'extracted' | 'computed' | 'ai'
+  origin: FindingOrigin
   text: string
   indicator_id: string | null
   value: { number: number; unit: string } | null
   formula_latex: string | null
-  inputs: unknown[]
+  inputs: InputV2[]
   assumptions: string[]
   sources: SourceV2[]
   fictitious: boolean
+  // Read as sent: report/model.ts checks each entry before using it as a TextNumberV2
   text_numbers?: unknown[]
 }
 

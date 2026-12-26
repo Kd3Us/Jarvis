@@ -1,12 +1,16 @@
 // The findings of one tab (UX-01). The essential first: the figure, the sentence, the « Fictif »
-// badge. The details of v1 (source, formula, agent) open on a click, in a native <details>:
-// keyboard and screen readers handle it. The rich detail panel is UX-03.
+// badge. The detail panel (UX-03, FindingDetail.tsx) opens on a click, in a native <details>:
+// keyboard and screen readers handle it. In the sentence, the numbers the code could not attach to
+// a source (DAT-08) are marked, with a text for screen readers; the panel lists them with a reason.
 
+import { useState } from 'react'
 import { plural } from '../format'
 import { useT } from '../i18n/useT'
-import { formatFigure, sourceLine } from '../report/format'
+import { segmentText } from '../report/detail'
+import { formatFigure } from '../report/format'
 import { KIND_TYPE } from '../report/model'
 import type { ReportFinding, ReportKind } from '../report/model'
+import { FindingDetail } from './FindingDetail'
 
 function FictiveBadge() {
   const { t } = useT()
@@ -20,9 +24,30 @@ function FictiveBadge() {
 
 // v1 figures and sources, and every text of a finding, come from the backend in French: lang="fr".
 // v2 values are formatted by the screen, in the current language.
+function Sentence({ finding }: { finding: ReportFinding }) {
+  const { t, lang } = useT()
+  return (
+    <span lang="fr">
+      {segmentText(finding.text, finding.textNumbers).map((segment, i) =>
+        segment.kind === 'text' ? (
+          segment.text
+        ) : (
+          <mark key={i} className={`finding__unverified finding__unverified--${segment.number.status}`}>
+            {segment.text}
+            {/* Interface text, in the current language, inside a French sentence */}
+            <span className="visually-hidden" lang={lang}> ({t.detail.status[segment.number.status]})</span>
+          </mark>
+        ),
+      )}
+    </span>
+  )
+}
+
 function FindingItem({ finding }: { finding: ReportFinding }) {
   const { t, lang } = useT()
   const figure = finding.figure
+  // KaTeX is loaded only once the panel has been opened
+  const [open, setOpen] = useState(false)
   return (
     <li className="finding">
       <div className="finding__figure">
@@ -38,30 +63,11 @@ function FindingItem({ finding }: { finding: ReportFinding }) {
       <div className="finding__body">
         <p className="finding__text">
           {finding.fictitious && <FictiveBadge />}
-          <span lang="fr">{finding.text}</span>
+          <Sentence finding={finding} />
         </p>
-        <details className="finding__details">
-          <summary>{t.report.details}</summary>
-          <dl className="finding__meta">
-            <div>
-              <dt>{t.findings.source}</dt>
-              <dd>
-                {finding.sources.map((source, i) => (
-                  <span key={i} className="finding__source" lang="fr">{sourceLine(source, lang)}</span>
-                ))}
-              </dd>
-            </div>
-            {finding.formula && (
-              <div>
-                <dt>{t.findings.formula}</dt>
-                <dd className="finding__formula" lang="fr">{finding.formula}</dd>
-              </div>
-            )}
-            <div>
-              <dt>{t.findings.agent}</dt>
-              <dd lang="fr">{finding.agent}</dd>
-            </div>
-          </dl>
+        <details className="finding__details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary>{figure ? t.detail.check : t.report.details}</summary>
+          <FindingDetail finding={finding} open={open} />
         </details>
       </div>
     </li>

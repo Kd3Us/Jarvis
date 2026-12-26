@@ -259,7 +259,7 @@ Part 1 chat (unchanged):
 cd frontend
 npm run lint
 npm run build
-npm test                                     # after the build: it also checks dist/
+npm test                                     # after the build: node --test (also checks dist/), then Vitest (D27)
 cd ..
 ```
 
