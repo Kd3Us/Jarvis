@@ -52,6 +52,13 @@ cd ..
 `requirements-dev.txt` includes `requirements.txt` plus pytest, ruff and httpx;
 `requirements-rag.txt` includes `requirements.txt` plus `sentence-transformers` (see below).
 
+**Adding or changing a frontend dependency needs npm 11.6 or newer** (`npm -v`). Older npm
+versions (10.x, and 11.0 to 11.5) crash with « Cannot read properties of null (reading
+'edgesOut') » while resolving the optional peer dependencies Vite 8 declares (npm bug
+[npm/cli#9787](https://github.com/npm/cli/issues/9787)). Without upgrading the global npm:
+`npx --yes npm@11.21.2 install --save-exact <package>@<version>`. `npm ci` is not affected: it
+reads `package-lock.json` as is (checked with npm 10.8.2, the version of Node 20 in CI, and 11.1.0).
+
 The analysis needs the key of the chosen provider in `.env`: `TOGETHER_API_KEY` (default
 provider) or, with the alternative provider `LLM_PROVIDER=groq`, `GROQ_KEY`. Loading a saved
 analysis (« Charger une analyse ») works without any key.

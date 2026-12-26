@@ -19,9 +19,9 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
-  // Tests run by `node --test` (npm test): Node globals
+  // Tests run by `node --test` and Vitest (npm test): Node globals
   {
-    files: ['tests/**/*.ts'],
+    files: ['tests/**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.node,
     },
