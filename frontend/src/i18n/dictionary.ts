@@ -2,7 +2,9 @@
 // (findings, report, « Limites », chat answers, server error messages) stays as the server sent it.
 // The English dictionary has the type of the French one: a missing key fails `tsc`.
 
-import type { FindingType } from '../types'
+import type { ReportKind } from '../report/model.ts'
+import type { TabId } from '../report/tabs.ts'
+import type { FindingType } from '../types.ts'
 
 export type Lang = 'fr' | 'en'
 
@@ -111,6 +113,10 @@ const fr = {
     footerNote: 'Rien n’est exporté sans votre accord.',
     // Shown in English only, under the summary title and in the chat panel
     contentNotice: '',
+    // Development only (npm run dev, ?fixture=v2): never shown by a production build
+    fixtureTitle: 'Mode fixture (développement)',
+    fixtureText: 'Exemple d’analyse au format v2, affiché sans l’API. Validation, enregistrement et chat '
+      + 'sont désactivés.',
   },
   empty: {
     kicker: 'Dossier d’analyse · 01',
@@ -199,7 +205,7 @@ const fr = {
     partialTitle: 'Analyse partielle',
     partialText: 'Une partie de l’analyse n’a pas pu aller au bout. Les constats affichés restent sourcés ; '
       + 'd’autres peuvent manquer. Vous pouvez relancer l’analyse.',
-    synthesis: 'Synthèse et limites',
+    synthesis: 'Synthèse',
   },
   findings: {
     fictiveTitle: 'Données fictives : démonstration, pas l\'entreprise analysée',
@@ -218,6 +224,40 @@ const fr = {
   },
   answer: {
     empty: 'Pas de synthèse.',
+  },
+  // UX-01: the tabs of the report, the limits, the formatting of v2 values and sources
+  report: {
+    tabsLabel: 'Sections du rapport',
+    tab: {
+      bad: 'Ce qui va mal',
+      good: 'Ce qui va bien',
+      action: 'Quoi faire',
+      report: 'Rapport final',
+    } as Record<TabId, string>,
+    empty: {
+      bad: 'Aucun point de vigilance relevé par l’analyse.',
+      good: 'Aucun point fort relevé par l’analyse.',
+      action: 'Aucune action proposée par l’analyse.',
+    } as Record<ReportKind, string>,
+    details: 'Voir le détail',
+    noSynthesis: 'L’analyse s’est arrêtée avant la synthèse : pas de rapport final.',
+    limitsTitle: 'Limites',
+    limitsNote: 'Ce que l’analyse n’a pas pu couvrir. Toujours affiché, quel que soit l’onglet.',
+    // Number already formatted for the language; `many`: plural form
+    units: {
+      percent: (n: string) => `${n} %`,
+      days: (n: string, many: boolean) => `${n} ${many ? 'jours' : 'jour'}`,
+      // « mois » does not change in the plural; the type is the one of the English entry
+      months: ((n: string) => `${n} mois`) as (n: string, many: boolean) => string,
+    },
+    // French: below 2 is singular (1,5 jour)
+    isPluralValue: (n: number) => Math.abs(n) >= 2,
+    source: {
+      page: (page: number) => `p. ${page}`,
+      dates: (data: string, read: string) => `données ${data}, lues le ${read}`,
+      finding: (id: string) => `Constat ${id}`,
+      none: (reason: string) => `Aucune source : ${reason}`,
+    },
   },
   validation: {
     toolLabel: { exporter_rapport: 'Rapport' } as Record<string, string>,
@@ -294,6 +334,8 @@ const fr = {
     analysis: frAnalysisErrors,
     stopped: 'Analyse arrêtée',
     setup: `Le service d’analyse n’est pas configuré. Contactez ${FR_ADMIN}.`,
+    fixtureInvalid: 'La fixture v2 de développement n’a pas pu être chargée (jarvis_tests/fixtures).',
+    unknownFormat: 'Le résultat envoyé par l’API a un format inconnu : il ne peut pas être affiché.',
     apiDown: 'L\'API Echo ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page.',
     chatRateTitle: 'Service très sollicité',
     chatRateMessage: 'Le service d’analyse reçoit trop de demandes. Réessayez dans une minute.',
@@ -366,6 +408,9 @@ const en: Dictionary = {
     connecting: 'Connecting to the API…',
     footerNote: 'Nothing is exported without your consent.',
     contentNotice: 'Analysis content is generated in French.',
+    fixtureTitle: 'Fixture mode (development)',
+    fixtureText: 'Sample analysis in the v2 format, shown without the API. Validation, saving and chat '
+      + 'are disabled.',
   },
   empty: {
     kicker: 'Analysis file · 01',
@@ -452,7 +497,7 @@ const en: Dictionary = {
     partialTitle: 'Partial analysis',
     partialText: 'Part of the analysis could not finish. The findings shown are still sourced; '
       + 'others may be missing. You can retry the analysis.',
-    synthesis: 'Summary and limits',
+    synthesis: 'Summary',
   },
   findings: {
     fictiveTitle: 'Fictitious data: demonstration, not the company analysed',
@@ -471,6 +516,36 @@ const en: Dictionary = {
   },
   answer: {
     empty: 'No summary.',
+  },
+  report: {
+    tabsLabel: 'Report sections',
+    tab: {
+      bad: 'What goes wrong',
+      good: 'What goes well',
+      action: 'What to do',
+      report: 'Final report',
+    } as Record<TabId, string>,
+    empty: {
+      bad: 'The analysis found no point of concern.',
+      good: 'The analysis found no strength.',
+      action: 'The analysis proposed no action.',
+    } as Record<ReportKind, string>,
+    details: 'Show details',
+    noSynthesis: 'The analysis stopped before the summary: no final report.',
+    limitsTitle: 'Limits',
+    limitsNote: 'What the analysis could not cover. Always shown, whatever the tab.',
+    units: {
+      percent: (n: string) => `${n}%`,
+      days: (n: string, many: boolean) => `${n} ${many ? 'days' : 'day'}`,
+      months: (n: string, many: boolean) => `${n} ${many ? 'months' : 'month'}`,
+    },
+    isPluralValue: (n: number) => Math.abs(n) !== 1,
+    source: {
+      page: (page: number) => `p. ${page}`,
+      dates: (data: string, read: string) => `data ${data}, retrieved ${read}`,
+      finding: (id: string) => `Finding ${id}`,
+      none: (reason: string) => `No source: ${reason}`,
+    },
   },
   validation: {
     toolLabel: { exporter_rapport: 'Report' },
@@ -587,6 +662,8 @@ const en: Dictionary = {
     },
     stopped: 'Analysis stopped',
     setup: `The analysis service is not configured. Contact ${EN_ADMIN}.`,
+    fixtureInvalid: 'The v2 development fixture could not be loaded (jarvis_tests/fixtures).',
+    unknownFormat: 'The result sent by the API has an unknown format: it cannot be shown.',
     apiDown: 'The Echo API is not responding. Start it with “python backend/api.py”, then reload the page.',
     chatRateTitle: 'Service under heavy load',
     chatRateMessage: 'The analysis service is receiving too many requests. Try again in a minute.',

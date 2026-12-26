@@ -1,4 +1,5 @@
-// Mirrors docs/API_CONTRACT.md, section « Balance sheet analysis API ».
+// Mirrors docs/API_CONTRACT.md, section « Balance sheet analysis API » (v1) and
+// « Analysis contract v2 (CTR-02) » (v2).
 
 export type Status = 'vide' | 'en_cours' | 'terminee'
 export type FindingType = 'bon' | 'mauvais' | 'action'
@@ -37,7 +38,8 @@ export interface TraceStep {
   duration_ms: number
 }
 
-export interface Result {
+// Fields shared by the v1 result and the v2 result (CTR-02: « unchanged from v1 »)
+interface ResultCommon {
   saved: boolean
   saved_notice: string | null
   error: { code: string; message: string } | null
@@ -45,8 +47,6 @@ export interface Result {
   fictitious_agents: string[]
   fictitious_notice: string | null
   answer: string
-  groups: FindingGroup[]
-  pending: PendingAction[]
   report_available: boolean
   can_save: boolean
   trace: TraceStep[]
@@ -55,6 +55,73 @@ export interface Result {
   total_tokens: number
   documents: { name: string; pages: number }[]
 }
+
+// v1: what the API serves today
+export interface Result extends ResultCommon {
+  groups: FindingGroup[]
+  pending: PendingAction[]
+}
+
+// --- v2 (CTR-02, docs/API_CONTRACT.md « Analysis contract v2 »): read from the dev fixture only,
+// no route serves it yet ---------------------------------------------------------------------
+
+export type FindingKind = 'good' | 'bad' | 'action'
+
+export type SourceV2 =
+  | { type: 'balance_sheet'; document: string; page: number; label: string; fictitious: boolean }
+  | { type: 'internal'; document: string; locator: string; fictitious: boolean }
+  | {
+    type: 'external'
+    provider: string
+    dataset: string
+    locator: string
+    data_date: string
+    retrieved_at: string
+    fictitious: boolean
+  }
+  | { type: 'finding'; finding_id: string; fictitious: boolean }
+  | { type: 'none'; reason: string }
+
+export interface FindingV2 {
+  id: string
+  agent: string
+  kind: FindingKind
+  origin: 'extracted' | 'computed' | 'ai'
+  text: string
+  indicator_id: string | null
+  value: { number: number; unit: string } | null
+  formula_latex: string | null
+  inputs: unknown[]
+  assumptions: string[]
+  sources: SourceV2[]
+  fictitious: boolean
+  text_numbers?: unknown[]
+}
+
+export interface LimitV2 {
+  code: string
+  text: string
+  indicator_id?: string
+  fields?: string[]
+}
+
+export interface PendingActionV2 {
+  index: number
+  agent: string
+  tool: string
+  arguments: string
+  status: 'pending' | 'approved' | 'rejected'
+  finding_ids: string[]
+}
+
+export interface ResultV2 extends ResultCommon {
+  contract_version: '2.0.0'
+  findings: FindingV2[]
+  limits: LimitV2[]
+  pending_actions: PendingActionV2[]
+}
+
+export type AnyResult = Result | ResultV2
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -84,5 +151,6 @@ export interface View {
   document: { name: string } | null
   // `tools`: the tools the model asked for in its answer; absent while the call runs
   progress: { agent: string; call_number: number; tools?: string[] }[]
-  result: Result | null
+  // v1 from the API; v2 only from the development fixture (dev/fixture.ts)
+  result: AnyResult | null
 }

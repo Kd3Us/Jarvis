@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { analysisError } from '../errors'
-import { headline, inReadingOrder, sectionId } from '../format'
+import { headline } from '../format'
 import type { Dictionary } from '../i18n/dictionary'
 import { useT } from '../i18n/useT'
-import { sectionTitle } from '../labels'
-import type { Result, View } from '../types'
-import { Answer } from './Answer'
-import { Findings } from './Findings'
+import { KIND_TYPE, findingCount } from '../report/model'
+import type { Report } from '../report/model'
+import { TAB_ORDER, tabId } from '../report/tabs'
+import type { TabId } from '../report/tabs'
+import type { AnyResult, FindingType, View } from '../types'
+import { Limits } from './Limits'
+import { ReportTabs } from './ReportTabs'
 import { Trace } from './Trace'
 
 const QUOTA_WAIT_SECONDS = 60
 
-function sourceLabel(view: View, result: Result, t: Dictionary): string {
-  const names = result.documents.map((d) => `${d.name} (${t.results.pages(d.pages)})`)
+function sourceLabel(view: View, report: Report, t: Dictionary): string {
+  const names = report.documents.map((d) => `${d.name} (${t.results.pages(d.pages)})`)
   if (names.length > 0) return names.join(', ')
   if (view.document) return view.document.name
-  return result.saved ? t.results.savedNoDocument : t.results.noDocument
+  return report.saved ? t.results.savedNoDocument : t.results.noDocument
 }
 
 // « Analyse enregistrée le … : … » (server text, French): the band already says « Saved analysis »,
@@ -28,47 +31,57 @@ function savedDetail(notice: string | null, t: Dictionary): { text: string; from
   return detail ? { text: detail, fromServer: true } : fallback
 }
 
-function findingCount(result: Result): number {
-  return result.groups.reduce((total, group) => total + group.findings.length, 0)
+function counts(report: Report): Record<FindingType, number> {
+  return {
+    mauvais: report.findings.bad.length,
+    bon: report.findings.good.length,
+    action: report.findings.action.length,
+  }
 }
 
-// --- Band: what the analysis is, its counts, the way to each section ---------------------------
+// --- Band: what the analysis is, its counts, the way to each tab -------------------------------
 
 interface HeroProps {
   view: View
-  result: Result
+  report: Report
+  onTab: (tab: TabId) => void
 }
 
-export function ResultsHero({ view, result }: HeroProps) {
+export function ResultsHero({ view, report, onTab }: HeroProps) {
   const { t } = useT()
-  const error = result.error
-  const count = findingCount(result)
-  const title = error ? analysisError(error.code, error.message, t).title : headline(result.groups, t)
-  const saved = savedDetail(result.saved_notice, t)
+  const error = report.error
+  const count = findingCount(report)
+  const title = error ? analysisError(error.code, error.message, t).title : headline(counts(report), t)
+  const saved = savedDetail(report.savedNotice, t)
+  // A count of the band opens its tab and puts the focus on it, as the tab list would
+  const open = (tab: TabId) => {
+    onTab(tab)
+    document.getElementById(tabId(tab))?.focus()
+  }
   return (
     <div className="hero">
       <p className="hero__meta">
-        {result.saved && (
+        {report.saved && (
           <span>
             <strong>{t.results.savedTitle}</strong>{' '}
             <span lang={saved.fromServer ? 'fr' : undefined}>{saved.text}</span>. {t.results.savedTail}
           </span>
         )}
         <span>
-          {t.results.analysedDocument} <strong>{sourceLabel(view, result, t)}</strong>
+          {t.results.analysedDocument} <strong>{sourceLabel(view, report, t)}</strong>
         </span>
       </p>
       <h1 className="hero__title">{title}</h1>
       {error && count > 0 && (
-        <p className="hero__lead">{t.results.beforeStop} {headline(result.groups, t).toLowerCase()}</p>
+        <p className="hero__lead">{t.results.beforeStop} {headline(counts(report), t).toLowerCase()}</p>
       )}
       {(!error || count > 0) && (
         <ul className="toc" aria-label={t.results.tocLabel}>
-          {inReadingOrder(result.groups).map((group) => (
-            <li key={group.type}>
-              <a href={`#${sectionId(group.type)}`} className={`toc__link toc__link--${group.type}`}>
-                <b>{group.findings.length}</b> {sectionTitle(t, group.type)}
-              </a>
+          {TAB_ORDER.map((tab) => tab !== 'report' && (
+            <li key={tab}>
+              <button type="button" className={`toc__link toc__link--${KIND_TYPE[tab]}`} onClick={() => open(tab)}>
+                <b>{report.findings[tab].length}</b> {t.report.tab[tab]}
+              </button>
             </li>
           ))}
         </ul>
@@ -132,23 +145,23 @@ function ErrorPanel({ code, message, canRetry, onRetry, onPickSaved }: ErrorPane
 
 interface AlertProps {
   view: View
-  result: Result
+  report: Report
   canRetry: boolean
   onRetry: () => void
   onPickSaved: () => void
 }
 
 // Tool errors the agents got past are not alerts: they stay in « Technical details ».
-export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: AlertProps) {
+export function ResultsAlerts({ view, report, canRetry, onRetry, onPickSaved }: AlertProps) {
   const { t } = useT()
-  const error = result.error
+  const error = report.error
   return (
     <>
       {error && (
         <ErrorPanel key={view.elapsed_s} code={error.code} message={error.message} canRetry={canRetry}
           onRetry={onRetry} onPickSaved={onPickSaved} />
       )}
-      {!error && result.incomplete && (
+      {!error && report.incomplete && (
         <div className="notice notice--warning" role="status">
           <p className="notice__title">{t.results.partialTitle}</p>
           <p>{t.results.partialText}</p>
@@ -158,7 +171,7 @@ export function ResultsAlerts({ view, result, canRetry, onRetry, onPickSaved }: 
   )
 }
 
-// --- Body: the three sections, the synthesis, the trace ---------------------------------------
+// --- Body: the tabs, the limits, the trace -----------------------------------------------------
 
 // « Technical details » only with ?debug=1 in the address (support, technical demo).
 // Without it nothing is rendered: no block, no empty space, no mention.
@@ -166,24 +179,21 @@ function debugMode(): boolean {
   return new URLSearchParams(window.location.search).get('debug') === '1'
 }
 
-export function Results({ result }: { result: Result }) {
-  const { t } = useT()
-  const error = result.error
-  const count = findingCount(result)
+interface ResultsProps {
+  report: Report
+  // The result as received: the trace reads its own fields (same in v1 and v2)
+  result: AnyResult
+  tab: TabId
+  onTab: (tab: TabId) => void
+}
+
+export function Results({ report, result, tab, onTab }: ResultsProps) {
+  // Stopped before any finding: the error panel above says it all
+  const showTabs = !report.error || findingCount(report) > 0
   return (
     <>
-      {(!error || count > 0) && <Findings groups={result.groups} />}
-
-      {/* On error the answer is the error message itself, already shown above */}
-      {!error && (
-        <section className="synthesis" aria-labelledby="synthesis-title">
-          <h2 id="synthesis-title" className="section-title">{t.results.synthesis}</h2>
-          {/* English only: the summary below is written by the agents, in French */}
-          {t.app.contentNotice && <p className="muted small">{t.app.contentNotice}</p>}
-          <Answer text={result.answer} />
-        </section>
-      )}
-
+      {showTabs && <ReportTabs report={report} tab={tab} onTab={onTab} />}
+      <Limits limits={report.limits} />
       {debugMode() && <Trace result={result} />}
     </>
   )

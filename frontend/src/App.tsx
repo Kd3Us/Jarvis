@@ -9,6 +9,10 @@ import { Results, ResultsAlerts, ResultsHero } from './components/Results'
 import { Running, RunningHero } from './components/Running'
 import { Toolbar } from './components/Toolbar'
 import { Validation } from './components/Validation'
+import { loadFixtureView } from './dev/fixture'
+import { toReport } from './report/model'
+import { DEFAULT_TAB } from './report/tabs'
+import type { TabId } from './report/tabs'
 import type { View } from './types'
 
 const POLL_MS = 1000
@@ -49,13 +53,26 @@ export default function App() {
   // « New balance sheet »: back to the welcome screen. The server keeps the previous analysis,
   // it is simply no longer shown (reloading the page shows it again).
   const [home, setHome] = useState(false)
+  // Development only (?fixture=v2, dev/fixture.ts): the v2 fixture is shown without the API,
+  // every action is locked. Always false in a production build.
+  const [fixtureMode, setFixtureMode] = useState(false)
+  // The open tab of the report; back to the first one for each new analysis
+  const [tab, setTab] = useState<TabId>(DEFAULT_TAB)
   const savedInput = useRef<HTMLInputElement>(null)
   const previousStatus = useRef<View['status'] | null>(null)
 
   // First state: the API keeps the analysis, so a reload resumes where it was
   useEffect(() => {
     let cancelled = false
-    getView()
+    const first = async (): Promise<View> => {
+      const demo = await loadFixtureView()   // null unless « npm run dev » and ?fixture=v2
+      if (demo) {
+        setFixtureMode(true)
+        return demo
+      }
+      return getView()
+    }
+    first()
       .then((next) => !cancelled && setView(next))
       .catch((error) => !cancelled && setProblem(problemOf(error)))
     return () => {
@@ -96,10 +113,14 @@ export default function App() {
   }, [view])
 
   const running = view?.status === 'en_cours'
-  const locked = running || busy || chatBusy
+  const locked = running || busy || chatBusy || fixtureMode
   // On the welcome screen, act as if there were no result yet
   const result = home ? null : (view?.result ?? null)
-  const hasChat = view !== null && !running && result !== null
+  // v1 (API) or v2 (fixture) read into one display model; an unknown shape is an alert, not a crash
+  const outcome = result ? toReport(result) : null
+  const report = outcome?.ok ? outcome.report : null
+  const unknownFormat = outcome !== null && !outcome.ok
+  const hasChat = view !== null && !running && report !== null
 
   async function act(work: () => Promise<View>, onSuccess?: () => void): Promise<boolean> {
     setBusy(true)
@@ -126,6 +147,7 @@ export default function App() {
       setView(await startAnalysis(file))
       setHome(false)
       setVisas({})
+      setTab(DEFAULT_TAB)
       setChatKey((k) => k + 1)
       setChatOpen(false)   // the chat comes back with the results, closed
     } catch (error) {
@@ -147,6 +169,7 @@ export default function App() {
   const newConversation = () => {
     setHome(false)   // a loaded analysis is shown, even from the welcome screen
     setVisas({})
+    setTab(DEFAULT_TAB)
     setChatKey((k) => k + 1)
   }
 
@@ -173,8 +196,8 @@ export default function App() {
 
   let hero
   if (view && running) hero = <RunningHero view={view} />
-  else if (view && result) {
-    hero = <ResultsHero view={view} result={result} />
+  else if (view && report) {
+    hero = <ResultsHero view={view} report={report} onTab={setTab} />
   } else hero = <EmptyHero />
 
   return (
@@ -202,7 +225,7 @@ export default function App() {
               file={file}
               locked={locked}
               showPdf={!welcome}
-              canSave={!!result?.can_save && !running}
+              canSave={!!report?.canSave && !running && !fixtureMode}
               showHome={result !== null && !running}
               onHome={goHome}
               onFile={onFile}
@@ -225,6 +248,18 @@ export default function App() {
 
         <main className="note" id="contenu">
           <div className="alerts">
+            {fixtureMode && (
+              <div className="notice notice--warning" role="status">
+                <p className="notice__title">{t.app.fixtureTitle}</p>
+                <p>{t.app.fixtureText}</p>
+              </div>
+            )}
+            {unknownFormat && (
+              <div className="notice notice--error" role="alert">
+                <p className="notice__title">{t.app.problemTitle}</p>
+                <p>{t.errors.unknownFormat}</p>
+              </div>
+            )}
             {problemText && (
               <div className="notice notice--error" role="alert">
                 <p className="notice__title">{t.app.problemTitle}</p>
@@ -241,14 +276,16 @@ export default function App() {
                 {result && <p className="small">{t.app.previousResults}</p>}
               </div>
             )}
-            {view && !running && result && (
-              <ResultsAlerts view={view} result={result} canRetry={file !== null && !locked} onRetry={launch}
+            {view && !running && report && (
+              <ResultsAlerts view={view} report={report} canRetry={file !== null && !locked} onRetry={launch}
                 onPickSaved={() => savedInput.current?.click()} />
             )}
           </div>
           {view === null && !problem && <p className="muted">{t.app.connecting}</p>}
           {view && running && <Running view={view} />}
-          {view && !running && result && <Results result={result} />}
+          {view && !running && result && report && (
+            <Results report={report} result={result} tab={tab} onTab={setTab} />
+          )}
           {welcome && (
             <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch} />
           )}
@@ -260,7 +297,10 @@ export default function App() {
           </footer>
         </main>
 
-        {result && <Validation result={result} locked={locked} visas={visas} onDecide={onDecide} />}
+        {report && (
+          <Validation pending={report.pending} reportAvailable={report.reportAvailable} locked={locked}
+            visas={visas} onDecide={onDecide} />
+        )}
       </div>
 
       {/* 5. Chat: floating bubble at the bottom right, floating panel above it */}
@@ -268,7 +308,8 @@ export default function App() {
           that an analysis must be started first. The key changes when the results arrive: the chat
           is created again and reads its state again (it reads it only once, on mount). */}
       {/* After « New balance sheet », no chat about the analysis that was just left */}
-      {view !== null && !home && (
+      {/* No chat on the development fixture: there is no analysis on the server to talk about */}
+      {view !== null && !home && !fixtureMode && (
         <Chat key={hasChat ? `pret-${chatKey}` : 'attente'} disabled={running || busy} onBusy={setChatBusy}
           open={chatOpen} onOpenChange={setChatOpen} />
       )}

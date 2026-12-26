@@ -1,0 +1,26 @@
+{
+  // Tests of the pure modules (D13, UX-01): compiled by tsc into .test-build, run by `node --test`.
+  // No test dependency: Node's built-in runner, and the TypeScript already installed.
+  // Not referenced by tsconfig.json: `npm run build` does not compile the tests.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "module": "nodenext",
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+
+    /* « import … from '../src/x.ts' » becomes « '../src/x.js' » in the emitted code */
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "rootDir": ".",
+    "outDir": ".test-build",
+
+    /* Linting, as in tsconfig.app.json */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["tests"]
+}

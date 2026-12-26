@@ -1,7 +1,7 @@
 // Display helpers. Nothing here writes a sentence about the data: only counts and labels.
 
 import type { Dictionary } from './i18n/dictionary'
-import type { FindingGroup, FindingType } from './types'
+import type { FindingType } from './types'
 
 // « no strengths », « 1 strength », « 2 strengths » (nouns of the dictionary)
 export function countOf(type: FindingType, count: number, t: Dictionary): string {
@@ -18,20 +18,9 @@ export function plural(t: Dictionary, count: number, one: string, many: string):
 // Reading order of the screen: what needs attention first, then what is good, then what to do
 export const READING_ORDER: FindingType[] = ['mauvais', 'bon', 'action']
 
-export function inReadingOrder(groups: FindingGroup[]): FindingGroup[] {
-  return READING_ORDER.map((type) => groups.find((g) => g.type === type)).filter(
-    (g): g is FindingGroup => g !== undefined,
-  )
-}
-
-// Anchor of a section of findings (the summary of the band links to it)
-export const sectionId = (type: FindingType) => `constats-${type}`
-
 // « 3 points of concern, 2 strengths and 2 proposed actions. »
-export function headline(groups: FindingGroup[], t: Dictionary): string {
-  const parts = READING_ORDER.map((type) =>
-    countOf(type, groups.find((g) => g.type === type)?.findings.length ?? 0, t),
-  )
+export function headline(counts: Record<FindingType, number>, t: Dictionary): string {
+  const parts = READING_ORDER.map((type) => countOf(type, counts[type], t))
   const text = `${parts.slice(0, -1).join(', ')} ${t.format.and} ${parts[parts.length - 1]}.`
   return text[0].toUpperCase() + text.slice(1)
 }
