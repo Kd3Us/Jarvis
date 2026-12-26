@@ -144,14 +144,18 @@ def built(sheet, kind, indicator_id, texte):
 
 # Chiffres qui ne sont pas des chiffres de l'analyse : années, N-1, dates, codes NAF, identifiants
 # (CL-001, F7), ordinaux, identifiants d'indicateur. Tout autre chiffre du texte doit être couvert.
+# Une « année » (1900 à 2100) suivie d'une unité est un montant (« 2000 € », « 2050 k€ ») : à sourcer.
+_UNIT_AFTER = r"(?![ \u00a0\u202f]*(?:[kKM]?€|Md€|EUR|%|points?\b|pts?\b|jours?\b|j\b|millions?\b|milliers?\b))"
 _NOT_A_FIGURE = re.compile(
     r"\b(?:19|20)\d{2}-\d{2}-\d{2}\b"
     r"|\b\d{1,2}/\d{1,2}/(?:19|20)\d{2}\b"
     r"|\b\d{2}\.\d{2}[A-Z]\b"
     r"|\b[A-Z]{1,3}-?\d+\b"
-    r"|\b(?:19|20)\d{2}\b"
+    r"|\b(?:19\d{2}|20\d{2}|2100)\b" + _UNIT_AFTER +
     r"|\b\d+(?:er|re|e)\b"
     r"|\b[a-z_]+(?:\.[a-z0-9_]+)+\b"
+    # « Priorité 1 » : un numéro d'ordre, sauf si une unité suit (« priorité aux 3 clients » reste à couvrir)
+    r"|\b[Pp]riorit[ée][ \u00a0\u202f]+\d+\b" + _UNIT_AFTER
 )
 
 
@@ -218,6 +222,10 @@ SINGLE_NUMBERS = [
     ("Les créances représentent 79 jours de CA.", 79, "days", 0.5),
     ("Les créances représentent 79,06 jours de CA.", 79.06, "days", 0.005),
     ("Un ratio de liquidité de 1,50.", 1.5, None, 0.005),
+    # un nombre entre 1900 et 2100 suivi d'une unité est un montant, pas une année
+    ("Un achat de 2000 €.", 2000, "EUR", 0.5),
+    ("Un achat de 2050 k€.", 2050000, "EUR", 500),
+    ("Une remise de 1950 EUR.", 1950, "EUR", 0.5),
 ]
 
 
@@ -257,6 +265,28 @@ def test_a_range_gives_two_numbers_with_the_same_unit(sentence):
 ])
 def test_years_dates_codes_identifiers_and_ordinals_are_not_figures(sentence):
     assert text_numbers_module().find_numbers(sentence) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("sentence", [
+    "Priorité 1 — relancer les clients en retard.",
+    "Priorité 2 : réduire le stock.",
+    f"Priorité{NBSP}3 : renégocier les achats.",
+    "priorité 3 : faire relire l'analyse.",
+])
+def test_a_priority_number_is_an_order_number_not_a_figure(sentence):
+    assert text_numbers_module().find_numbers(sentence) == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("sentence", "expected"), [
+    ("Donner la priorité aux 3 clients en retard.", [(3, None)]),
+    ("Priorité 1 — réduire les achats de 12 000 €.", [(12000, "EUR")]),
+    ("Priorité 2 : ramener les créances sous 60 jours.", [(60, "days")]),
+])
+def test_numbers_around_a_priority_label_are_still_found(sentence, expected):
+    numbers = text_numbers_module().find_numbers(sentence)
+    assert [(n.value, n.unit) for n in numbers] == expected
 
 
 # --- 2. Comparaison au registre : arrondis, unités, signes ------------------------------------
@@ -392,6 +422,10 @@ NONE_SOURCE = {"type": "none", "reason": "aucune donnée"}
     (_item("Marge de 12 %.", [REVENUE], [{**GOOD_SOURCED, "text": "12 %", "start": 9, "end": 13}]), True),
     (_item("Marge de 12 %.", [NONE_SOURCE], [{**GOOD_NO_SOURCE, "text": "12 %", "start": 9, "end": 13}]), True),
     (_item("Exercice 2025, client CL-001.", [NONE_SOURCE], []), True),
+    (_item("Un achat de 2000 €.", [NONE_SOURCE], []), False),         # montant, pas une année
+    (_item("Un achat de 2050 k€.", [NONE_SOURCE], []), False),
+    (_item("Un achat de 2000 €.", [NONE_SOURCE],
+           [{**GOOD_NO_SOURCE, "text": "2000 €", "start": 12, "end": 18}]), True),
     (_item("Marge de 12 %.", [NONE_SOURCE], []), False),
     (_item("Marge de 12 %.", [REVENUE], [{**GOOD_SOURCED, "text": "12 %", "start": 9, "end": 13,
                                           "source_refs": []}]), False),
@@ -405,6 +439,41 @@ NONE_SOURCE = {"type": "none", "reason": "aucune donnée"}
 ])
 def test_the_done_check_fails_on_a_number_without_source_nor_marker(item, ok):
     assert (unsourced_numbers(item) == []) is ok
+
+
+_PRIORITY_AMOUNT = "Priorité 1 — réduire les achats de 12 000 €."
+_PRIORITY_AMOUNT_START = _PRIORITY_AMOUNT.index("12 000 €")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("item", "ok"), [
+    (_item("Priorité 1 — relancer les clients.", [NONE_SOURCE], []), True),
+    (_item("Priorité 2 : réduire le stock.", [NONE_SOURCE], []), True),
+    (_item("Donner la priorité aux 3 clients en retard.", [NONE_SOURCE], []), False),
+    (_item(_PRIORITY_AMOUNT, [NONE_SOURCE], []), False),
+    (_item(_PRIORITY_AMOUNT, [NONE_SOURCE],
+           [{**GOOD_NO_SOURCE, "text": "12 000 €", "start": _PRIORITY_AMOUNT_START,
+             "end": _PRIORITY_AMOUNT_START + len("12 000 €")}]), True),
+])
+def test_the_done_check_skips_priority_numbers_only(item, ok):
+    assert (unsourced_numbers(item) == []) is ok
+
+
+@pytest.mark.integration
+def test_done_priority_labels_of_synthese_actions_need_no_source(sheet):
+    bilan = built(sheet, "mauvais", RECEIVABLES_DAYS, "Les créances représentent 79 jours de CA.")
+    actions = [{"type": "action", "texte": "Priorité 1 — ramener les 79 jours de créances sous la médiane.",
+                "source": "constat bilan"},
+               {"type": "action", "texte": "Priorité 2 : faire relire l'analyse.", "source": "recommandation"}]
+    llm = RoutedFakeLLM([SYNTHESE_SPEC], orchestrator=[text("x")], synthese=[
+        record(*actions), tool_call("exporter_rapport", call_id="e1", format="markdown"), text("fin")])
+    state = RunState(findings=[bilan])
+    AgentTool(SYNTHESE_SPEC, llm, state).execute({"mission": "Synthétise"})
+    _bilan, first, second = v2(state.findings)
+    assert [(e["text"], e["status"]) for e in first["text_numbers"]] == [("79 jours", "sourced")]
+    assert second["text_numbers"] == []
+    assert [s["type"] for s in second["sources"]] == ["none"]
+    assert_every_number_sourced_or_marked([first, second])
 
 
 # --- 5. Bilan : constats calculés et actions ---------------------------------------------------
