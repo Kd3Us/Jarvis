@@ -13,7 +13,9 @@ A ``bon`` or ``mauvais`` finding must name an indicator computed by the code; a 
 or inconsistent indicator is refused (the code writes its limit). An ``action`` may target an
 indicator: it then shows that indicator's ``chiffre``, ``formule`` and ``source`` but carries
 no structured value (``ai`` in CTR-02). ``origin`` is deduced by ``Finding`` and ``id`` given
-by ``agents.findings_v2`` (DAT-09); typed CTR-02 ``sources`` are DAT-08.
+by ``agents.findings_v2`` (DAT-09). DAT-08: typed CTR-02 ``sources`` are set when the batch is
+recorded (``agents.finding_sources``); an action that quotes numbers then gets the v1 ``source`` of
+those numbers (``action_source``) instead of its indicator's.
 """
 
 from __future__ import annotations
@@ -84,6 +86,17 @@ def _source(result: IndicatorResult, document: str) -> str:
     return f"{document}, {NORMALIZED_SOURCE_SUFFIX} : {labels}"
 
 
+def action_source(document: str, labels: list[tuple[str, str | None, int]]) -> str:
+    """v1 source of an action that quotes numbers (DAT-08): the lines behind the numbers found, only.
+
+    ``labels``: (label, period, page) of each balance sheet line; empty when no number was found.
+    """
+    shown = ", ".join(f"{label} ({PERIOD_LABELS[period]}, p. {page})" if period in PERIOD_LABELS
+                      else f"{label} (p. {page})" for label, period, page in labels)
+    base = f"{document}, {NORMALIZED_SOURCE_SUFFIX}"
+    return f"{base} : {shown}" if shown else base
+
+
 def _computed(indicator_id: str, period: str, balance_sheet: dict[str, Any], blocked: Inputs) -> IndicatorResult:
     result = checked_compute(indicator_id, balance_sheet, period, blocked)
     if result.status != COMPUTED:
@@ -123,6 +136,7 @@ def indicator_findings_builder(balance_sheet: dict[str, Any], blocked: Inputs):
 
 __all__ = [
     "INDICATOR_FINDINGS_SCHEMA",
+    "action_source",
     "format_chiffre",
     "indicator_findings_builder",
 ]

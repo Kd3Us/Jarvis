@@ -10,7 +10,10 @@ from typing import Any
 
 from providers.base import LLMProvider, Usage
 
+from agents.calculator_tool import current_balance_sheet
 from agents.errors import ApprovalNotPendingError
+from agents.evidence import EVIDENCE_TOOLS, Evidence, record_tool_evidence
+from agents.finding_sources import attach_sources
 from agents.findings import (
     FICTITIOUS_MARKER,
     FICTITIOUS_SOURCE_PREFIX,
@@ -58,6 +61,8 @@ class RunState:
     ran never ended with a complete answer (max turns, cut answer, failure). An
     agent that failed and then succeeded when called again counts as done; its
     failure stays in the trace. ``agent_outcomes``: agent name -> succeeded once.
+    ``evidence`` (DAT-08): agent name -> register of the values the code produced or read
+    during its runs (``agents.evidence``), the only origin of the typed sources of its findings.
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -69,6 +74,7 @@ class RunState:
     usage_by_agent: dict[str, Usage] = field(default_factory=dict)
     calls_by_agent: dict[str, int] = field(default_factory=dict)
     agent_outcomes: dict[str, bool] = field(default_factory=dict)
+    evidence: dict[str, list[Evidence]] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -113,6 +119,9 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
             raise ValueError(FICTITIOUS_REFUSAL)
+        # DAT-08: typed sources from the register only, before the v1 « DONNÉES FICTIVES » prefix
+        attach_sources(new, state.evidence.setdefault(agent_name, []),
+                       balance_sheet=current_balance_sheet(), code_action_source=builder is not None)
         if fictitious_data:
             for finding in new:
                 if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
@@ -126,6 +135,27 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
         parameters=schema or FINDINGS_SCHEMA,
         func=record,
     )
+
+
+class _EvidenceTool(Tool):
+    """A tool whose successful results feed the register of evidence of the agent (DAT-08).
+
+    Same name, schema and behaviour as ``inner``: the model sees no difference.
+    """
+
+    def __init__(self, inner: Tool, register: list[Evidence]) -> None:
+        super().__init__(name=inner.name, description=inner.description, parameters=inner.parameters,
+                         requires_confirmation=inner.requires_confirmation)
+        self.inner = inner
+        self.register = register
+
+    def schema(self) -> dict:
+        return self.inner.schema()
+
+    def execute(self, arguments: dict) -> Any:
+        output = self.inner.execute(arguments)
+        record_tool_evidence(self.register, self.name, arguments, output)
+        return output
 
 
 class Agent:
@@ -189,8 +219,13 @@ class Agent:
         still run); the answer is the text sent with them, or a count.
         """
         registry = ToolRegistry()
+        register = state.evidence.setdefault(self.name, [])
         for tool_name in self.registry.names():
-            registry.register(self.registry.get(tool_name))
+            tool = self.registry.get(tool_name)
+            # only tools that read numbers, never one awaiting a human decision
+            if tool_name in EVIDENCE_TOOLS and not tool.requires_confirmation:
+                tool = _EvidenceTool(tool, register)
+            registry.register(tool)
         if self.record_findings:
             registry.register(_findings_tool(state, self.name, self.fictitious_data,
                                              self.findings_schema, self.findings_builder))

@@ -215,6 +215,32 @@
       ]
     },
 
+    "text_number": {
+      "description": "DAT-08, written by the code: one number of text, found at [start, end). sourced: source_refs are indexes in the finding's sources (never a none source). no_source or ambiguous: the explicit marker of a number without source, no reference, reason required. unit: percent, points (a gap between two percentages), days, an ISO 4217 code, or null when none is written; value has the multiplier applied (1,1 M€ is 1100000).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "start", "end", "value", "unit", "status", "source_refs", "reason"],
+      "properties": {
+        "text": { "$ref": "#/$defs/non_blank_string" },
+        "start": { "type": "integer", "minimum": 0 },
+        "end": { "type": "integer", "minimum": 1 },
+        "value": { "type": "number" },
+        "unit": {
+          "anyOf": [
+            { "type": "null" },
+            { "enum": ["percent", "points", "days"] },
+            { "type": "string", "pattern": "^[A-Z]{3}$" }
+          ]
+        },
+        "status": { "enum": ["sourced", "no_source", "ambiguous"] },
+        "source_refs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "uniqueItems": true },
+        "reason": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/non_blank_string" }] }
+      },
+      "if": { "properties": { "status": { "const": "sourced" } }, "required": ["status"] },
+      "then": { "properties": { "source_refs": { "minItems": 1 }, "reason": { "type": "null" } } },
+      "else": { "properties": { "source_refs": { "maxItems": 0 }, "reason": { "$ref": "#/$defs/non_blank_string" } } }
+    },
+
     "finding": {
       "description": "One finding. origin says where value and its inputs come from: extracted (read as is), computed (by the code), ai (no structured value at all).",
       "type": "object",
@@ -241,7 +267,8 @@
           "if": { "contains": { "type": "object", "required": ["type"], "properties": { "type": { "const": "none" } } } },
           "then": { "maxItems": 1 }
         },
-        "fictitious": { "type": "boolean" }
+        "fictitious": { "type": "boolean" },
+        "text_numbers": { "type": "array", "items": { "$ref": "#/$defs/text_number" } }
       },
       "allOf": [
         {

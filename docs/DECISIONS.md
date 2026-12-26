@@ -28,6 +28,7 @@ French, as in the code.
 | D19 | A specialist always records: last turn in final mode, 8 turns, revenue required, English words replaced |
 | D20 | Revenue N and « Limites » written by the code, trace behind `?debug=1` |
 | D23 | Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file |
+| D24 | A typed source for every number of a finding, checked by the code; `text_numbers` |
 
 ---
 
@@ -711,3 +712,75 @@ French, as in the code.
   positives: « 79 » vs 79,06, N-1 values, rounding; and the text would have to be blocked or
   rewritten); a separate field for the inconsistency limits (two lists for one CTR-02 array);
   recomputing on reload (not possible without the whole balance sheet).
+
+## D24. A typed source for every number of a finding, checked by the code; `text_numbers`
+
+- **Context**: D23 left typed `sources` and `inputs` to DAT-08, and kept the numbers the model writes
+  in `text` unchecked. A real run showed the cost: a Bilan action took the v1 `source` of its
+  indicator even when its text quoted other figures, so the amount of the purchases consumed was
+  attributed to the line of the operating income. The user must be able to find where every number
+  comes from, and no source may be invented or chosen by the model without a check by the code.
+- **Choice** (DAT-08):
+  - **register of evidence** ([evidence.py](../backend/agents/evidence.py), `RunState.evidence`, one
+    list per agent): only the values the code produced or read, each with its CTR-02 typed sources.
+    `calculer` with an indicator (results N and N-1, gap, inputs × `unit_multiplier`, recomputed with
+    the full labels, not the cut text sent to the model); `calculer` with a free formula only when
+    every operand is itself evidence or a neutral constant (100, 365, 360, 12); `lire_table` cells
+    (row key and column); numbers of the `rechercher_rag` excerpts (e-mail or note); sector ratios
+    (`data_date` = exercice, `retrieved_at` = day of reading); the existing findings the agent is
+    given (`value` and sourced numbers; never a fictitious finding for an agent on real data, since
+    it does not see them); the CA N added by the code; the indicator the Bilan builder computes.
+    The results of the tools are recorded by a wrapper of the tools in `Agent.run_result`: the
+    model sees the same tools and the same results;
+  - **numbers of the text** ([text_numbers.py](../backend/agents/text_numbers.py)): French formats,
+    signs, `%`, `points`, `jours`, `€` with `k€` / `M€` / `Md€`, ranges; years written alone (1900 to
+    2100, but « 2000 € » is an amount), dates, NAF codes, identifiers, ordinals and order numbers
+    right after « Priorité » (seen in a real run: « Priorité 1 », « Priorité 2 », « Priorité 3 ») are
+    not figures; « priorité aux 3 clients » and an amount after the label stay figures;
+  - **matching**: within half a unit of the last written digit, in absolute value, with a compatible
+    unit. Several matches: the entries of the finding's indicator, then an exact match over a
+    rounding; the same value is cited with all its sources; different values make the number
+    `ambiguous` and no source is chosen. No match: `no_source`, never the closest evidence;
+  - **`text_numbers`** (optional in `analysis_v2.schema.json`, `$defs/text_number`): one entry per
+    number with the indexes of its sources, or the explicit `no_source` / `ambiguous` marker and its
+    reason. CTR-02 allows `none` only alone and never for a structured value, so a per-finding
+    `sources` list cannot say « this number has no source » next to the others: the marker is per
+    number. A finding with an unsourced number is still recorded (no refusal loop, no extra call);
+  - **`sources`** ([finding_sources.py](../backend/agents/finding_sources.py)): inputs of the
+    structured value, then sources of the sourced numbers; a Bilan action without any number keeps
+    the inputs of its indicator; otherwise one `none` with its reason. A Synthèse action without
+    number: `none` (no new field, no prompt change);
+  - **v1 `source` of the Bilan actions** rewritten from the same evidence: the lines behind the
+    numbers found, never a number not found. Its readers checked (`is_fictitious`, `limits.py`,
+    `revenue.py`, the screen, the report, the API): nothing changes for them;
+  - **serialization and saved file**: `findings_v2` writes `inputs`, `sources`, `text_numbers`;
+    the `ctr02` block keeps `sources` and `text_numbers` (the register is gone at load time). A block
+    saved before DAT-08 loads, with the sources of the inputs or `none` and every number marked;
+    `Finding` refuses the combinations that do not hold together (`none` with another source or on a
+    structured value, unknown type, reference out of range, sourced number without source, number
+    without source and without reason, number not at its place).
+- **Reversal of D23**: D23 rejected checking the numbers of the text against `value` because of false
+  positives (« 79 » vs 79,06, N-1 values, rounding) and because the text would have to be blocked or
+  rewritten. D24 checks them, but differently: against every value of the register (N-1 included),
+  with the rounding of the written number as the only tolerance, and without ever blocking or
+  rewriting `text`: a number that does not match is marked, not refused. `origin` still qualifies
+  `value` only; `text_numbers` is what qualifies the numbers of the sentence.
+- **Guaranteed by the code (tested, `test_findings_sources.py`, written first)**: detection table
+  (formats, units, ranges, exclusions, amounts between 1900 and 2100); rounding and units; the four
+  cases of priority; schema of `text_number`; the « done » check (every digit of `text` covered by a
+  sourced number or an explicit marker, by a regex independent of the implementation) on the four
+  agents; the action of the real run; every source taken from the register; readers of the v1
+  source unchanged; saved file round trip, file saved before DAT-08, ten forged blocks each refused
+  for its own corruption.
+- **Limit**: a number written in words (« trois », « la moitié ») is not detected. A rounded number
+  can match a value it was not meant for when the register holds one close enough (« 46 » and an
+  unrelated 45,9); the indicator and exact-match priorities reduce it, ambiguity is shown only when
+  two different values match. Matching is in absolute value: « +12 % » matches −12. A free formula
+  using a number the model rounded itself is not evidence. Without a normalized balance sheet the
+  Bilan reads the PDF text (no page and label per number): its numbers are `no_source` until
+  INT-01. A reloaded `ctr02` block is trusted as in D23. No route serves CTR-02 yet.
+- **Alternatives rejected**: letting the model fill `sources` or name the findings it relies on
+  (a choice the code could only partly check); searching sums or differences of evidence the code
+  did not compute (false matches); a tolerance in percent (accepts « 80 » for 79,06); refusing a
+  finding with an unsourced number (refusal loops on the last turn, findings lost); rewriting the
+  text; `none` next to other sources (forbidden by CTR-02).

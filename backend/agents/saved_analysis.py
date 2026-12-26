@@ -11,6 +11,10 @@ block next to the v1 ``findings`` (whose entries do not change), aligned by posi
 is never saved: it is deduced again from the fields when the file is loaded. A file without the
 block (saved before DAT-09) loads with every finding ``ai`` and no structured limit; a block
 that does not hold together is refused like any invalid file.
+
+DAT-08: each finding of the block also keeps ``sources`` and ``text_numbers`` (the register of
+evidence does not exist any more at load time, they are never recomputed). A block saved before
+DAT-08 (without these two keys) still loads: ``agents.findings_v2`` derives them.
 """
 
 from __future__ import annotations
@@ -41,7 +45,10 @@ READABLE_FORMAT_NAMES = (FORMAT_NAME, LEGACY_FORMAT_NAME)
 FORMAT_VERSION = 1
 _REQUIRED_KEYS = ("format", "version", "saved_at", "answer", "findings", "trace", "pending", "usage", "llm_calls")
 CTR02_KEY = "ctr02"
-CTR02_FINDING_FIELDS: tuple[str, ...] = ("indicator_id", "period", "value", "formula_latex", "inputs", "assumptions")
+CTR02_FINDING_FIELDS: tuple[str, ...] = ("indicator_id", "period", "value", "formula_latex", "inputs", "assumptions",
+                                         "sources", "text_numbers")
+# Block written between DAT-09 and DAT-08: still read, never written
+_DAT09_FINDING_FIELDS = frozenset(CTR02_FINDING_FIELDS) - {"sources", "text_numbers"}
 _CTR02_BLOCK_KEYS = frozenset({"findings", "limits"})
 _LIMIT_KEYS = frozenset({"code", "text", "indicator_id", "fields"})
 INVALID_PREFIX = "analyse enregistrée invalide"
@@ -111,7 +118,7 @@ def _ctr02_findings(block: dict, count: int) -> list[dict[str, Any]]:
     if not isinstance(items, list) or len(items) != count:
         raise _invalid(f"le bloc {CTR02_KEY} doit avoir un objet par constat ({count})")
     for item in items:
-        if not isinstance(item, dict) or set(item) != set(CTR02_FINDING_FIELDS):
+        if not isinstance(item, dict) or set(item) not in (set(CTR02_FINDING_FIELDS), _DAT09_FINDING_FIELDS):
             raise _invalid(f"chaque constat du bloc {CTR02_KEY} a exactement les champs "
                            f"{', '.join(CTR02_FINDING_FIELDS)}")
     return items

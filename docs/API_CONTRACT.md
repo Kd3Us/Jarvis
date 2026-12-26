@@ -313,9 +313,12 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   `indicator_not_computable`), served by no route yet.
 - With a normalized balance sheet, the Bilan findings keep the v1 fields: `chiffre` (« 79,06
   jours »), `formule` (numeric formula in currency units) and `source` (document, year, labels
-  and pages) are written by the code from the indicator library, never by the model. In the
-  saved analysis file, the `findings` entries keep only these v1 fields; the CTR-02 fields are
-  in its `ctr02` block (see « Analysis (`result`) » in CTR-02).
+  and pages) are written by the code from the indicator library, never by the model. An action
+  that quotes numbers gets, since DAT-08, the `source` of the balance sheet lines behind the numbers
+  the code found (« bilan.pdf, bilan normalisé : Achats consommés de marchandises (N, p. 2) »),
+  never a number it did not find (« bilan.pdf, bilan normalisé » alone); an action without number
+  keeps the `source` of its indicator. In the saved analysis file, the `findings` entries keep only
+  these v1 fields; the CTR-02 fields are in its `ctr02` block (see « Analysis (`result`) » in CTR-02).
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 
@@ -482,6 +485,7 @@ changes.
 | `assumptions` | list of texts, may be empty | conventions behind `value` (base of days, HT/TTC, closing balance…) |
 | `sources` | list of typed sources, at least one | see « Sources » |
 | `fictitious` | boolean | `true` when at least one source is fictitious |
+| `text_numbers` | optional list | each number of `text` and its sources, or an explicit « no source » marker: see « Numbers of the text » |
 
 ### What `origin` means
 
@@ -509,10 +513,10 @@ written by a model; `origin` says where the structured number comes from:
   can never give it, nor a structured value. A free calculation of `calculer` (`origine:
   "adhoc"`) never fills `value`: a finding that quotes it is `ai`. The numbers the model writes
   in `text` are never checked by the code and never certified by `origin`.
-- `agents/findings_v2.py` serializes the findings as CTR-02 objects, **partially**: `id` (`F` +
-  position in recording order), `agent`, `kind`, `origin`, `text`, `indicator_id`, `value`,
-  `formula_latex`, `assumptions`, `fictitious`. Typed `sources` and `inputs` are DAT-08; no
-  route serves them yet.
+- `agents/findings_v2.py` serializes the findings as CTR-02 objects: `id` (`F` + position in
+  recording order), `agent`, `kind`, `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
+  `inputs`, `assumptions`, `sources`, `fictitious` and `text_numbers` (DAT-08). No route serves
+  them yet.
 
 ### Inputs
 
@@ -546,6 +550,50 @@ written by a model; `origin` says where the structured number comes from:
   finding of an agent in `fictitious_agents` is fictitious. `fictitious_agents` and
   `fictitious_notice` are unchanged. A screen shows a badge from `fictitious`; the report writes
   the « DONNÉES FICTIVES » mention itself.
+
+### Numbers of the text
+
+Since DAT-08 the code, never the model, checks every number written in `text` (D24). During each
+agent's run it keeps a **register of evidence**: the values the code produced or read, each with
+its typed sources (`agents/evidence.py`):
+
+| Origin | Values | Source |
+|---|---|---|
+| `calculer` with an indicator | result N and N-1, their gap, every input (× `unit_multiplier`) | `balance_sheet` of the inputs |
+| `calculer` with a free formula | its result, only when every operand is evidence (or 100, 365, 360, 12) | sources of the operands |
+| `lire_table` | every numeric cell | `internal`, locator `client_id CL-001, colonne part_ca_n_pct` |
+| `rechercher_rag` | the numbers of the excerpts | `internal`, locator `e-mail du 2025-10-20, client CL-001` |
+| `lire_reference_secteur` | every sector ratio | `external`, `data_date` = exercice, `retrieved_at` = day of reading |
+| existing findings given to the agent | `value` and the sourced numbers of their `text` | `finding` (never a fictitious finding for an agent on real data) |
+| CA N added by the code (Benchmark), indicator computed by the Bilan builder | the value and its inputs | `balance_sheet` |
+
+The numbers of `text` are found by `agents/text_numbers.py`: French formats (thousands separated by
+a space, U+00A0 or U+202F, decimal comma; a dot is a thousands separator only in repeated groups of
+three digits, `1.083` keeps both readings), signs, `%`, `points`, `jours`, `€` / `EUR` with `k€`,
+`M€`, `Md€`, `millions`. Ranges give their unit to both numbers. Years (1900 to 2100 written
+alone; « 2000 € » is an amount), dates, NAF codes, identifiers (`CL-001`, `F7`, `N-1`), ordinals,
+dotted identifiers and order numbers right after « Priorité » (« Priorité 1 — … »; « priorité aux
+3 clients » and an amount after the label stay figures) are not figures. Numbers written in words are not detected.
+
+A number matches an evidence when the gap stays within half a unit of its last written digit
+(« 79 » = 79,06, « 80 » does not; « 1,1 M€ » = 1 083 000), in absolute value (« baisse de 12 % » =
+−12), with a compatible unit (`%` only a percentage, `points` a percentage or a gap in points,
+`jours` days, `€` the currency; no written unit: any). When several evidences match: the entries of
+the finding's own indicator win; then an exact match wins over a rounding; the same value is cited
+with all its sources; different values make the number `ambiguous` and no source is chosen.
+
+`text_numbers` (`$defs/text_number`, optional in the schema, always written by the backend):
+`{text, start, end, value, unit, status, source_refs, reason}`. `status` `sourced`: `source_refs`
+are indexes in `sources` (never a `none`), `reason` is `null`. `no_source` or `ambiguous`: the
+explicit marker of a number without source, `source_refs` empty, `reason` required. A number never
+found is attributed to nothing: not in `sources`, not in the v1 `source`.
+
+`sources` of a finding: the sources of its inputs when it has a structured value, then those of
+its sourced numbers; without structured value, those of its sourced numbers, else (a Bilan action
+without any number) the inputs of the indicator it targets, else one `none` with its reason (« Constat
+sans chiffre », « Aucun chiffre du texte ne correspond à une donnée lue par le code »). A finding
+recorded without register (saved before DAT-08) gets the sources of its inputs or `none`, and every
+number `no_source`.
 
 ### Value
 
@@ -594,11 +642,15 @@ revenue without VAT). It is never worded as a payment behaviour (« les clients 
 The saved analysis file (`analyse_echo.json`) keeps format version 1 and its v1 `findings`
 entries unchanged. Since DAT-09 it also has a `ctr02` block: `findings`, one object per finding in
 the same order with exactly `indicator_id`, `period`, `value`, `formula_latex`, `inputs`,
-`assumptions` (never `origin`, deduced again at load time), and `limits`, the CTR-02 limits. A file
-without the block (saved before DAT-09) loads with every finding `ai` and no limit; a block that
-does not hold together (missing or unknown key, other count, value on an action, value without
-inputs, unknown limit code…) is refused like any invalid file (« Analyse enregistrée invalide :
-… », `400 invalid_saved`).
+`assumptions`, `sources` and `text_numbers` (DAT-08: the register of evidence is gone at load time,
+they are never recomputed; never `origin`, deduced again at load time), and `limits`, the CTR-02
+limits. A file without the block (saved before DAT-09) loads with every finding `ai` and no limit;
+a block without `sources` and `text_numbers` (saved before DAT-08) loads, the sources being derived
+as above. A block that does not hold together (missing or unknown key, other count, value on an
+action, value without inputs, unknown limit code, `none` with another source or on a structured
+value, unknown source type, a number reference out of range, a sourced number without source, a
+number without source and without reason, a number not at its place in the text…) is refused like
+any invalid file (« Analyse enregistrée invalide : … », `400 invalid_saved`).
 
 ## Breaking changes
 
