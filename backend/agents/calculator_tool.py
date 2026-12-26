@@ -18,9 +18,9 @@ The numeric ``formule`` of an indicator uses the amounts in currency units (prin
 ``unit_multiplier``), in the plain form the model used to send (``(A-B)/B*100`` for growth):
 ``agents/revenue.py`` keeps reading the CA N from the finding's ``formule``.
 
-For DAT-09 (not implemented here): an ``adhoc`` result has no place in CTR-02 ``origin``; it
-becomes ``origin: "ai"`` (``value``, ``formula_latex`` and ``inputs`` empty, the figure only in
-``text``), since its numbers were typed by the model, not read from sourced inputs.
+DAT-09: an ``adhoc`` result never fills a structured value, so a finding that quotes it is
+CTR-02 ``origin: "ai"`` (``Finding.origin``: ``value``, ``formula_latex`` and ``inputs`` empty, the
+figure only in ``text``), since its numbers were typed by the model, not read from sourced inputs.
 """
 
 from __future__ import annotations

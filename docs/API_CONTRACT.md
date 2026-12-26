@@ -308,11 +308,14 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   vérifier dans le bilan normalisé : … » (net income mismatch, a warning); one sentence per
   indicator the code could not compute (« Marge nette (N) non calculable : … »), or a single one
   when the unit of the amounts is not read. The JSON format is unchanged: these are sentences of
-  `answer`, the CTR-02 `limits` array is served by DAT-09.
+  `answer`. The same facts are also kept as CTR-02 limits in `AnalysisResult.limits` (DAT-09:
+  `balance_sheet_inconsistent` for each `error` inconsistency, without the cap of 5, then
+  `indicator_not_computable`), served by no route yet.
 - With a normalized balance sheet, the Bilan findings keep the v1 fields: `chiffre` (« 79,06
   jours »), `formule` (numeric formula in currency units) and `source` (document, year, labels
-  and pages) are written by the code from the indicator library, never by the model. The
-  saved analysis file keeps only these v1 fields.
+  and pages) are written by the code from the indicator library, never by the model. In the
+  saved analysis file, the `findings` entries keep only these v1 fields; the CTR-02 fields are
+  in its `ctr02` block (see « Analysis (`result`) » in CTR-02).
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 
@@ -500,6 +503,16 @@ written by a model; `origin` says where the structured number comes from:
 - `action` exists only for `ai`. Its `indicator_id` may name the indicator it targets.
 - The equalities the schema cannot express (value = input, input source listed in `sources`,
   recomputation) are checked by the contract test.
+- Backend (DAT-09): `origin` is not a field of a finding but a read-only property of
+  `agents.findings.Finding`, deduced from what the code filled (`value` + `formula_latex` +
+  inputs: `computed`; `value` + one input, no formula: `extracted`; no `value`: `ai`). The model
+  can never give it, nor a structured value. A free calculation of `calculer` (`origine:
+  "adhoc"`) never fills `value`: a finding that quotes it is `ai`. The numbers the model writes
+  in `text` are never checked by the code and never certified by `origin`.
+- `agents/findings_v2.py` serializes the findings as CTR-02 objects, **partially**: `id` (`F` +
+  position in recording order), `agent`, `kind`, `origin`, `text`, `indicator_id`, `value`,
+  `formula_latex`, `assumptions`, `fictitious`. Typed `sources` and `inputs` are DAT-08; no
+  route serves them yet.
 
 ### Inputs
 
@@ -573,12 +586,19 @@ revenue without VAT). It is never worded as a payment behaviour (« les clients 
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan normalisé : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |
 
-The saved analysis file (`analyse_echo.json`) is out of scope: its format does not change.
+The saved analysis file (`analyse_echo.json`) keeps format version 1 and its v1 `findings`
+entries unchanged. Since DAT-09 it also has a `ctr02` block: `findings`, one object per finding in
+the same order with exactly `indicator_id`, `period`, `value`, `formula_latex`, `inputs`,
+`assumptions` (never `origin`, deduced again at load time), and `limits`, the CTR-02 limits. A file
+without the block (saved before DAT-09) loads with every finding `ai` and no limit; a block that
+does not hold together (missing or unknown key, other count, value on an action, value without
+inputs, unknown limit code…) is refused like any invalid file (« Analyse enregistrée invalide :
+… », `400 invalid_saved`).
 
 ## Breaking changes
 

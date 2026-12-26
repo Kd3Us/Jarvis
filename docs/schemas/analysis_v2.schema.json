@@ -292,7 +292,7 @@
         "code": {
           "enum": [
             "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
-            "sector_year", "fictitious_data", "indicator_not_computable"
+            "sector_year", "fictitious_data", "indicator_not_computable", "balance_sheet_inconsistent"
           ]
         },
         "text": { "$ref": "#/$defs/non_blank_string" },

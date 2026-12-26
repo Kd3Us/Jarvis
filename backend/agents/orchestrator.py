@@ -54,6 +54,7 @@ from agents.limits import (
     AnalysisLimits,
     add_limits,
     fictitious_line,
+    inconsistency_limit,
 )
 from agents.loop import (
     MAX_TOOL_RESULT_CHARS,
@@ -466,6 +467,7 @@ class BalanceSheetCheck:
     invalid: bool = False
     inconsistencies: list[str] = field(default_factory=list)
     check_warnings: list[str] = field(default_factory=list)
+    inconsistency_limits: list[dict] = field(default_factory=list)   # CTR-02, DAT-09
 
 
 def check_balance_sheet(balance_sheet: dict | None) -> BalanceSheetCheck:
@@ -476,12 +478,14 @@ def check_balance_sheet(balance_sheet: dict | None) -> BalanceSheetCheck:
     if any(a["code"] == "SCHEMA_INVALID" for a in anomalies):
         log.warning("balance_sheet_invalid anomalies=%d", len(anomalies))
         return BalanceSheetCheck(invalid=True)
-    errors = [a["message"] for a in anomalies if a["severity"] == "error"]
+    error_anomalies = [a for a in anomalies if a["severity"] == "error"]
+    errors = [a["message"] for a in error_anomalies]
     warnings = [a["message"] for a in anomalies
                 if a["code"] == "IDENTITY_MISMATCH" and a["severity"] == "warning"]
     log.info("balance_sheet_checked errors=%d warnings=%d", len(errors), len(warnings))
     return BalanceSheetCheck(usable=balance_sheet, blocked=faulty_inputs(anomalies),
-                             inconsistencies=errors, check_warnings=warnings)
+                             inconsistencies=errors, check_warnings=warnings,
+                             inconsistency_limits=[inconsistency_limit(a) for a in error_anomalies])
 
 
 def run_analysis(
@@ -518,7 +522,8 @@ def run_analysis(
     means it is not used; the lines of a wrong identity are read by no indicator. A specialist
     with ``prompt_avec_bilan`` gets that prompt and records indicator findings filled by the
     code; the « Limites » list the inconsistencies and the indicators the code could not
-    compute (``AnalysisResult.limits`` keeps them as CTR-02 limits).
+    compute (``AnalysisResult.limits`` keeps them as CTR-02 limits: ``balance_sheet_inconsistent``
+    then ``indicator_not_computable``, DAT-09).
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
@@ -552,11 +557,13 @@ def run_analysis(
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
     structured_limits: list[dict] = []
     if not error_code:
-        structured_limits = _indicator_limits(state, specialists, checked)
+        indicator_limits_found = _indicator_limits(state, specialists, checked)
         # « Limites » written by the code from the real state, whatever the model wrote
         limits = _analysis_limits(state, specialists, orchestrator)
-        _add_balance_sheet_limits(limits, checked, structured_limits)
+        _add_balance_sheet_limits(limits, checked, indicator_limits_found)
         answer = add_limits(answer, limits)
+        # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09)
+        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found]
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",

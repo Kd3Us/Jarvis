@@ -12,8 +12,8 @@ With a normalized balance sheet (CTR-01), the model sends only ``type``, ``texte
 A ``bon`` or ``mauvais`` finding must name an indicator computed by the code; a not computable
 or inconsistent indicator is refused (the code writes its limit). An ``action`` may target an
 indicator: it then shows that indicator's ``chiffre``, ``formule`` and ``source`` but carries
-no structured value (``ai`` in CTR-02). Typed CTR-02 ``sources`` are DAT-08, ``id`` and
-``origin`` DAT-09.
+no structured value (``ai`` in CTR-02). ``origin`` is deduced by ``Finding`` and ``id`` given
+by ``agents.findings_v2`` (DAT-09); typed CTR-02 ``sources`` are DAT-08.
 """
 
 from __future__ import annotations
