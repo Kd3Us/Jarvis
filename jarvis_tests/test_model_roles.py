@@ -18,6 +18,7 @@ from fakes import FakeLLMProvider
 from providers.base import LLMResponse, ToolCall, Usage
 from providers.together_provider import TogetherLLMProvider
 from services.params import GenerationParams
+from test_agents_orchestrator import FINAL_ANSWER
 
 
 def tool_call(name, call_id="c1", **arguments):
@@ -62,7 +63,8 @@ def test_an_unknown_model_role_is_refused():
 def test_each_agent_runs_on_the_provider_of_its_role():
     providers = {
         "orchestrateur": FakeLLMProvider([tool_call("agent_chercheur", mission="m"),
-                                          tool_call("agent_redacteur", call_id="c2", mission="m"), text("Fin.")]),
+                                          tool_call("agent_redacteur", call_id="c2", mission="m"),
+                                          text(FINAL_ANSWER)]),
         "recherche": FakeLLMProvider([text("Rien trouvé.")]),
         "agents": FakeLLMProvider([text("Rien à dire.")]),
     }
@@ -73,9 +75,11 @@ def test_each_agent_runs_on_the_provider_of_its_role():
         return providers[role]
 
     unused = FakeLLMProvider([text("jamais")])
-    result = run_analysis("Analyse", unused, specialists=[spec("chercheur", "recherche"), spec("redacteur")],
+    # QUA-02: silent test specialists (constats_minimum 0) and three sections: no retry nor rewrite
+    result = run_analysis("Analyse", unused, specialists=[{**spec("chercheur", "recherche"), "constats_minimum": 0},
+                                                          {**spec("redacteur"), "constats_minimum": 0}],
                           llm_for_role=llm_for_role)
-    assert result.answer.startswith("Fin.")
+    assert result.answer.startswith(FINAL_ANSWER)
     assert unused.calls == []
     assert len(providers["recherche"].calls) == 1
     assert providers["recherche"].calls[0]["messages"][0]["content"] == "prompt chercheur"
@@ -85,8 +89,9 @@ def test_each_agent_runs_on_the_provider_of_its_role():
 
 @pytest.mark.integration
 def test_without_llm_for_role_every_agent_uses_the_same_provider():
-    llm = FakeLLMProvider([tool_call("agent_chercheur", mission="m"), text("Rien."), text("Fin.")])
-    run_analysis("Analyse", llm, specialists=[spec("chercheur", "recherche")])
+    llm = FakeLLMProvider([tool_call("agent_chercheur", mission="m"), text("Rien."), text(FINAL_ANSWER)])
+    # QUA-02: silence is complete for this specialist, three sections: no retry nor rewrite
+    run_analysis("Analyse", llm, specialists=[{**spec("chercheur", "recherche"), "constats_minimum": 0}])
     assert len(llm.calls) == 3
 
 

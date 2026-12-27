@@ -102,8 +102,11 @@ def user_message(call: dict) -> str:
 
 
 def relance_blocks(llm: RoutedFakeLLM, agent: str | None = None) -> list[str]:
+    """Blocks of the first call of each run (system + user only): a retry of several turns sends
+    the same user message at each of its calls and must count once."""
     calls = llm.calls if agent is None else llm.calls_of(agent)
-    return [block for call in calls for block in _RELANCE.findall(user_message(call))]
+    return [block for call in calls if len(call["messages"]) == 2
+            for block in _RELANCE.findall(user_message(call))]
 
 
 def rewrite_calls(llm: RoutedFakeLLM) -> list[dict]:
@@ -519,7 +522,7 @@ def test_a_failed_specialist_retry_never_puts_the_analysis_in_error(failure):
     assert [f.texte for f in result.findings] == [ACTION["texte"]]
     assert result.incomplete is True
     reason = runs_of(result.state, "synthese")[-1].reason
-    assert L.partial_agent_line("synthese", (ACTION_MISSING,), reason) in limits_part(result.answer)
+    assert L.partial_agent_line("synthese", (ACTION_MISSING,), reason, retried=True) in limits_part(result.answer)
     events = {(s.agent, s.tool): s.event for s in result.trace}
     assert events[(ORCHESTRATOR_NAME, "agent_synthese")] == "ok"
 
@@ -687,7 +690,7 @@ def test_an_agent_left_partial_is_named_once_not_among_the_silent_agents():
                         bilan=[text("rien")])
     result = run_analysis("Analyse", llm, specialists=specs)
     part = limits_part(result.answer)
-    assert L.partial_agent_line("bilan", (FINDINGS_MISSING,), NO_RECORD) in part
+    assert L.partial_agent_line("bilan", (FINDINGS_MISSING,), NO_RECORD, retried=True) in part
     assert L.SILENT_AGENTS_LINE.format(agents="bilan") not in part
     assert result.error_code == ""
 

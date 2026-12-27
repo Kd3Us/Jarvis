@@ -20,6 +20,7 @@ from agents.orchestrator import (
 )
 from test_agents_orchestrator import (
     BAD_MARGIN,
+    FINAL_ANSWER,
     GOOD_REVENUE,
     RoutedFakeLLM,
     export_tool,
@@ -163,7 +164,7 @@ def all_fictitious_run(exports=None):
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_interne", call_id="o1", mission="Analyse interne"),
         tool_call("agent_synthese", call_id="o2", mission="Synthèse"),
-        text("## Ce qui va bien\nAucun constat sourcé."),
+        text(FINAL_ANSWER),
     ], interne=[record(BAD_MARGIN)],
         synthese=[record(EMPTY_ACTION), tool_call("exporter_rapport", call_id="e1", format="markdown"), text("s")])
     return llm, run_analysis("Analyse", llm, specialists=specs)

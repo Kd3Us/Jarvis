@@ -53,6 +53,11 @@ def tool_results_of(call):
     return [m["content"] for m in call["messages"] if m["role"] == "tool"]
 
 
+def last_call_of_first_run(llm, agent):
+    """QUA-02: a retry starts again without tool results; read the first run."""
+    return [c for c in llm.calls_of(agent) if "<relance>" not in c["messages"][1]["content"]][-1]
+
+
 def analysis_specs(exports=None):
     bilan = {**spec("bilan", DOCUMENT_TOOLS)}
     synthese = {**spec("synthese", [export_tool(exports if exports is not None else [])]),
@@ -154,7 +159,7 @@ def test_every_part_read_by_the_agent_fits_the_tool_result_limit_without_silent_
     ])
     run_analysis(REQUEST, llm, specialists=specs, documents={"long.pdf": long_pdf()})
 
-    contents = tool_results_of(llm.calls_of("bilan")[-1])
+    contents = tool_results_of(last_call_of_first_run(llm, "bilan"))
     assert len(contents) == 2
     for content in contents:
         assert len(content) <= MAX_TOOL_RESULT_CHARS
@@ -175,7 +180,7 @@ def test_a_wrong_name_or_part_goes_back_to_the_model_with_what_exists():
     ])
     run_analysis(REQUEST, llm, specialists=specs, documents={"bilan.pdf": SAMPLE.read_bytes()})
 
-    unknown, out_of_range = tool_results_of(llm.calls_of("bilan")[-1])
+    unknown, out_of_range = tool_results_of(last_call_of_first_run(llm, "bilan"))
     assert "erreur" in unknown and "bilan.pdf" in unknown
     assert "erreur" in out_of_range and "1" in out_of_range
 

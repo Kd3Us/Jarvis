@@ -35,6 +35,7 @@ from providers.groq_provider import (
 )
 from test_agents_orchestrator import (
     BAD_MARGIN,
+    FINAL_ANSWER,
     GOOD_REVENUE,
     RoutedFakeLLM,
     export_tool,
@@ -250,7 +251,7 @@ def test_a_full_analysis_needs_one_call_less_per_specialist():
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_bilan", call_id="o1", mission="Bilan"),
         tool_call("agent_interne", call_id="o2", mission="Interne"),
-        text("fin"),
+        text(FINAL_ANSWER),
     ], bilan=[record(BAD_MARGIN), text("jamais demandé")], interne=[record(GOOD_REVENUE), text("jamais demandé")])
     result = run_analysis("Analyse", llm, specialists=specs)
 
@@ -368,7 +369,7 @@ def test_orchestrator_is_told_explicitly_which_actions_await_human_validation():
 @pytest.mark.integration
 def test_tokens_and_calls_are_counted_per_agent():
     specs = [spec("bilan", [margin_tool()])]
-    llm = RoutedFakeLLM(specs, orchestrator=[tool_call("agent_bilan", mission="m"), text("fin")],
+    llm = RoutedFakeLLM(specs, orchestrator=[tool_call("agent_bilan", mission="m"), text(FINAL_ANSWER)],
                         bilan=[tool_call("lire_marge", exercice="N"), record(BAD_MARGIN)])
     result = run_analysis("Analyse", llm, specialists=specs)
     state = result.state
