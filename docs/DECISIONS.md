@@ -1233,3 +1233,78 @@ French, as in the code.
   and a possible replacement of `SECTOR_YEAR_LINE`, which still reads the year in the source written by the
   model; the label of the band `*`; showing origin and date on screen; more classes or the full dataset
   (11 MB); a scheduled refresh; the wording of `DEMO.md`.
+
+## D33. Benchmark compares only the two margins, figures computed by the code, reserves written by the code
+
+- **Context**: BEN-04. The Benchmark (D17, D31, D32) compared margins and delays to the INPI-BCE sector
+  ratios with figures copied by the model from the Bilan findings and gaps computed with `calculer`; the
+  tool said « définitions INPI à vérifier (base HT ou TTC) ». Checked on 2026-12-27 in the official field
+  descriptions of the company-level dataset `ratios_inpi_bce` (data.economie.gouv.fr, API
+  `catalog/datasets/ratios_inpi_bce`, Licence Ouverte v2.0); line codes of the liasse fiscale checked on a
+  DGFiP copy of forms 2050-2053 (2013 edition: impots.gouv.fr was under maintenance):
+  - marge brute = FL - (FS + FT + FU + FV): « Chiffres d'affaires nets » minus purchases of goods, their
+    stock variation, purchases of raw materials and their stock variation (HT amounts of form 2052);
+  - résultat net = HN « Bénéfice ou perte » (DI when HN is missing);
+  - crédit clients = (BX + YS) x 360 / (FL + YY), else (BX + YS) x 360 / (FL x (1 + 20 %)): receivables
+    TTC with discounted bills, over a revenue TTC, **360** days;
+  - crédit fournisseurs = DX x 360 / (FS + FU + FW + YZ), else / ((FS + FU + FW) x (1 + 20 %)): payables
+    over **billed** purchases (no stock variation) TTC, 360 days;
+  - YS (effets portés à l'escompte), YY and YZ (VAT amounts) are on form 2058-C, which has a « T.V.A. »
+    block and an « Effets portés à l'escompte et non échus » line; the code-to-label link of these three
+    codes comes from a secondary notice (compta-online), not from the official form;
+  - the sector dataset `ratios_inpi_bce_sectors` describes **none** of its fields. That its four ratios
+    use the formulas of `ratios_inpi_bce` is a **deduction** (« déduction » in the
+    reserves: « formule sectorielle déduite ») from the field names (« Ratios sectoriels
+    issus des indicateurs financiers INPI/BCE »), and the division of the two margins by the revenue
+    (`part_ca_*`) is published nowhere.
+- **Choice**:
+  - **comparable with a reserve**: `marge_brute_pct` (the INPI also removes the consumed raw materials;
+    ours, `profitability.gross_margin_pct`, only the consumed goods: CTR-01 has no such line) and
+    `marge_nette_pct` (denominator of the sector ratio not published). **Never compared**: both delays
+    (ours are TTC over HT on 365 days, payables over consumed purchases). Table `COMPARABLE`,
+    `NOT_COMPARED`, `RESERVES` in [sector_comparison.py](../backend/agents/sector_comparison.py);
+  - **reserve written by the code**: every finding of the Benchmark names its `indicateur_secteur` (enum of
+    the two margins; a « bon » or « mauvais » without it, or on a delay, is refused) and the code appends
+    the reserve of that margin to its text, exactly once. Each reserve says the sector formula is
+    « déduite » of the company-level dataset and carries no number;
+  - **v1** (no normalized balance sheet, the real API path, INT-01 not wired): the real Benchmark tool is
+    built with `comparable_only=True` (as `load_copy` in D32: the default tool still returns the four
+    indicators) and returns the two margins only, with `definitions` « délais clients et fournisseurs non
+    comparés (INPI : bases TTC et 360 jours) ». The model still reads, compares and uses `calculer`; the
+    year of the data stays in the end of source added by the code (D32). `SECTOR_YEAR_LINE` is unchanged;
+  - **v2** (normalized balance sheet, SPEC `prompt_avec_bilan` and `constats_secteur`): the code computes
+    the company value (indicator library, DAT-05), the gap to the median (company - q50, in points), the
+    position in the quartiles (q25 and q75 belong to the inner intervals; no position without both) and
+    writes the line with the year: « 27,13 % contre une médiane de 25,00 % (exercice 2021), écart +2,13
+    points, entre la médiane et le 3e quartile ». No line when the median or the company value is missing.
+    The model sends only `type`, `texte`, `indicateur_secteur`; the code fills `chiffre`, `source` and the
+    typed sources (sector median, balance sheet lines). No `calculer` in this mode;
+  - **cost**: with a NAF code given by the code, the sector is read by the code before the model (journaled
+    like a call, kept as evidence) and the model gets the lines with `enregistrer_constats` as its only tool:
+    **one** model call instead of 2 to 3. **No** model call when there is no revenue N, no computable
+    margin, no source (nor copy), an absent class or no comparable line. Without a given NAF code, the
+    activity of the balance sheet is put in the task by the code: 2 calls instead of 3. The v2 prompt is
+    584 characters, the v1 prompt 921 (limit 950 unchanged);
+  - **absent class**: « Comparaison sectorielle non réalisée : classe NAF XXXX absente des ratios INPI. »,
+    CTR-02 code `sector_class_missing` added at the end of the list (after the codes of D32), from the
+    reading kept by the code (`RunState.sector_missing`), never for a failure of the source.
+- **Tests (written first, `test_benchmark_comparable.py`)**: comparability and reserves, quartile boundaries,
+  computed lines, tool in both modes, prompts, v1 and v2 findings, absent NAF code, stale data, source
+  failure with and without copy, absent class, company indicator missing or not computable, number of model
+  calls. Fake LLM, injected days.
+- **Existing tests changed, with the user's agreement**: their Benchmark findings compared the customer delay
+  without `indicateur_secteur`, now refused: `test_agent_benchmark.py`
+  (`test_benchmark_compares_with_the_real_source_copied_as_is`, now on the gross margin);
+  `test_sector_freshness.py` (five findings tests on the gross and net margins; the list of limit codes now
+  checked as a prefix); `test_findings_sources.py` (fixture `benchmark_run` on the gross margin; the revenue
+  test routes the « avec bilan » prompt of the Benchmark and checks that the revenue source is among the
+  sources).
+- **DEMO.md**: the voice-over now says only the two margins are compared and that 2021 is flagged as old;
+  the trace section names `indicateur_secteur`, the reserve, and the local copy that answers for 4669
+  without network.
+- **Limit**: the formulas of the sector dataset are deduced, not documented; the v1 model still copies the
+  company figures from the Bilan findings (only the indicator and the reserve are enforced); a v2 finding
+  carries no CTR-02 `value` (origin `ai` for its text, the line is in `chiffre`).
+- **Possible follow-up (not done)**: compare the delays after converting ours to the INPI method (VAT
+  **20 %** and 360 days, as the INPI does when the VAT line is missing), with a written reserve (rate
+  assumed, discounted bills and stock variation not available in CTR-01).

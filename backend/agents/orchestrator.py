@@ -24,8 +24,13 @@ from indicators.balance_sheet import document_value
 from providers.base import LLMProvider, Usage
 from services.error_translator import translate
 from services.params import DEFAULT_LIMITS
+from tools.sector_benchmark import (
+    DATA_INSTRUCTION,
+    NO_ACTIVITY_INSTRUCTION,
+    make_lire_activite_tool,
+)
 
-from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState, set_outcome
+from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState, evidence_tool, set_outcome
 from agents.calculator_tool import (
     any_indicator_computable,
     balance_sheet_available,
@@ -67,7 +72,12 @@ from agents.indicator_findings import (
     INDICATOR_FINDINGS_SCHEMA,
     indicator_findings_builder,
 )
-from agents.journal import ARGUMENTS_INVALID, ARGUMENTS_UNREADABLE, TOOL_EXCEPTION
+from agents.journal import (
+    ARGUMENTS_INVALID,
+    ARGUMENTS_UNREADABLE,
+    TOOL_EXCEPTION,
+    summarize_arguments,
+)
 from agents.language import replace_english_words
 from agents.limits import (
     BENCHMARK_AGENT,
@@ -76,10 +86,12 @@ from agents.limits import (
     AnalysisLimits,
     add_limits,
     analysis_sector_limits,
+    class_missing_limits,
     fictitious_line,
     inconsistency_limit,
 )
 from agents.loop import (
+    EVENT_ERROR,
     EVENT_OK,
     MAX_TOOL_RESULT_CHARS,
     PENDING_MESSAGE,
@@ -91,6 +103,16 @@ from agents.loop import (
 )
 from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
+from agents.sector_comparison import (
+    SECTOR_FIELD,
+    SECTOR_FINDINGS_SCHEMA,
+    SECTOR_V2_FINDINGS_SCHEMA,
+    any_margin_computable,
+    compare,
+    comparisons_for_model,
+    sector_findings_builder,
+    sector_v2_findings_builder,
+)
 from agents.sector_date import shorten_source
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
@@ -128,6 +150,12 @@ REVENUE_N_KEY = "ca_n_requis"
 # Optional SPEC key (BEN-01): True adds to the task the NAF code given by the code (typed by the
 # user or read in Sirene, agents/naf_choice.py), when there is one. Used by benchmark.
 NAF_KEY = "code_naf_requis"
+# Optional SPEC key (BEN-04): True for the Benchmark. Its findings name their indicateur_secteur (two
+# margins only) and the code appends the reserve of that indicator (agents/sector_comparison.py). With
+# prompt_avec_bilan and a normalized balance sheet, the code also computes the comparison lines, reads
+# the sector itself when the NAF code is given (one model call) and calls no model when nothing is
+# comparable.
+SECTOR_FINDINGS_KEY = "constats_secteur"
 # Optional SPEC key (DAT-07): system prompt used instead of system_prompt when the analysis has
 # a usable normalized balance sheet. The specialist then records indicator findings: the model
 # sends type, texte, indicator_id and period, the code fills the figures (agents/indicator_findings.py).
@@ -183,6 +211,18 @@ NO_INDICATOR_NOTICE = (
     "dis seulement pourquoi en une phrase. Les limites sont écrites par le code."
 )
 
+# BEN-04: blocks of the Benchmark task with a normalized balance sheet, and its answers without model call
+SECTOR_LINES_TAG = "comparaison_secteur"
+SECTOR_LINES_INSTRUCTION = ("Lignes calculées par le code (valeur, médiane, écart, quartile, année) : un constat "
+                            "au plus par ligne, avec son indicateur_secteur ; ne recalcule rien.")
+ACTIVITY_TAG = "activite_bilan"
+ACTIVITY_MISSING = "introuvable"
+SECTOR_SKIP_NO_REVENUE = "Comparaison sectorielle non réalisée : aucun chiffre d'affaires N dans le bilan normalisé."
+SECTOR_SKIP_NO_MARGIN = "Comparaison sectorielle non réalisée : aucune marge de l'entreprise n'est calculable."
+SECTOR_SKIP_UNAVAILABLE = "Comparaison sectorielle non réalisée : {reason}."
+SECTOR_SKIP_NO_LINE = "Comparaison sectorielle non réalisée : aucun ratio du secteur comparable."
+SECTOR_UNAVAILABLE_DEFAULT = "source sectorielle indisponible"
+
 # Size caps of the compact result sent back to the orchestrator
 _ANSWER_CHARS = 400
 _FINDING_TEXT_CHARS = 200
@@ -220,7 +260,8 @@ def validate_spec(spec: dict) -> None:
         raise ValueError(f"specialist name {spec['name']!r} must be snake_case")
     if not isinstance(spec["tools"], (list, tuple)):
         raise ValueError("specialist spec 'tools' must be a list of Tool")  # noqa: TRY004
-    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY, REVENUE_N_KEY, NAF_KEY):
+    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY, REVENUE_N_KEY, NAF_KEY,
+                SECTOR_FINDINGS_KEY):
         if key in spec and not isinstance(spec[key], bool):
             raise ValueError(f"specialist spec {key!r} must be True or False")
     if TOKEN_BUDGET_KEY in spec and not (
@@ -402,6 +443,9 @@ class AgentTool(Tool):
         # True when the last run of a prompt_avec_bilan specialist had no computable indicator
         self.no_indicator = False
         self._revenue: str | None = None
+        # BEN-04: Benchmark with a normalized balance sheet, and the sector result read by the code
+        self._sector_v2 = False
+        self._preread: dict | None = None
 
     def _token_budget(self) -> int | None:
         """The SPEC budget; PROVIDER_BUDGET -> the provider's limit, else REQUEST_TOKEN_LIMIT."""
@@ -430,10 +474,17 @@ class AgentTool(Tool):
         marks = _Marks(len(state.findings), len(state.pending), len(state.trace))
         outcome_before = state.agent_outcomes.get(name, False)
         shown: list[Finding] = []
-        task = self._task(mission, shown, first=True)
-        marks.evidence = len(self._register())
+        if self._sector_v2:
+            marks.evidence = len(self._register())   # the reading of the code belongs to this call
+            skip = self._prepare_sector()
+            if skip is not None:
+                return self._skip(skip)
+            task = self._task(mission, shown, first=True)
+        else:
+            task = self._task(mission, shown, first=True)
+            marks.evidence = len(self._register())
         try:
-            first = self._agent(self.max_turns, self._records, self.spec["tools"]).run_result(task, state)
+            first = self._agent(self.max_turns, self._records, self._tools()).run_result(task, state)
         except Exception as exc:
             error = translate(exc)
             self._end_run(1, None, marks, error.code.value, NOT_RETRYABLE)
@@ -468,9 +519,18 @@ class AgentTool(Tool):
         self._nothing_to_read = bool(self.spec.get(REQUIRES_FINDINGS_KEY, False)) and not _has_real_finding(self.state)
         self._balance_sheet = current_balance_sheet()
         indicator_mode = INDICATOR_PROMPT_KEY in self.spec and self._balance_sheet is not None
+        sector = bool(self.spec.get(SECTOR_FINDINGS_KEY, False))
+        self._sector_v2, self._preread = sector and indicator_mode, None
         self._prompt, self._schema, self._builder = self.spec["system_prompt"], None, None
         self.no_indicator = False
-        if indicator_mode:
+        if self._sector_v2:
+            self._prompt = self.spec[INDICATOR_PROMPT_KEY]
+            self._schema = SECTOR_V2_FINDINGS_SCHEMA
+            self._builder = sector_v2_findings_builder(self.state.sector_outputs, self._balance_sheet,
+                                                       current_blocked())
+        elif sector:
+            self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder()
+        elif indicator_mode:
             blocked = current_blocked()
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = INDICATOR_FINDINGS_SCHEMA
@@ -520,11 +580,95 @@ class AgentTool(Tool):
                 self.revenue_missing = self._revenue is None
                 if self._revenue is not None and self._balance_sheet is not None:
                     self._register().extend(revenue_evidence(self._balance_sheet))
-            task = f"{task}\n\n{revenue_notice(self._revenue)}"
+            if self._preread is None:   # BEN-04: the code already read the sector with it
+                task = f"{task}\n\n{revenue_notice(self._revenue)}"
         given = given_naf_code() if self.spec.get(NAF_KEY, False) else None
-        if given is not None:   # BEN-01: typed or Sirene code; none: the agent proposes one as before
+        if given is not None and self._preread is None:   # BEN-01: typed or Sirene code
             task = f"{task}\n\n{naf_notice(given.code)}"
+        if self._sector_v2:
+            block = self._sector_block(given is None)
+            task = f"{task}\n\n{block}" if block else task
         return task
+
+    # --- Benchmark with a normalized balance sheet (BEN-04) ----------------------------------
+
+    def _tools(self) -> list[Tool]:
+        """Tools of a run: the SPEC's; for the v2 Benchmark, only the sector reading, or none at all
+        when the code already read it (the findings tool is added by the agent)."""
+        if not self._sector_v2:
+            return list(self.spec["tools"])
+        if self._preread is not None:
+            return []
+        return [tool for tool in self.spec["tools"] if tool.name == SECTOR_TOOL_NAME]
+
+    def _prepare_sector(self) -> str | None:
+        """Before any model call: the answer when there is nothing to compare, else None. With a NAF
+        code given by the code, the sector is read here and kept in ``_preread``."""
+        revenue = revenue_from_balance_sheet(self._balance_sheet)
+        self.revenue_missing = revenue is None
+        if revenue is None:
+            return SECTOR_SKIP_NO_REVENUE
+        blocked = current_blocked()
+        if not any_margin_computable(self._balance_sheet, blocked):
+            self.no_indicator = True
+            return SECTOR_SKIP_NO_MARGIN
+        given = given_naf_code() if self.spec.get(NAF_KEY, False) else None
+        if given is None:
+            return None
+        output = self._read_sector(given.code, revenue)
+        if not isinstance(output, dict) or output.get("disponible") is not True:
+            reason = output.get("motif") if isinstance(output, dict) else None
+            return SECTOR_SKIP_UNAVAILABLE.format(
+                reason=reason if isinstance(reason, str) and reason else SECTOR_UNAVAILABLE_DEFAULT)
+        if not compare(output, self._balance_sheet, blocked):
+            return SECTOR_SKIP_NO_LINE
+        self._preread = output
+        return None
+
+    def _read_sector(self, code: str, revenue: str) -> object:
+        """The sector tool of the SPEC run by the code, journaled and kept as evidence like a call."""
+        name = self.spec["name"]
+        tool = next((t for t in self.spec["tools"] if t.name == SECTOR_TOOL_NAME), None)
+        if tool is None:
+            return None
+        arguments = {"code_naf": code, "chiffre_affaires_euros": float(revenue)}
+        start = time.perf_counter()
+        try:
+            output, event, error = evidence_tool(tool, self.state, name).execute(arguments), EVENT_OK, ""
+        except Exception as exc:  # noqa: BLE001 - journaled like a failed tool call, never raised
+            output, event, error = None, EVENT_ERROR, TOOL_EXCEPTION
+            log.warning("sector_read_failed agent=%s error=%s", name, type(exc).__name__)
+        duration = round((time.perf_counter() - start) * 1000)
+        self.state.trace.append(TraceStep(name, event, SECTOR_TOOL_NAME,
+                                          summarize_arguments(SECTOR_TOOL_NAME, arguments), duration, error))
+        available = isinstance(output, dict) and output.get("disponible") is True
+        log.info("sector_read_by_code agent=%s available=%s", name, available)
+        return output
+
+    def _sector_block(self, without_naf: bool) -> str:
+        """The comparison lines of the code, or (no NAF code given) the activity of the balance sheet."""
+        if self._preread is not None:
+            lines = comparisons_for_model(compare(self._preread, self._balance_sheet, current_blocked()))
+            body = "\n".join(f"{line[SECTOR_FIELD]} : {line['ligne']}" for line in lines)
+            return f"<{SECTOR_LINES_TAG}>\n{body}\n</{SECTOR_LINES_TAG}>\n{SECTOR_LINES_INSTRUCTION}"
+        if not without_naf:
+            return ""
+        try:
+            read = make_lire_activite_tool().func()
+        except LookupError:   # no document in the analysis
+            read = {"trouve": False}
+        if read.get("trouve") is True:
+            return f"<{ACTIVITY_TAG}>\n{_one_line(read['activite'])}\n</{ACTIVITY_TAG}>\n{DATA_INSTRUCTION}"
+        return f"<{ACTIVITY_TAG}>\n{ACTIVITY_MISSING}\n</{ACTIVITY_TAG}>\n{NO_ACTIVITY_INSTRUCTION}"
+
+    def _skip(self, answer: str) -> dict:
+        """Nothing to compare: no model call, a complete run without finding (BEN-04)."""
+        name = self.spec["name"]
+        self.state.agent_runs.append(AgentRun(name, 1, True, "", 0))
+        log.info("agent_run_end agent=%s attempt=1 stop_reason=- complete=True findings=0 missing=- "
+                 "model_calls=0", name)
+        set_outcome(self.state, name, True)
+        return compact_result(name, STATUS_DONE, answer, [])
 
     # --- criterion and retry (QUA-02) ------------------------------------------------------
 
@@ -588,7 +732,7 @@ class AgentTool(Tool):
         state, name = self.state, self.spec["name"]
         state.retries[name] = state.retries.get(name, 0) + 1
         log.info("agent_retry agent=%s reason=%s missing=%s", name, reason, codes_text(missing))
-        tools = [tool for tool in self.spec["tools"]
+        tools = [tool for tool in self._tools()
                  if not (tool.requires_confirmation and self._has_action(tool.name))]
         agent = self._agent(RETRY_MAX_TURNS, self._records and FINDINGS_MISSING in missing, tools,
                             skip_known_findings=True)
@@ -801,12 +945,13 @@ def run_analysis(
         if naf_choice is not None:
             limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
         limits.sector_reading = state.sector_readings.get(BENCHMARK_AGENT)
+        limits.sector_class_missing = state.sector_missing.get(BENCHMARK_AGENT)
         answer = add_limits(answer, limits)
         # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09),
-        # then the NAF choice (BEN-01), then the sector data (BEN-03)
+        # then the NAF choice (BEN-01), the absent NAF class (BEN-04), then the sector data (BEN-03)
         naf_limits = [dict(limit) for limit in naf_choice.limits] if naf_choice is not None else []
         structured_limits = [*checked.inconsistency_limits, *indicator_limits_found, *naf_limits,
-                             *analysis_sector_limits(limits)]
+                             *class_missing_limits(limits), *analysis_sector_limits(limits)]
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",

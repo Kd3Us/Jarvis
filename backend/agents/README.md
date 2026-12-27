@@ -327,6 +327,7 @@ and `synthese` (actions and export request). To change yours:
 | `donnees_fictives` | `False` | fictitious data guard (section 13) | `interne` |
 | `necessite_constats` | `False` | no non-fictitious finding: no `enregistrer_constats` tool (section 13) | `synthese` |
 | `ca_n_requis` | `False` | the code adds the revenue N to the task (section 15) | `benchmark` |
+| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin) and the code appends its reserve; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
 | `role_modele` | `"agents"` | model role: `agents`, `synthese` or `recherche` (`config.SPEC_MODEL_ROLES`) | `interne` (`recherche`), `synthese` (`synthese`) |
 | `budget_tokens` | none | forecast limit per request: a positive integer or `"fournisseur"` (section 5) | `interne`, `benchmark` |
 | `max_tokens` | provider's | 1 to 4096, normal calls, Groq only (section 5) | `interne` 1500, `benchmark` 1000 |
