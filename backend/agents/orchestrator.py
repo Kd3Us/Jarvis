@@ -70,10 +70,12 @@ from agents.indicator_findings import (
 from agents.journal import ARGUMENTS_INVALID, ARGUMENTS_UNREADABLE, TOOL_EXCEPTION
 from agents.language import replace_english_words
 from agents.limits import (
+    BENCHMARK_AGENT,
     INDICATORS_UNIT_LINE,
     NO_SYNTHESIS_LINE,
     AnalysisLimits,
     add_limits,
+    analysis_sector_limits,
     fictitious_line,
     inconsistency_limit,
 )
@@ -89,6 +91,7 @@ from agents.loop import (
 )
 from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
+from agents.sector_date import shorten_source
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
 
@@ -328,7 +331,7 @@ def compact_result(
     """
     shown = [
         {"type": f.type, "texte": _shorten(f.texte, _FINDING_TEXT_CHARS),
-         "source": _shorten(f.source, _FINDING_SOURCE_CHARS)}
+         "source": shorten_source(f.source, _FINDING_SOURCE_CHARS)}   # BEN-03: end of source kept whole
         for f in new_findings
     ]
     result = {
@@ -797,11 +800,13 @@ def run_analysis(
         _add_balance_sheet_limits(limits, checked, indicator_limits_found)
         if naf_choice is not None:
             limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
+        limits.sector_reading = state.sector_readings.get(BENCHMARK_AGENT)
         answer = add_limits(answer, limits)
         # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09),
-        # then the NAF choice (BEN-01)
+        # then the NAF choice (BEN-01), then the sector data (BEN-03)
         naf_limits = [dict(limit) for limit in naf_choice.limits] if naf_choice is not None else []
-        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found, *naf_limits]
+        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found, *naf_limits,
+                             *analysis_sector_limits(limits)]
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",

@@ -19,6 +19,7 @@ from tools.sector_benchmark import (
     make_lire_activite_tool,
     make_lire_reference_secteur_tool,
 )
+from tools.sector_copy import load_copy_rows
 
 from agents.calculator_tool import CALCULATOR_TOOL
 from agents.loop import PROVIDER_BUDGET
@@ -41,7 +42,7 @@ SPEC: dict = {
 <output_format>Termine par un résumé en français de 3 phrases maximum.</output_format>""",
     "tools": [
         make_lire_activite_tool(),
-        make_lire_reference_secteur_tool(),
+        make_lire_reference_secteur_tool(load_copy=load_copy_rows),   # BEN-03: local copy if the source fails
         CALCULATOR_TOOL,
     ],
     "donnees_fictives": False,  # real sector ratios (decision D17)

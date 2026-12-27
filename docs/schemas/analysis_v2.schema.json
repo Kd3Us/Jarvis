@@ -321,7 +321,7 @@
             "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
             "sector_year", "fictitious_data", "indicator_not_computable", "balance_sheet_inconsistent",
             "naf_user_input", "naf_sirene", "naf_not_rev2", "naf_lookup_failed", "siren_mismatch",
-            "fictitious_document"
+            "fictitious_document", "sector_data_stale", "sector_local_copy"
           ]
         },
         "text": { "$ref": "#/$defs/non_blank_string" },

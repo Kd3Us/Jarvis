@@ -16,6 +16,10 @@ stays only when the agent proposed the code (``naf_origin``).
 
 DAT-09: every ``error`` inconsistency is also a CTR-02 limit ``balance_sheet_inconsistent``
 (``inconsistency_limit``, kept in ``AnalysisResult.limits``, without the cap of the sentences).
+
+BEN-03 (D32): from the sector reading kept by the code (``sector_reading``, never the source written
+by the model), when the Benchmark recorded a finding: the local copy used, then data more than
+2 years before the year of the analysis. Each sentence is also a CTR-02 limit (``sector_limits``).
 """
 
 from __future__ import annotations
@@ -24,9 +28,12 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from tools.sector_benchmark import ORIGIN_LOCAL_COPY
+
 from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
 from agents.findings import Finding, is_fictitious
 from agents.naf_choice import NAF_LIMIT_CODES, ORIGIN_AGENT
+from agents.sector_date import SectorReading, french_day
 
 LIMITS_TITLE = "## Limites"
 BENCHMARK_AGENT = "benchmark"
@@ -47,6 +54,13 @@ NO_SYNTHESIS_LINE = "Synthèse non réalisée : aucune donnée sur l'entreprise 
 NAF_LINE = "Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel."
 SECTOR_YEAR_LINE = ("Ratios sectoriels de l'exercice {years} (le plus récent retenu dans la source) : "
                     "comparaison indicative.")
+# BEN-03
+SECTOR_STALE_LINE = ("Ratios sectoriels de l'exercice {year}, antérieurs de plus de 2 ans à l'année de l'analyse : "
+                     "comparaison à interpréter avec prudence.")
+SECTOR_COPY_LINE = ("Source sectorielle indisponible : ratios lus dans la copie locale du {date} "
+                    "(données réelles de data.economie.gouv.fr).")
+SECTOR_STALE_CODE = "sector_data_stale"
+SECTOR_COPY_CODE = "sector_local_copy"
 
 BALANCE_SHEET_INVALID_LINE = ("Bilan normalisé non conforme au schéma CTR-01 : il n'a pas été utilisé, "
                               "aucun indicateur n'a été calculé par le code.")
@@ -63,6 +77,7 @@ LIMIT_CODES: tuple[str, ...] = (
     "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
     "sector_year", "fictitious_data", NOT_COMPUTABLE_CODE, INCONSISTENCY_CODE,
     *NAF_LIMIT_CODES,   # BEN-01, added at the end
+    SECTOR_STALE_CODE, SECTOR_COPY_CODE,   # BEN-03, added at the end
 )
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
@@ -125,6 +140,8 @@ class AnalysisLimits:
     # NAF_LINE only when the agent proposed the code.
     naf_origin: str = ORIGIN_AGENT
     naf_lines: list[str] = field(default_factory=list)
+    # BEN-03: last successful sector reading of the Benchmark (RunState.sector_readings)
+    sector_reading: SectorReading | None = None
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -134,6 +151,23 @@ def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
 def _sector_years(findings: list[Finding]) -> list[str]:
     """Exercices of the sector ratios, read in the sources of the Benchmark findings."""
     return sorted({year for f in findings for year in _EXERCICE.findall(f.source)})
+
+
+def sector_limits(reading: SectorReading | None) -> list[dict[str, str]]:
+    """CTR-02 limits of a sector reading: local copy used, then stale data."""
+    if reading is None:
+        return []
+    found = []
+    if reading.origin == ORIGIN_LOCAL_COPY:
+        found.append({"code": SECTOR_COPY_CODE, "text": SECTOR_COPY_LINE.format(date=french_day(reading.retrieved_at))})
+    if reading.stale:
+        found.append({"code": SECTOR_STALE_CODE, "text": SECTOR_STALE_LINE.format(year=reading.data_year)})
+    return found
+
+
+def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
+    """``sector_limits`` of the analysis, only when the Benchmark recorded a (non fictitious) finding."""
+    return sector_limits(limits.sector_reading) if _benchmark_findings(limits.findings) else []
 
 
 def limits_sentences(limits: AnalysisLimits) -> list[str]:
@@ -159,6 +193,7 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
     years = _sector_years(benchmark)
     if years:
         sentences.append(SECTOR_YEAR_LINE.format(years=", ".join(years)))
+    sentences += [limit["text"] for limit in analysis_sector_limits(limits)]
     if limits.fictitious_agents:
         sentences.append(fictitious_line(limits.fictitious_agents))   # always the last line
     return sentences
@@ -214,10 +249,15 @@ __all__ = [
     "NOT_COMPUTABLE_CODE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
+    "SECTOR_COPY_CODE",
+    "SECTOR_COPY_LINE",
+    "SECTOR_STALE_CODE",
+    "SECTOR_STALE_LINE",
     "SECTOR_YEAR_LINE",
     "SILENT_AGENTS_LINE",
     "AnalysisLimits",
     "add_limits",
+    "analysis_sector_limits",
     "drop_model_limits",
     "fictitious_line",
     "inconsistency_limit",
@@ -225,4 +265,5 @@ __all__ = [
     "limits_sentences",
     "more_inconsistencies_line",
     "partial_agent_line",
+    "sector_limits",
 ]

@@ -10,7 +10,8 @@ register of an agent (``RunState.evidence[agent]``) is filled by the code only:
   neutral constant 100, 365, 360, 12): the sources are those of the operands;
 - ``lire_table``: every numeric cell, located by its row key and column;
 - ``rechercher_rag``: the numbers of the excerpts, located by their e-mail or note;
-- ``lire_reference_secteur``: every sector ratio, dated (exercice, day of reading);
+- ``lire_reference_secteur``: every sector ratio, dated (exercice, day of reading of the tool:
+  that of the local copy when it was used, BEN-03);
 - the existing findings the agent is given (``value`` and the sourced numbers of their text);
 - the CA N the code adds to the Benchmark task; the indicator the Bilan builder computes itself.
 
@@ -298,6 +299,16 @@ def rag_evidence(output: dict[str, Any]) -> list[Evidence]:
     return found
 
 
+def _day_of_reading(value: object) -> str:
+    """BEN-03: the day the tool read its rows (that of the local copy when it was used), else today."""
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            pass
+    return today().isoformat()
+
+
 def sector_evidence(output: dict[str, Any]) -> list[Evidence]:
     if output.get("disponible") is not True:
         return []
@@ -306,13 +317,14 @@ def sector_evidence(output: dict[str, Any]) -> list[Evidence]:
     if year is None:
         return []
     base = text.removeprefix(f"{SOURCE_NAME}, ")
+    retrieved_at = _day_of_reading(output.get("retrieved_at"))
     found = []
     for name, quantiles in output["indicateurs"].items():
         for quantile, value in quantiles.items():
             if _is_number(value) and name in INDICATORS:
                 source = {"type": "external", "provider": SECTOR_PROVIDER, "dataset": SECTOR_RATIOS_DATASET,
                           "locator": f"{base}, champ {INDICATORS[name]}_{quantile}", "data_date": year.group(1),
-                          "retrieved_at": today().isoformat(), "fictitious": False}
+                          "retrieved_at": retrieved_at, "fictitious": False}
                 found.append(Evidence(float(value), _suffix_unit(name), (source,)))
     return found
 
