@@ -448,7 +448,7 @@ Example (values shortened; field names and types are those of `backend/api.py`):
 
 Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) and
 `backend/api_session.py` (memory, one question at a time). Tested in
-`jarvis_tests/test_chat.py` and `jarvis_tests/test_api_chat.py`. Text only, no streaming.
+`jarvis_tests/test_chat.py` and `jarvis_tests/test_api_chat.py`. Text only; streamed on request (UX-08).
 
 ### ChatState (`GET /api/analysis/chat`)
 
@@ -506,6 +506,29 @@ except line break and tab. Response `200`:
 | 500 | `internal_error` | Unexpected server error, no stack trace |
 
 A failed question is not stored: the screen keeps it in the input field.
+
+### Streamed answer (UX-08)
+
+The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with server-sent events (`event:` and
+`data:` lines, the data in JSON). Implemented in `backend/chat_events.py`, `backend/agents/chat_stream.py` and the
+`complete_live` method of the providers. Tested in `jarvis_tests/test_chat_stream.py`.
+
+| Event | Data | Meaning |
+|---|---|---|
+| `delta` | `{"text": "La marge "}` | A piece of the answer, to add to the previous ones |
+| `restart` | `{"tools": ["calculer"]}` | Forget the pieces: they were not the answer. The model uses these tools (or `[]`: its call starts again) |
+| `done` | the `200` body above, plus `first_text_ms` (or `null`) and `total_ms` | The answer as it is stored. Always the last event of an answered question |
+| `error` | `{"code": "timeout", "message": "…"}` | Failure after the first event, with the codes above. Always the last event; nothing is stored |
+
+- **A failure before the first event is a normal HTTP error**, with the codes above: the response only starts with
+  the first event.
+- The pieces are a preview. The text of `done` replaces them: the code removes the spaces around it and adds the
+  sentence on fictitious data. The reasoning of the model is never sent.
+- **A dropped connection leaves nothing half done**: the question goes on without its reader, and the memory then holds
+  the whole answer, or nothing if it failed. Meanwhile `GET /api/analysis/chat` says `busy: true`: the client reads it
+  again until it is `false`.
+- A comment line (`: keep-alive`) is sent every 15 s of silence. With Groq the whole text comes in one piece.
+- Without this header the route answers in one JSON block, as before.
 
 ### Limits and guarantees
 
@@ -655,9 +678,8 @@ Response `200`:
 - **Text to split before `speak` (VOI-05)**: one call takes 5 000 characters at most. A chat answer
   that is not spoken can be longer (2 048 tokens, about 8 000 characters): the screen splits it
   (by paragraph or sentence) and calls `speak` once per part.
-- **Streamed chat needed by VOI-06**: sending the first sentence to speech « as soon as it is
-  generated » needs the chat answer as a stream. `POST /api/analysis/chat` answers in one block
-  today (no SSE); this contract does not prevent a streamed variant, which is VOI-06 work.
+- **Streamed chat for VOI-06**: sending the first sentence to speech « as soon as it is generated » uses the
+  streamed answer of the chat (UX-08), whose `restart` event says that a sentence was not the answer.
 
 ---
 

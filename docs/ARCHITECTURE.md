@@ -293,7 +293,7 @@ List to update with every fix.
   chat rereads a part. The text stays in the API memory until the next analysis, the loading
   of another one or the API stop. Nothing is written to disk by the application, but the
   content of the balance sheet leaves the computer. The demo data is fictitious.
-- **Chat**: no streaming; one conversation, shared by all tabs, lost when the API stops.
+- **Chat**: streamed on the React screen only (D44); one conversation, shared by all tabs, lost when the API stops.
   Sources and « fictif » mentions in the assistant's text: prompt only.
 - **The exclusion of fictitious findings from the final answer relies on the prompt** (section 5.2).
 - **The fictitious example** (`data/analyse_exemple_fictive.json`) is no longer offered by the

@@ -15,7 +15,7 @@ Internal message format (provider-neutral, converted by each adapter):
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -54,3 +54,12 @@ class LLMProvider(ABC):
 
     @abstractmethod
     def stream(self, messages: list[dict], params=None) -> Iterator[str]: ...
+
+    def complete_live(self, messages: list[dict], params=None, tools: list[dict] | None = None,
+                      on_text: Callable[[str | None], None] | None = None) -> LLMResponse:
+        """``complete``, and ``on_text`` gets each piece of the text as it arrives (UX-08). ``None`` means « forget
+        the pieces »: the call starts again. A provider that does not stream gives its text at once, here."""
+        response = self.complete(messages, params=params, tools=tools)
+        if on_text is not None and response.text:
+            on_text(response.text)
+        return response

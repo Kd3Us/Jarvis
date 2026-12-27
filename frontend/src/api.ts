@@ -3,6 +3,7 @@
 
 import type { CompanyProfile } from './company'
 import type { ChatReply, ChatState, View } from './types'
+import { voiceAnswersOn } from './voice/preference'
 
 export const REPORT_URL = '/api/analysis/report'
 export const SAVED_FILE_URL = '/api/analysis/saved-file'
@@ -28,6 +29,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, 'api_down', API_DOWN_MESSAGE)
   }
+  return readBody<T>(response)
+}
+
+// The JSON body, or the error it describes
+export async function readBody<T>(response: Response): Promise<T> {
   let body: unknown = null
   try {
     body = await response.json()
@@ -77,5 +83,8 @@ export const getChat = (): Promise<ChatState> => call<ChatState>('/api/analysis/
 
 export const askChat = (question: string): Promise<ChatReply> =>
   post<ChatReply>('/api/analysis/chat', { 'Content-Type': 'application/json' }, JSON.stringify({ question }))
+
+// The body of a question. `spoken` (CTR-04): the user listens to the answers, so they should be short
+export const askingBody = (question: string): string => JSON.stringify({ question, spoken: voiceAnswersOn() })
 
 export const resetChat = (): Promise<{ messages: [] }> => post<{ messages: [] }>('/api/analysis/chat/reset')

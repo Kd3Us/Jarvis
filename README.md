@@ -210,7 +210,7 @@ Notes:
 
 Once results are shown, the round « Interroger Echo » button (bottom right of the screen)
 opens a floating panel above it that answers written questions about the analysis (French,
-text only, no streaming). The panel is not modal: the note and the toolbar stay usable; below
+text only, streamed). The panel is not modal: the note and the toolbar stay usable; below
 600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
 draft and a pending question; an answer that arrives while it is closed is signalled on the
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished

@@ -7,7 +7,9 @@
 // The answers, the unavailability reason and some error messages come from the backend, in French.
 
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, askChat, getChat, resetChat } from '../api'
+import { ApiError, getChat, resetChat } from '../api'
+import { askChatLive, settledChat, STREAM_CUT, wasAnswered } from '../chatStream'
+import { withoutOpenFigure } from '../eventReader'
 import { chatError, UNEXPECTED_CODE } from '../errors'
 import { useT } from '../i18n/useT'
 import type { ChatMessage, ChatState } from '../types'
@@ -17,6 +19,13 @@ const QUOTA_WAIT_SECONDS = 60
 
 type Problem = { code: string; message: string }
 type Signal = 'answer' | 'error' | null
+
+// UX-08: the question being answered and what the model has written so far
+interface Live {
+  question: string
+  text: string
+  tools: string[]
+}
 
 function problemOf(error: unknown): Problem {
   if (error instanceof ApiError) return { code: error.code, message: error.message }
@@ -77,6 +86,8 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   const [state, setState] = useState<ChatState | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [live, setLive] = useState<Live | null>(null)
+  const [reconnecting, setReconnecting] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [quotaLeft, setQuotaLeft] = useState(0)
   const [signal, setSignal] = useState<Signal>(null)
@@ -85,6 +96,9 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   const tab = useRef<HTMLButtonElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const lastAnswer = useRef<HTMLLIElement>(null)
+  const liveAnswer = useRef<HTMLLIElement>(null)
+  const follow = useRef(true)   // until the user scrolls: the thread then stays where it is
+  const mounted = useRef(true)
   const openNow = useRef(open)
   const wasOpen = useRef(open)
 
@@ -117,13 +131,26 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     wasOpen.current = open
   }, [open])
 
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   // The thread shows the beginning of the last answer
   const messages = state?.messages
   useEffect(() => {
-    if (!open || !body.current) return
+    if (!open || !body.current || !follow.current) return
     const target = lastAnswer.current
     body.current.scrollTop = target ? Math.max(target.offsetTop - 12, 0) : body.current.scrollHeight
   }, [messages, open])
+
+  // Also while it is being written: its first line goes up to the top, then the text grows below
+  useEffect(() => {
+    if (!open || !live || !body.current || !liveAnswer.current || !follow.current) return
+    body.current.scrollTop = Math.max(liveAnswer.current.offsetTop - 12, 0)
+  }, [live, open])
 
   const openPanel = () => {
     setSignal(null)
@@ -140,10 +167,15 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     if (!canSend) return
     setSending(true)
     setProblem(null)
+    setLive({ question, text: '', tools: [] })
+    follow.current = true
     onBusy(true)
     let outcome: Signal = 'answer'
     try {
-      const reply = await askChat(question)
+      const reply = await askChatLive(question, {
+        onText: (piece) => setLive((now) => now && { ...now, text: now.text + piece, tools: [] }),
+        onRestart: (tools) => setLive((now) => now && { ...now, text: '', tools }),
+      }).catch((error: unknown) => recover(error, question))
       setState((current) => (current ? { ...current, messages: reply.messages } : current))
       setDraft('')   // only on success: a failed question stays in the field
     } catch (error) {
@@ -152,11 +184,23 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
       setProblem(next)
       if (next.code === 'rate_limited') setQuotaLeft(QUOTA_WAIT_SECONDS)
     } finally {
+      setLive(null)
+      setReconnecting(false)
       setSending(false)
       onBusy(false)   // the other buttons come back, even after an error
       if (openNow.current) window.setTimeout(() => field.current?.focus(), 0)
       else setSignal(outcome)   // answered while the panel was closed: the tab says so
     }
+  }
+
+  // A cut connection: Echo finishes the question alone. Its whole answer is read again, never the half received.
+  async function recover(error: unknown, asked: string): Promise<{ messages: ChatMessage[] }> {
+    if (!(error instanceof ApiError) || error.code !== STREAM_CUT) throw error
+    setReconnecting(true)
+    setLive({ question: asked, text: '', tools: [] })
+    const settled = await settledChat(() => mounted.current)
+    if (!settled || !wasAnswered(messages ?? [], settled.messages, asked)) throw error
+    return settled
   }
 
   async function startOver() {
@@ -170,6 +214,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     }
   }
 
+  const liveText = live ? withoutOpenFigure(live.text) : ''
   const lastAnswerIndex = messages ? messages.map((m) => m.role).lastIndexOf('assistant') : -1
   const tabStatus = sending ? t.chat.thinking : signal === 'answer' ? t.chat.ready
     : signal === 'error' ? t.chat.notHandled : null
@@ -237,7 +282,9 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
           </div>
         </header>
 
-        <div ref={body} className="chat-panel__body">
+        <div ref={body} className="chat-panel__body"
+          onWheel={() => { follow.current = false }}
+          onTouchMove={() => { follow.current = false }}>
           {state === null ? (
             problemText ? <p className="notice notice--error" role="alert" lang={problemLang}>{problemText.message}</p>
               : <p className="muted">{t.chat.loading}</p>
@@ -253,7 +300,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 <p className="chat-panel__note small">{t.chat.noPdfText}</p>
               )}
 
-              {state.messages.length === 0 && (
+              {state.messages.length === 0 && !live && (
                 <div className="chat-suggest">
                   <p className="small muted">{t.chat.suggested}</p>
                   <ul>
@@ -272,8 +319,8 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 </div>
               )}
 
-              {state.messages.length > 0 && (
-                <ol className="chat__thread" role="log" aria-label={t.chat.conversation}>
+              {(state.messages.length > 0 || live) && (
+                <ol className="chat__thread" role="log" aria-label={t.chat.conversation} aria-busy={live !== null}>
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
@@ -288,6 +335,25 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                       )}
                     </li>
                   ))}
+                  {/* UX-08: plain text like the others. aria-busy: read aloud once, when it is complete */}
+                  {live && (
+                    <>
+                      <li className="chat__message chat__message--user">
+                        <p className="visually-hidden">{t.chat.you}</p>
+                        <p className="chat__text">{live.question}</p>
+                      </li>
+                      <li ref={liveAnswer} className="chat__message chat__message--assistant">
+                        <p className="visually-hidden">Echo</p>
+                        {liveText.trim() ? <Answer text={liveText} /> : (
+                          <p className="answer chat__writing">
+                            {live.tools.some((tool) => tool in t.chat.toolLabel)
+                              ? `${t.chat.working}${live.tools.flatMap((tool) => t.chat.toolLabel[tool] ?? []).join(', ')}…`
+                              : '…'}
+                          </p>
+                        )}
+                      </li>
+                    </>
+                  )}
                 </ol>
               )}
             </>
@@ -297,9 +363,9 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
         {state?.available && (
           <footer className="chat-panel__foot">
             <div aria-live="polite">
-              {sending && (
+              {sending && !liveText.trim() && (
                 <div className="notice chat__waiting" role="status">
-                  <p className="notice__title">{t.chat.thinking}</p>
+                  <p className="notice__title">{reconnecting ? t.chat.reconnecting : t.chat.thinking}</p>
                   <p className="small">{t.chat.waitNote}</p>
                 </div>
               )}

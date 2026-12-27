@@ -54,6 +54,7 @@ from agents.chat import (
     chat_rate_limit_message,
     check_question,
 )
+from agents.chat_stream import ChatListener, LiveLLM
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
@@ -88,6 +89,7 @@ from api_session import (
     NoAnalysis,
     SheetReader,
 )
+from chat_events import event_response, wants_events
 from config import tts_voice, voice_stub_enabled
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -594,7 +596,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     def chat_state() -> dict[str, Any]:
         return {**session.chat_snapshot(), "max_chars": MAX_QUESTION_CHARS}
 
-    def answer(question: str, spoken: bool) -> dict[str, Any]:
+    def answer(question: str, spoken: bool, listener: ChatListener | None = None) -> dict[str, Any]:
         """Runs in a worker thread: one question, read-only, never resent. ``spoken`` is only
         returned (CTR-04); the prompt variant of a spoken question is VOI-04."""
         result, documents = session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
@@ -604,6 +606,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
                 log.warning("chat_setup_failed error=%s", type(exc).__name__)
                 raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+            if listener is not None:   # UX-08: the words are also given as they come
+                llm = LiveLLM(llm, listener)
             try:
                 reply = answer_question(question, result, llm, session.memory, documents)
             except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
@@ -616,8 +620,13 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         return {"answer": messages[-1], "messages": messages,
                 "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens, "spoken": spoken}
 
-    @app.post("/api/analysis/chat")
-    async def ask(request: Request) -> dict[str, Any]:
+    def event_error(exc: Exception) -> dict[str, Any]:
+        """UX-08: a failure once the words have started. Same code and message as without streaming."""
+        error = exc if isinstance(exc, ApiError) else ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
+        return {"code": error.code, "message": error.message}
+
+    @app.post("/api/analysis/chat", response_model=None)
+    async def ask(request: Request) -> dict[str, Any] | Response:
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", 'Envoyez la question en JSON : {"question": "…"}.')
         data = await read_body(request, MAX_CHAT_BYTES, "Message trop lourd : 8 Ko au plus.")
@@ -634,6 +643,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         spoken = body.get("spoken", False)
         if not isinstance(spoken, bool):
             raise ApiError(400, "invalid_request", "Requête invalide : « spoken » doit valoir true ou false.")
+        if wants_events(request):
+            return await event_response(lambda listener: answer(question, spoken, listener), event_error)
         return await run_in_threadpool(answer, question, spoken)
 
     @app.post("/api/analysis/chat/reset")
