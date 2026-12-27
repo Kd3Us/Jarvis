@@ -2,15 +2,20 @@
 // badge. The detail panel (UX-03, FindingDetail.tsx) opens on a click, in a native <details>:
 // keyboard and screen readers handle it. In the sentence, the numbers the code could not attach to
 // a source (DAT-08) are marked, with a text for screen readers; the panel lists them with a reason.
+// UX-10: a finding on a DAT-04 indicator first shows its plain label and explanation (interface
+// texts, no button), then the sentence of the analysis, whose technical terms open the glossary.
 
 import { useState } from 'react'
 import { plural } from '../format'
+import { indicatorTexts } from '../i18n/indicators'
 import { useT } from '../i18n/useT'
 import { segmentText } from '../report/detail'
+import { findGlossaryTerms } from '../report/glossary'
 import { formatFigure } from '../report/format'
 import { KIND_TYPE } from '../report/model'
 import type { ReportFinding, ReportKind } from '../report/model'
 import { FindingDetail } from './FindingDetail'
+import { GlossaryRange } from './Glossary'
 
 function FictiveBadge() {
   const { t } = useT()
@@ -24,21 +29,28 @@ function FictiveBadge() {
 
 // v1 figures and sources, and every text of a finding, come from the backend in French: lang="fr".
 // v2 values are formatted by the screen, in the current language.
+// The glossary terms are found on the whole sentence, then shown in its text parts: a term is
+// never cut by a mark, and only its first occurrence is a button.
 function Sentence({ finding }: { finding: ReportFinding }) {
   const { t, lang } = useT()
+  const matches = findGlossaryTerms(finding.text, 'fr')
+  const segments = segmentText(finding.text, finding.textNumbers)
+  // Where each segment starts in the sentence (the segments follow each other, nothing left out)
+  const starts = segments.map((_, i) => segments.slice(0, i).reduce((sum, previous) => sum + previous.text.length, 0))
   return (
     <span lang="fr">
-      {segmentText(finding.text, finding.textNumbers).map((segment, i) =>
-        segment.kind === 'text' ? (
-          segment.text
+      {segments.map((segment, i) => {
+        const from = starts[i]
+        return segment.kind === 'text' ? (
+          <GlossaryRange key={i} text={finding.text} matches={matches} from={from} to={from + segment.text.length} />
         ) : (
           <mark key={i} className={`finding__unverified finding__unverified--${segment.number.status}`}>
             {segment.text}
             {/* Interface text, in the current language, inside a French sentence */}
             <span className="visually-hidden" lang={lang}> ({t.detail.status[segment.number.status]})</span>
           </mark>
-        ),
-      )}
+        )
+      })}
     </span>
   )
 }
@@ -48,6 +60,7 @@ function FindingItem({ finding }: { finding: ReportFinding }) {
   const figure = finding.figure
   // KaTeX is loaded only once the panel has been opened
   const [open, setOpen] = useState(false)
+  const plain = indicatorTexts(finding.indicatorId, lang)
   return (
     <li className="finding">
       <div className="finding__figure">
@@ -61,6 +74,12 @@ function FindingItem({ finding }: { finding: ReportFinding }) {
         )}
       </div>
       <div className="finding__body">
+        {plain && (
+          <>
+            <p className="finding__label">{plain.label}</p>
+            <p className="finding__explanation">{plain.explanation}</p>
+          </>
+        )}
         <p className="finding__text">
           {finding.fictitious && <FictiveBadge />}
           <Sentence finding={finding} />

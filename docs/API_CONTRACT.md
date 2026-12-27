@@ -324,12 +324,13 @@ Example (values shortened; field names and types are those of `backend/api.py`):
     {"type": "bon", "title": "Bon", "findings": [
       {"texte": "…", "source": "bilan.pdf, partie 1/1, compte de résultat",
        "source_affichee": "bilan.pdf, partie 1/1, compte de résultat", "chiffre": "19,05 %",
-       "formule": "(5000000-4200000)/4200000*100", "agent": "bilan", "fictive": false}
+       "formule": "(5000000-4200000)/4200000*100", "agent": "bilan", "fictive": false,
+       "indicator_id": "growth.revenue_yoy_pct"}
     ]},
     {"type": "mauvais", "title": "Mauvais", "findings": [
       {"texte": "…", "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — crm_clients.csv",
        "source_affichee": "crm_clients.csv", "chiffre": null, "formule": null,
-       "agent": "interne", "fictive": true}
+       "agent": "interne", "fictive": true, "indicator_id": null}
     ]},
     {"type": "action", "title": "À faire", "findings": []}
   ],
@@ -351,14 +352,16 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   absent when nothing applies or after an error.
 - With a normalized balance sheet given to `run_analysis` (DAT-07; no route passes one until
   INT-01), « Limites » can also say, before the Benchmark sentences: the balance sheet does not
-  follow CTR-01 and was not used; « Incohérence du bilan normalisé : … » (the `error` anomalies
+  follow CTR-01 and was not used; « Incohérence du bilan : … » (the `error` anomalies
   of `extraction/validation.py`, at most 5, then « Et N autres incohérences … »); « Point à
-  vérifier dans le bilan normalisé : … » (net income mismatch, a warning); one sentence per
+  vérifier dans le bilan : … » (net income mismatch, a warning); one sentence per
   indicator the code could not compute (« Marge nette (N) non calculable : … »), or a single one
   when the unit of the amounts is not read. The JSON format is unchanged: these are sentences of
   `answer`. The same facts are also kept as CTR-02 limits in `AnalysisResult.limits` (DAT-09:
   `balance_sheet_inconsistent` for each `error` inconsistency, without the cap of 5, then
-  `indicator_not_computable`), served by no route yet.
+  `indicator_not_computable`), served by no route yet. The text of a limit cites no internal
+  identifier (UX-10, D35): a balance sheet line has its everyday French name (« résultat net » (N)),
+  its CTR-01 path stays in `fields`.
 - With a normalized balance sheet, the Bilan findings keep the v1 fields: `chiffre` (« 79,06
   jours »), `formule` (numeric formula in currency units) and `source` (document, year, labels
   and pages) are written by the code from the indicator library, never by the model. An action
@@ -371,6 +374,11 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   `?debug=1` in its address (« Détails techniques »).
 
 - `groups` is always the three groups, in this order. `texte` and `source` are never cut.
+- `indicator_id` (UX-10, optional, added after the seven fields above, which do not change): the id of
+  the DAT-04 indicator the finding is about (an action: the one it targets), or `null` when the
+  finding is about no indicator (Benchmark, internal data, free formula). An older API or saved file
+  may not send it: the screen then reads `null`. The React screen uses it only to show the plain
+  label, explanation and detail of its dictionary (`frontend/src/i18n/indicators.ts`).
 - `fictive` marks a finding of an agent on demo data. `source` keeps the full
   `DONNÉES FICTIVES …` prefix; `source_affichee` is the same source without it, for a
   screen that shows a badge instead. The report keeps the prefix.
@@ -861,7 +869,7 @@ receivables at constant revenue; no VAT correction (rate unknown), said by the l
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); BEN-03 (D32, added at the end of the list, after those of the NAF choice): `sector_local_copy` (sector ratios read in the local copy of real data because the source failed, with the day of the copy), `sector_data_stale` (sector exercice more than 2 years before the year of the analysis); BEN-04 (D33, added at the end of the list, after those of BEN-03): `sector_class_missing` (the NAF class is absent from the INPI sector ratios, so no sector comparison: « Comparaison sectorielle non réalisée : classe NAF XXXX absente des ratios INPI. »); `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan normalisé : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); BEN-03 (D32, added at the end of the list, after those of the NAF choice): `sector_local_copy` (sector ratios read in the local copy of real data because the source failed, with the day of the copy), `sector_data_stale` (sector exercice more than 2 years before the year of the analysis); BEN-04 (D33, added at the end of the list, after those of BEN-03): `sector_class_missing` (the NAF class is absent from the INPI sector ratios, so no sector comparison: « Comparaison sectorielle non réalisée : classe NAF XXXX absente des ratios INPI. »); `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |

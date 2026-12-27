@@ -68,11 +68,11 @@ SECTOR_COPY_CODE = "sector_local_copy"
 SECTOR_CLASS_MISSING_LINE = "Comparaison sectorielle non réalisée : classe NAF {naf} absente des ratios INPI."
 SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
 
-BALANCE_SHEET_INVALID_LINE = ("Bilan normalisé non conforme au schéma CTR-01 : il n'a pas été utilisé, "
-                              "aucun indicateur n'a été calculé par le code.")
-INCONSISTENCY_PREFIX = "Incohérence du bilan normalisé : "
-CHECK_WARNING_PREFIX = "Point à vérifier dans le bilan normalisé : "
-INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bilan normalisé n'est pas lue "
+BALANCE_SHEET_INVALID_LINE = ("Les données lues dans le bilan n'ont pas la forme attendue : elles n'ont pas "
+                              "été utilisées, aucun indicateur n'a été calculé par le code.")
+INCONSISTENCY_PREFIX = "Incohérence du bilan : "
+CHECK_WARNING_PREFIX = "Point à vérifier dans le bilan : "
+INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bilan n'est pas lue "
                         "avec certitude, aucun montant ne peut servir à un calcul.")
 MAX_INCONSISTENCY_LINES = 5
 
@@ -111,7 +111,7 @@ def partial_agent_line(agent: str, missing: tuple[str, ...] | list[str], reason:
 
 def more_inconsistencies_line(count: int) -> str:
     """Sentence for the inconsistencies left out after ``MAX_INCONSISTENCY_LINES``."""
-    return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan normalisé."
+    return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan."
 
 
 def inconsistency_limit(anomaly: dict[str, Any]) -> dict[str, Any]:

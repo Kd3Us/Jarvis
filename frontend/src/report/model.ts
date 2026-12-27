@@ -28,6 +28,8 @@ export type SourceRef = { type: 'text'; text: string } | SourceV2
 export interface ReportFinding {
   id: string
   agent: string
+  // UX-10: the indicator whose plain texts the card shows; null: none (v1 without the field)
+  indicatorId: string | null
   text: string
   figure: Figure | null
   // v1: free text written by the model; v2: raw LaTeX
@@ -128,6 +130,9 @@ export function splitLimits(answer: string): { synthesis: string; limits: string
 
 const emptyFindings = (): Record<ReportKind, ReportFinding[]> => ({ bad: [], good: [], action: [] })
 
+// A non-empty text, else null (absent, null, or a wrong type from an older or broken payload)
+const indicatorIdOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
+
 function common(raw: Result | ResultV2) {
   return {
     reportAvailable: raw.report_available === true,
@@ -154,6 +159,7 @@ function fromV1(raw: Result): Report {
       findings[kind].push({
         id: `${kind}-${i + 1}`,
         agent: finding.agent,
+        indicatorId: indicatorIdOf(finding.indicator_id),
         text: finding.texte,
         figure: finding.chiffre ? { kind: 'text', text: finding.chiffre } : null,
         formula: finding.formule,
@@ -193,6 +199,7 @@ function findingOfV2(finding: FindingV2): ReportFinding {
   return {
     id: finding.id,
     agent: finding.agent,
+    indicatorId: indicatorIdOf(finding.indicator_id),
     text: finding.text,
     figure: finding.value ? { kind: 'value', number: finding.value.number, unit: finding.value.unit } : null,
     formula: finding.formula_latex,

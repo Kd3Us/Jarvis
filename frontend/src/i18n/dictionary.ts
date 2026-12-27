@@ -5,6 +5,8 @@
 import type { ReportKind } from '../report/model.ts'
 import type { TabId } from '../report/tabs.ts'
 import type { FindingType } from '../types.ts'
+import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
+import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
 
 export type Lang = 'fr' | 'en'
 
@@ -268,6 +270,13 @@ const fr = {
     status: { no_source: 'sans source', ambiguous: 'ambigu' },
     notChecked: 'Contrôle des chiffres non disponible pour cette analyse',
     agent: 'Agent',
+  },
+  // UX-10: plain label, explanation (card) and detail (panel) of each DAT-04 indicator
+  indicators: FR_INDICATORS,
+  // UX-10: the definitions shown when a technical term is activated
+  glossary: {
+    terms: FR_GLOSSARY,
+    separator: ' : ',
   },
   answer: {
     empty: 'Pas de synthèse.',
@@ -606,6 +615,11 @@ const en: Dictionary = {
     status: { no_source: 'no source', ambiguous: 'ambiguous' },
     notChecked: 'Figure check not available for this analysis',
     agent: 'Agent',
+  },
+  indicators: EN_INDICATORS,
+  glossary: {
+    terms: EN_GLOSSARY,
+    separator: ': ',
   },
   answer: {
     empty: 'No summary.',

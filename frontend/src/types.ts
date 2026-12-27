@@ -13,6 +13,9 @@ export interface Finding {
   formule: string | null
   agent: string
   fictive: boolean
+  // UX-10: the DAT-04 indicator of the finding (an action: the one it targets), or null.
+  // Absent from an older API or saved file.
+  indicator_id?: string | null
 }
 
 export interface FindingGroup {

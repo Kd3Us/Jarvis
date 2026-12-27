@@ -26,13 +26,9 @@ from indicators import REGISTRY, IndicatorResult
 from indicators.balance_sheet import PERIODS
 from indicators.base import COMPUTED
 
-from agents.calculator_tool import (
-    Inputs,
-    checked_compute,
-    indicator_limit,
-    numeric_formula,
-)
+from agents.calculator_tool import Inputs, checked_compute, numeric_formula
 from agents.findings import FINDING_TYPES, Finding
+from agents.limit_causes import technical_cause
 
 ACTION = "action"
 PERIOD_LABELS = {"n": "N", "n_minus_1": "N-1"}
@@ -100,8 +96,7 @@ def action_source(document: str, labels: list[tuple[str, str | None, int]]) -> s
 def _computed(indicator_id: str, period: str, balance_sheet: dict[str, Any], blocked: Inputs) -> IndicatorResult:
     result = checked_compute(indicator_id, balance_sheet, period, blocked)
     if result.status != COMPUTED:
-        text = indicator_limit(result)["text"]
-        cause = text.split(" non calculable : ", 1)[-1]
+        cause = f"{technical_cause(result.reason or '')}."
         raise ValueError(NOT_COMPUTABLE_REFUSAL.format(indicator_id=indicator_id, period=period, cause=cause))
     return result
 
