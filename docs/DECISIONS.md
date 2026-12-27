@@ -1004,7 +1004,7 @@ French, as in the code.
     `501 not_implemented` before the body is read: never a fake transcription.
   - Provider errors use the chat mapping (`translate()`): 429 `rate_limited`, 504 `timeout`,
     503 `provider_unavailable`, 502 `provider_error`; plus `422 audio_too_long`.
-  - `spoken` (boolean) on `POST /api/analysis/chat`, only returned; the prompt variant is VOI-04.
+  - `spoken` (boolean) on `POST /api/analysis/chat`, returned, and chooses the prompt since VOI-04 (D42).
 - **Guaranteed by the code (tested, `test_api_voice.py`)**: 501 without stub, even for an audio
   over 10 MB; stub never bypassed by an injected provider; lying types refused before any provider
   call; both lying WAV headers; no audio, transcription, text or base64 in the logs, even when the

@@ -60,6 +60,7 @@ CHAT_TEMPERATURE = 0.2
 CHAT_MAX_RETRIES = 2   # retries of the provider (Groq SDK, Together provider); never a resent question
 CHAT_PARAMS = GenerationParams.from_request({"max_tokens": CHAT_MAX_TOKENS, "temperature": CHAT_TEMPERATURE})
 CHAT_PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "chat.md"
+SPOKEN_PROMPT_PATH = CHAT_PROMPT_PATH.with_name("chat_spoken.md")
 
 TRUNCATION_NOTICE = (
     "[résultat tronqué à 2 500 caractères : la fin manque, demande une partie précise "
@@ -252,8 +253,10 @@ def build_chat_context(result: AnalysisResult, document_readable: bool) -> str:
     return "\n".join(lines)
 
 
-def load_chat_prompt() -> str:
-    return CHAT_PROMPT_PATH.read_text(encoding="utf-8")
+def load_chat_prompt(spoken: bool = False) -> str:
+    """``spoken`` (VOI-04): the same prompt, followed by the rules of an answer that is listened to."""
+    prompt = CHAT_PROMPT_PATH.read_text(encoding="utf-8")
+    return f"{prompt.rstrip()}\n\n{SPOKEN_PROMPT_PATH.read_text(encoding='utf-8')}" if spoken else prompt
 
 
 # --- memory -----------------------------------------------------------------------------------
@@ -372,13 +375,15 @@ def answer_question(
     memory: ChatMemory,
     documents: list[Document] | None = None,
     rag_tool: Tool | None = None,
+    spoken: bool = False,
 ) -> ChatAnswer:
-    """Answer one question about ``result``. Raises what the provider raises (nothing stored then)."""
+    """Answer one question about ``result``. Raises what the provider raises (nothing stored then).
+    ``spoken``: a short answer to be read aloud, for this question only (VOI-04)."""
     question = check_question(question)
     documents = list(documents or [])
     readable = bool(documents)
     messages = [
-        {"role": "system", "content": load_chat_prompt()},
+        {"role": "system", "content": load_chat_prompt(spoken)},
         {"role": "user", "content": build_chat_context(result, readable)},
         *memory.messages_for_model(),
         {"role": "user", "content": question},
