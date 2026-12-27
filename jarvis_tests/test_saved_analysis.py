@@ -21,7 +21,9 @@ ANSWER = "## Ce qui va bien\n- CA en hausse (source).\n## Ce qui va mal\n- Marge
 
 
 def successful_analysis(exports):
-    specs = [spec("bilan"), {**spec("synthese", [export_tool(exports)]), "continuer_apres_constats": True}]
+    # QUA-02: the synthese of this test only asks for the export (constats_minimum 0)
+    specs = [spec("bilan"), {**spec("synthese", [export_tool(exports)]), "continuer_apres_constats": True,
+                             "constats_minimum": 0}]
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_bilan", call_id="o1", mission="Bilan"),
         tool_call("agent_synthese", call_id="o2", mission="Synthèse"),

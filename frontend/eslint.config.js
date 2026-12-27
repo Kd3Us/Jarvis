@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', '.test-build']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -17,6 +17,13 @@ export default defineConfig([
     ],
     languageOptions: {
       globals: globals.browser,
+    },
+  },
+  // Tests run by `node --test` and Vitest (npm test): Node globals
+  {
+    files: ['tests/**/*.{ts,tsx}'],
+    languageOptions: {
+      globals: globals.node,
     },
   },
 ])

@@ -18,6 +18,8 @@ Rules:
 
 - Text from the model, the PDF or a saved file is rendered as plain text only: no
   `dangerouslySetInnerHTML`, no link or image built from it.
+  The LaTeX formulas of v2 findings are rendered by KaTeX with `katex.render()`, which builds DOM
+  nodes, `trust: false` (UX-03, D27); `tests/unit/no-raw-html.test.ts` checks the rule.
 - Fonts come from `@fontsource` (bundled): nothing is loaded from the Internet at run time.
 - Good / bad / to do never rely on color alone: sign (+, −, box) and word.
 - Light theme only: the screen is shown on a video projector.

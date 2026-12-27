@@ -103,3 +103,34 @@ courant avant impôt), `income_tax` (Impôt sur les bénéfices), `net_income` (
 
 `jsonschema` (in `backend/requirements-dev.txt`) is used through `Draft202012Validator`.
 The date format is enforced by a `pattern`, so it is checked without a format checker.
+
+## Consistency checks (DAT-02)
+
+`extraction.validation.validate(sheet)` returns a list of anomalies
+`{code, severity, field, period, check, message}` (message in French). It only reads the
+document and never raises. Not wired into the agents, the API nor the extraction yet (DAT-07).
+
+| `code` | `severity` | When |
+|---|---|---|
+| `SCHEMA_INVALID` | error | The document does not follow the schema. Nothing else is checked. |
+| `IDENTITY_MISMATCH` | error (warning for `net_income`) | An accounting identity is off by more than the tolerance. |
+| `IDENTITY_UNVERIFIABLE` | info | A term is `missing`, `ambiguous` or not finite: the identity cannot be checked. |
+| `NEGATIVE_AMOUNT` | error | Rule 4, on `reported` amounts (candidates are not checked). |
+| `NON_FINITE_AMOUNT` | error | NaN or infinity. |
+| `UNIT_MULTIPLIER_NOT_REPORTED` | warning | Rule 2. |
+| `N_MINUS_1_ABSENT` | warning | Every N-1 amount is `missing`; the N-1 checks are skipped. |
+
+The 14 identities (stable id in `check`), for N and N-1: total fixed assets, total current
+assets, total assets, total equity, total liabilities, total equity and liabilities, assets =
+equity and liabilities, total operating income, total operating expenses, operating income,
+financial result, income before tax, net income, balance sheet `net_income_for_year` = income
+statement `net_income`.
+
+- **Tolerance**: 0.5 × the number of printed amounts in the identity, in the printed unit
+  (not multiplied by `unit_multiplier`): each printed amount may be rounded by up to half a
+  unit. From 1 (two-amount equalities) to 3 (five-line sums).
+- **Never 0**: a `missing` or `ambiguous` term makes the identity unverifiable, which is not a
+  mismatch.
+- **Limit**: CTR-01 has no exceptional result nor employee profit-sharing line. A real
+  statement that has them breaks `net_income = income_before_tax − income_tax`: that mismatch
+  is therefore a warning whose message says so.

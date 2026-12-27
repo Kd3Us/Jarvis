@@ -27,6 +27,15 @@ French, as in the code.
 | D18 | Together AI as default provider, one model per role, streamed calls |
 | D19 | A specialist always records: last turn in final mode, 8 turns, revenue required, English words replaced |
 | D20 | Revenue N and « Limites » written by the code, trace behind `?debug=1` |
+| D23 | Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file |
+| D24 | A typed source for every number of a finding, checked by the code; `text_numbers` |
+| D25 | Receivables days named as an aggregate, cash effect computed by the code |
+| D26 | Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency |
+| D27 | Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom) |
+| D28 | Execution journal: summarized arguments, attempt and error code |
+| D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
+| D31 | NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document |
+| D32 | Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside |
 
 ---
 
@@ -577,3 +586,650 @@ French, as in the code.
   protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
   screen part has no automated test (D13).
 - **Alternatives rejected**: To be completed.
+
+## D21. Consistency checks of the normalized balance sheet, rounding tolerance in printed units
+
+- **Context**: an extraction can follow CTR-01 and still be broken (a line read in the wrong
+  row, a total taken for a sub-total). Nothing checked the figures before the analysis.
+- **Choice** ([validation.py](../backend/extraction/validation.py), DAT-02):
+  `validate(sheet)` returns anomalies `{code, severity, field, period, check, message}`
+  (see [balance_sheet.md](schemas/balance_sheet.md), « Consistency checks »): schema first
+  (the validator of `schema.py`; nothing else when it fails), then 14 accounting identities
+  for N and N-1, rule 4 signs, non-finite amounts, unit not `reported`, N-1 absent (every N-1
+  amount `missing`). The identities are computed on the amounts as printed, even when the
+  unit is not `reported`. A `missing` or `ambiguous` term gives `IDENTITY_UNVERIFIABLE`
+  (info), never a 0 nor a candidate. Only reads the document and never raises. Not wired
+  into the agents, the API nor the extraction (DAT-07).
+- **Tolerance**: 0.5 × the number of printed amounts in the identity, in the printed unit
+  (not multiplied by `unit_multiplier`): each printed amount may be rounded by up to half a
+  unit, so an identity of m amounts can be off by up to 0.5 × m. From 1 to 3. The partial
+  fixture (`financial_income` = 1000.75, `financial_result` printed -27000, gap 0.75) gives
+  no anomaly.
+- **Guaranteed by the code (tested, `test_balance_validation.py`, written first)**: both
+  fixtures (none / exactly 5 anomalies), each identity, tolerance bounds, never 0 nor a
+  candidate, signs, NaN and infinity, unit, N-1, invalid documents without exception, input
+  unchanged.
+- **Limit**: CTR-01 has no exceptional result nor employee profit-sharing line: a real
+  statement that has them breaks `net_income = income_before_tax − income_tax`, so that
+  mismatch is a **warning** whose message says so. When the unit really differs between
+  pages, the identity « balance sheet net income = income statement net income » compares
+  page 1 with page 2 without noticing it. The `reason` of a value and the detail of a schema
+  error are inserted as written (English in the fixtures and in `jsonschema`).
+- **Alternatives rejected**: a fixed tolerance of 1 printed unit (too tight for five-line
+  sums, too loose for equalities); checking whether a candidate satisfies the identity
+  (rule 1: only the extraction chooses a candidate).
+
+## D22. Bilan on the normalized balance sheet: figures by the code, checks before indicators
+
+- **Context**: with a normalized balance sheet (DAT-05), `calculer` already returned the values
+  of the indicator library, but the Bilan model still wrote `chiffre`, `formule` and `source`
+  of its findings, `validate()` (D21) ran nowhere, and no `indicator_not_computable` limit
+  reached the answer. Its prompt also left the bank overdrafts out of the short-term debts and
+  of the debt ratio (DAT-12), unlike `backend/indicators/`.
+- **Choice** (DAT-07, DAT-12):
+  - **two prompts** ([bilan.py](../backend/agents/specialists/bilan.py), SPEC key
+    `prompt_avec_bilan`): without a normalized balance sheet, `balance_sheet.md` (free formulas,
+    DAT-12 fixed: overdrafts in the short-term debts, debt = (loans + overdrafts) / equity,
+    equity ratio on total assets, « Créances clients en jours de CA »; return on equity and
+    payroll weight kept, they are not in the registry); with one, `balance_sheet_indicators.md`
+    (registry `indicator_id` only, no formula, without those two ratios);
+  - **findings filled by the code** ([indicator_findings.py](../backend/agents/indicator_findings.py)):
+    the model sends `type`, `texte`, `indicator_id`, `period`; the code computes the indicator
+    again and fills `value`, `formula_latex`, `inputs`, `assumptions` and, for v1, `chiffre`,
+    `formule`, `source`. A `bon` / `mauvais` finding needs a computed indicator; an action may
+    target one, without a structured value. No computable indicator: no findings tool and a
+    notice, so the agent ends normally instead of being refused until its last turn;
+  - **checks first** ([orchestrator.py](../backend/agents/orchestrator.py),
+    `check_balance_sheet`): schema not followed = balance sheet not used (current behaviour);
+    an `error` anomaly is written in « Limites » and **blocks** every indicator that reads a
+    line of the wrong identity (`faulty_inputs`, which line is wrong cannot be known). A
+    non-finite amount blocks its line **and every line of the identities that read it**: no
+    indicator reads `cash` directly, so blocking the line alone would let a broken extraction
+    through (decided with the tests). The net income warning is written without blocking;
+  - **limits by the code**: every registry indicator not computable for N or N-1 (never growth
+    N-1: no N-2) once the Bilan ran, one sentence each (one only when the unit is not read),
+    kept as CTR-02 dicts in `AnalysisResult.limits` (served by DAT-09);
+  - **CA N of the Benchmark** read in the balance sheet (revenue N `reported` × unit multiplier
+    `reported`), never in a formula; otherwise « introuvable ».
+- **Guaranteed by the code (tested, `test_bilan_normalized.py`, `test_bilan_prompt_ratios.py`,
+  written first)**: without a balance sheet nothing changes; figures and sources never from
+  the model; refusals; missing / ambiguous values give a limit, never a figure; blocking and
+  sentences of the checks; end without a refusal loop; v1 screen, report and saved file keys;
+  CA N in currency units; overdrafts in both formulas of the prompt.
+- **Limit**: the saved file keeps only the v1 fields: the CTR-02 fields of a finding are lost
+  when an analysis is reloaded, until DAT-09. A line not modelled by CTR-01 (exceptional
+  result, profit-sharing, an asset or debt line the extraction did not map) breaks an identity
+  and can block indicators that are right. The model still writes the numbers quoted in
+  `texte` (copied from `calculer`, not checked by the code). Typed `sources` are DAT-08, `id`
+  and `origin` DAT-09; no route passes a balance sheet until INT-01, so the screen still runs
+  the prompt without one (DAT-12 applies there). `extraction.validation` is the only
+  `extraction` module the agents may import (`test_balance_extraction.py`).
+- **Alternatives rejected**: computing the blocked indicators with a warning (a figure would
+  still rest on a line at fault); one limit sentence per indicator when the unit is not read
+  (twenty-three sentences for a single cause); adding return on equity and payroll weight to
+  the registry here (DAT-04 scope).
+
+## D23. Origin of a finding deduced by the code, partial CTR-02 serialization, `ctr02` block in the saved file
+
+- **Context**: after DAT-07 (D22), the Bilan findings carried the CTR-02 values filled by the
+  code, but nothing told apart a value read in a document, a value computed by the code and a
+  sentence of the model. D22 left four points to DAT-09: the CTR-02 serialization (`id`,
+  `origin`, `kind`), the place of a free calculation (`adhoc`), a limit code for an
+  inconsistency of the balance sheet, and the CTR-02 fields lost when a saved analysis is
+  reloaded.
+- **Choice** (DAT-09):
+  - **`origin` is a read-only property of `Finding`**, not a field
+    ([findings.py](../backend/agents/findings.py)): `value` + `formula_latex` + inputs =
+    `computed`, `value` + one input without formula = `extracted` (no producer before DAT-08 /
+    INT-01), no `value` = `ai`. Nobody can give it: not the model (closed schemas), not a
+    caller (no constructor argument), not a saved file (never written). `Finding` refuses the
+    combinations CTR-02 forbids (a value on an action, a value without its indicator or its
+    inputs, a formula or inputs without a value, a number that is not finite);
+  - **`adhoc` is `ai`** by construction: a free formula of `calculer` never fills `value`, only
+    `indicator_id` leads to the builder of D22. The output of `calculer` sent to the model does
+    not change;
+  - **numbers in `text`**: `origin` qualifies `value`, never the sentence. A computed finding
+    shows the figure of the code (`value`, and the v1 `chiffre` formatted by the code); the
+    numbers the model writes in `texte` stay unchecked text. A finding without a structured
+    value is `ai` whatever numbers its sentence holds, so a number typed by the model never
+    ends up in a field marked `computed`;
+  - **partial serialization** ([findings_v2.py](../backend/agents/findings_v2.py)): `id` (`F` +
+    position, stable after a reload), `agent`, `kind` (`bon` / `mauvais` / `action` → `good` /
+    `bad` / `action`), `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
+    `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
+    no route serves CTR-02 (the v1 screen, report and saved `findings` entries are unchanged);
+  - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
+    anomaly of `extraction.validation`, text = the « Incohérence du bilan normalisé : … »
+    sentence, `fields` = the CTR-01 line of the check, no cap of 5. Kept in
+    `AnalysisResult.limits` before the `indicator_not_computable` limits;
+  - **saved file**: a `ctr02` block (`findings` aligned by position, `limits`), format version 1
+    kept. A file without it loads with every finding `ai`; a block that does not hold together
+    gives the usual « Analyse enregistrée invalide : … » (`400 invalid_saved`).
+- **Guaranteed by the code (tested, `test_findings_provenance.py`, written first)**: the text and
+  figures of the model always `ai`; every indicator value of `calculer` `computed` with the
+  value of the tool; `origin` neither given nor assigned; refused combinations; ids, kinds and
+  schema validity of the serialization; inconsistency limits; round trip of the saved file and
+  refusal of every forged `ctr02` block, also through the API.
+- **Limit**: the numbers of `text` are still not compared with `value` (D22). A reloaded value
+  is not recomputed (the inputs do not carry `unit_multiplier`): a forged but consistent `ctr02`
+  block is trusted as much as a v1 `chiffre`, and the « Analyse enregistrée » banner says it is
+  not a fresh analysis. The schema invalid and net income warning sentences have no CTR-02 code.
+- **Alternatives rejected**: an explicit `origin` field set by the builders (one more value to
+  forge, which could contradict `value`); checking the numbers of the text against `value` (false
+  positives: « 79 » vs 79,06, N-1 values, rounding; and the text would have to be blocked or
+  rewritten); a separate field for the inconsistency limits (two lists for one CTR-02 array);
+  recomputing on reload (not possible without the whole balance sheet).
+
+## D24. A typed source for every number of a finding, checked by the code; `text_numbers`
+
+- **Context**: D23 left typed `sources` and `inputs` to DAT-08, and kept the numbers the model writes
+  in `text` unchecked. A real run showed the cost: a Bilan action took the v1 `source` of its
+  indicator even when its text quoted other figures, so the amount of the purchases consumed was
+  attributed to the line of the operating income. The user must be able to find where every number
+  comes from, and no source may be invented or chosen by the model without a check by the code.
+- **Choice** (DAT-08):
+  - **register of evidence** ([evidence.py](../backend/agents/evidence.py), `RunState.evidence`, one
+    list per agent): only the values the code produced or read, each with its CTR-02 typed sources.
+    `calculer` with an indicator (results N and N-1, gap, inputs × `unit_multiplier`, recomputed with
+    the full labels, not the cut text sent to the model); `calculer` with a free formula only when
+    every operand is itself evidence or a neutral constant (100, 365, 360, 12); `lire_table` cells
+    (row key and column); numbers of the `rechercher_rag` excerpts (e-mail or note); sector ratios
+    (`data_date` = exercice, `retrieved_at` = day of reading); the existing findings the agent is
+    given (`value` and sourced numbers; never a fictitious finding for an agent on real data, since
+    it does not see them); the CA N added by the code; the indicator the Bilan builder computes.
+    The results of the tools are recorded by a wrapper of the tools in `Agent.run_result`: the
+    model sees the same tools and the same results;
+  - **numbers of the text** ([text_numbers.py](../backend/agents/text_numbers.py)): French formats,
+    signs, `%`, `points`, `jours`, `€` with `k€` / `M€` / `Md€`, ranges; years written alone (1900 to
+    2100, but « 2000 € » is an amount), dates, NAF codes, identifiers, ordinals and order numbers
+    right after « Priorité » (seen in a real run: « Priorité 1 », « Priorité 2 », « Priorité 3 ») are
+    not figures; « priorité aux 3 clients » and an amount after the label stay figures;
+  - **matching**: within half a unit of the last written digit, in absolute value, with a compatible
+    unit. Several matches: the entries of the finding's indicator, then an exact match over a
+    rounding; the same value is cited with all its sources; different values make the number
+    `ambiguous` and no source is chosen. No match: `no_source`, never the closest evidence;
+  - **`text_numbers`** (optional in `analysis_v2.schema.json`, `$defs/text_number`): one entry per
+    number with the indexes of its sources, or the explicit `no_source` / `ambiguous` marker and its
+    reason. CTR-02 allows `none` only alone and never for a structured value, so a per-finding
+    `sources` list cannot say « this number has no source » next to the others: the marker is per
+    number. A finding with an unsourced number is still recorded (no refusal loop, no extra call);
+  - **`sources`** ([finding_sources.py](../backend/agents/finding_sources.py)): inputs of the
+    structured value, then sources of the sourced numbers; a Bilan action without any number keeps
+    the inputs of its indicator; otherwise one `none` with its reason. A Synthèse action without
+    number: `none` (no new field, no prompt change);
+  - **v1 `source` of the Bilan actions** rewritten from the same evidence: the lines behind the
+    numbers found, never a number not found. Its readers checked (`is_fictitious`, `limits.py`,
+    `revenue.py`, the screen, the report, the API): nothing changes for them;
+  - **serialization and saved file**: `findings_v2` writes `inputs`, `sources`, `text_numbers`;
+    the `ctr02` block keeps `sources` and `text_numbers` (the register is gone at load time). A block
+    saved before DAT-08 loads, with the sources of the inputs or `none` and every number marked;
+    `Finding` refuses the combinations that do not hold together (`none` with another source or on a
+    structured value, unknown type, reference out of range, sourced number without source, number
+    without source and without reason, number not at its place).
+- **Reversal of D23**: D23 rejected checking the numbers of the text against `value` because of false
+  positives (« 79 » vs 79,06, N-1 values, rounding) and because the text would have to be blocked or
+  rewritten. D24 checks them, but differently: against every value of the register (N-1 included),
+  with the rounding of the written number as the only tolerance, and without ever blocking or
+  rewriting `text`: a number that does not match is marked, not refused. `origin` still qualifies
+  `value` only; `text_numbers` is what qualifies the numbers of the sentence.
+- **Guaranteed by the code (tested, `test_findings_sources.py`, written first)**: detection table
+  (formats, units, ranges, exclusions, amounts between 1900 and 2100); rounding and units; the four
+  cases of priority; schema of `text_number`; the « done » check (every digit of `text` covered by a
+  sourced number or an explicit marker, by a regex independent of the implementation) on the four
+  agents; the action of the real run; every source taken from the register; readers of the v1
+  source unchanged; saved file round trip, file saved before DAT-08, ten forged blocks each refused
+  for its own corruption.
+- **Limit**: a number written in words (« trois », « la moitié ») is not detected. A rounded number
+  can match a value it was not meant for when the register holds one close enough (« 46 » and an
+  unrelated 45,9); the indicator and exact-match priorities reduce it, ambiguity is shown only when
+  two different values match. Matching is in absolute value: « +12 % » matches −12. A free formula
+  using a number the model rounded itself is not evidence. Without a normalized balance sheet the
+  Bilan reads the PDF text (no page and label per number): its numbers are `no_source` until
+  INT-01. A reloaded `ctr02` block is trusted as in D23. No route serves CTR-02 yet.
+- **Alternatives rejected**: letting the model fill `sources` or name the findings it relies on
+  (a choice the code could only partly check); searching sums or differences of evidence the code
+  did not compute (false matches); a tolerance in percent (accepts « 80 » for 79,06); refusing a
+  finding with an unsourced number (refusal loops on the last turn, findings lost); rewriting the
+  text; `none` next to other sources (forbidden by CTR-02).
+
+## D25. Receivables days named as an aggregate, cash effect computed by the code
+
+- **Context**: `efficiency.receivables_days` (closing trade receivables / revenue × 365) is a ratio of
+  balances over the whole customer base. Presented as the time customers take to pay, it misleads:
+  a few large late customers, the VAT of the receivables or a December peak of sales move it as
+  much as the behaviour of the customers. The user also wants the cash at stake as a figure, which
+  the model must not compute nor source itself.
+- **Choice** (DAT-06):
+  - **names**: « Créances clients en jours de chiffre d'affaires (agrégé) » / « Receivable days
+    (aggregate) »; the explanation of the aggregate is the **first assumption** of the indicator
+    (so it reaches the findings, the report and the saved file without a schema change); the
+    screen will show it with the redesign of the report, not in this ticket;
+  - **cash effect** ([cash.py](../backend/indicators/cash.py)): `cash_tied_up(CA, days_before,
+    days_after)` = CA / 365 × gap, Decimal, rounded half away from zero. `calculer` with
+    `efficiency.receivables_days` in period `n` adds `effet_tresorerie` (exact days, not the rounded
+    ones: 454 666,67 € on Mirabel), « trésorerie immobilisée » or « trésorerie libérée » with the
+    amount without sign and the words « à chiffre d'affaires constant »; nothing when the amount is
+    zero, N-1 not computable or the currency not reported;
+  - **sourced as in D24**: the amount is evidence of the register with the receivables and revenue
+    lines of N and N-1;
+  - **HT and TTC**: revenue HT, receivables TTC. Between two values of the aggregate the amount is the
+    change of the TTC receivables at constant revenue, which is real cash; against a real delay
+    (contractual or CRM) it would be overstated by the VAT, whose rate CTR-01 does not give: no
+    correction, said by the last assumption of the indicator;
+  - **prompt**: the Bilan prompt forbids presenting the indicator as a delay or as the time customers
+    take to pay, and asks to quote the amount followed by its `formulation`;
+  - **wording**: neither the screen, the prompts nor the ratio sheet of the RAG
+    (`interpretation_ratios.md`, section renamed, formula line kept, note that Echo computes on the
+    HT revenue) use the two forbidden expressions for this indicator. The CRM per-customer delays
+    (`crm_clients.csv`, e-mails, notes, Interne description) are another datum and are not renamed.
+- **Guaranteed by the code (tested, `test_receivables_cash_impact.py`, written first)**: 45 against
+  79 days on 5 000 000 € = 465 753,42 €; sign, zero, rounding, refused inputs; names and explanation
+  first; immobilisée, libérée and no block on what `calculer` returns; formula re-evaluated; amount in
+  the register with its four sources and a text quoting it sourced; vocabulary of prompts, specialist
+  descriptions, `frontend/src`, registry, `calculator_tool.py` and the ratio sheet; CRM columns
+  unchanged; this documentation.
+- **Limit**: the model may still omit « à chiffre d'affaires constant » (prompt only; D24 forbids
+  rewriting the text). The aggregate and the CRM delays coincide on Mirabel only by construction
+  (D16: receivables = revenue × weighted CRM delay / 365). The ratio sheet still writes « CA TTC ».
+  Per-customer analysis needs invoice-level data (roadmap). The Bilan does not compare the aggregate
+  with a contractual term: the 45 days of the e-mails are fictitious data of the Interne agent (D5).
+- **Alternatives rejected**: an `explication` field shown on the screen (schema, frontend and saved
+  file changes, left to the report redesign); a VAT correction at 20 % (rate unknown, mixed rates
+  possible); letting the model compute the amount with a free formula (the target days would not
+  be evidence in the Bilan register); rounded days (an amount that does not follow from the lines).
+
+## D26. Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency
+
+- **Context** (UX-01): the results were one long page. The tabs must be built on the CTR-02
+  payload (`jarvis_tests/fixtures/analysis_v2.json`), while the API still serves the v1 `result`:
+  a real analysis must keep showing, with nothing lost (human validation, chat, export, trace).
+  The frontend had no automated test (D13).
+- **Choice**:
+  - **one display model** ([report/model.ts](../frontend/src/report/model.ts)): `toReport()` reads a
+    v1 result (`groups`, `pending`, « Limites » at the end of `answer`) or a v2 result
+    (`contract_version` `2.0.0`, `findings`, `limits`, `pending_actions`) into the same `Report`;
+    any other shape is refused with `unknown_format` and an alert, never half shown. v2 statuses
+    become the v1 ones for the decision bar; v2 values and typed sources are formatted by the
+    screen ([report/format.ts](../frontend/src/report/format.ts));
+  - **v1 « Limites »**: only the last `## Limites` block, when no other title follows it, is taken
+    out of the answer (the block `limits.py` appends, D20). A `## Limites` written higher up by the
+    model stays in the synthesis: nothing of the answer disappears;
+  - **four tabs**, WAI-ARIA Tabs pattern (one tab in the Tab order, ←/→ wrap, Home/End, automatic
+    activation): « Ce qui va mal » (open first), « Ce qui va bien », « Quoi faire », « Rapport
+    final ». The essential first (figure, sentence, « Fictif » badge); source, formula and agent,
+    as in v1, in a native `<details>`. « Limites » under the tabs, outside them, whatever the tab.
+    The decision bar, the chat and `?debug=1` are unchanged and outside the tabs. The tab list
+    scrolls sideways below 700 px;
+  - **fixture in development only** ([dev/fixture.ts](../frontend/src/dev/fixture.ts)): shown when
+    `import.meta.env.DEV` **and** `?fixture=v2`; no API call, every action locked, no chat, a
+    « Mode fixture (développement) » notice. In a production build the branch is dead code: the
+    fixture and the flag reading are not in `dist/`. `vite.config.ts` allows only
+    `../jarvis_tests/fixtures` besides the workspace root, for `vite dev`;
+  - **tests without dependency**: `npm test` compiles `frontend/tests/` with the installed
+    TypeScript (`tsconfig.test.json`, `rewriteRelativeImportExtensions`) into `.test-build/` and runs
+    it with `node --test` (works on Node 20, the CI version). The tested modules are pure: type
+    imports only, or explicit `.ts` paths. CI runs `npm test` after `npm run build`.
+- **Guaranteed by the code (tested, written first: `tests/unit/report-model.test.ts`,
+  `report-format.test.ts`, `tabs.test.ts`, `fixture-flag.test.ts`,
+  `tests/bundle/no-fixture-in-build.test.ts`)**: v1 and v2 grouping and fields, nothing lost for
+  validation, save, trace and documents; the « Limites » extraction cases (title higher up, title
+  followed by a section, Windows line endings, dashes); refusal of unknown shapes; FR/EN
+  formatting of the v2 units and sources; keyboard moves; the flag needs both conditions; no
+  fixture text nor flag reading in `dist/` (checked to fail once the DEV guard is removed).
+- **Limit**: the React components (rendering, focus, `<details>`, narrow screen) have no automated
+  test, only a manual check; a component test would need a DOM (Vitest, jsdom, Testing Library:
+  not added). `formula_latex` is shown as raw LaTeX. The v2 inputs, assumptions and `text_numbers`
+  are not shown (detail panel, UX-03). The open tab is not kept in the address. The bundle test
+  needs a build newer than `src/`.
+- **Alternatives rejected**: converting v2 into v1 (would lose the typed sources and the units) or
+  v1 into v2 (would invent `origin`, `inputs`); a component test framework (new dependencies, not
+  needed for the logic); copying the fixture into `frontend/` (two copies to keep in step); a flag
+  from an environment variable alone (could be set by mistake on a production build).
+
+## D27. Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom)
+
+- **Context** (UX-03): every figure must be checkable in one click. D26 showed `formula_latex` as
+  raw LaTeX and neither the v2 inputs, assumptions nor `text_numbers`; the React components had
+  no automated test.
+- **Choice**:
+  - **panel in the native `<details>` of the card** ([FindingDetail.tsx](../frontend/src/components/FindingDetail.tsx)):
+    label « Vérifier ce chiffre » when the finding has a figure, else « Voir le détail ». In order:
+    origin badge (« Extrait », « Calculé », « IA »; « Origine non précisée » for v1, never an
+    invented origin), formula, table « Données utilisées », « Hypothèses », « Sources » (a `none`
+    source is an alert with its reason), « Chiffres non vérifiés », agent. No raw field id, period
+    or JSON: labels and locators of the sources, N / N-1, numbers formatted for the language;
+  - **formula**: v2 only, rendered by KaTeX 0.19.1 (`htmlAndMathml`) loaded by `import()` when the
+    panel opens, in a separate chunk with its stylesheet and fonts
+    ([katexRender.ts](../frontend/src/components/katexRender.ts)). `katex.render()` builds DOM
+    nodes (no HTML string, frontend/README.md rule); `trust: false`, `maxExpand: 100`,
+    `maxSize: 10`, 500 characters at most, `throwOnError`. Any failure, plus an error boundary:
+    « Formule illisible », message only (no raw LaTeX), the rest of the panel stays. The free v1
+    formula is plain text, never given to KaTeX;
+  - **numbers of the sentence** ([report/detail.ts](../frontend/src/report/detail.ts)): `no_source`
+    and `ambiguous` numbers are marked in the sentence (tint and dotted underline, « (sans source) »
+    / « (ambigu) » for screen readers) and listed with their reason. Offsets count code points
+    (Python) and are converted; a number whose offsets do not give back its text is not marked but
+    stays listed. Without `text_numbers` (v1, or one malformed entry), a sentence with a digit says
+    « Contrôle des chiffres non disponible pour cette analyse »;
+  - **narrow screens**: below 560 px the rows of the table are stacked, each value under its header
+    (explicit ARIA roles keep the table semantics), and the labels of the formula and agent go above
+    their value;
+  - **component tests**: Vitest 4.1.12, jsdom 29.1.1, Testing Library (react 16.3.3, dom 10.4.2,
+    user-event 14.6.15), the last versions running on Node 20 (CI). `npm test` runs `node --test`
+    then Vitest and the type check of the component tests (`tsconfig.components.json`).
+- **Guaranteed by the code (tested, written first: `tests/components/finding-detail.test.tsx`,
+  `finding-detail-crash.test.tsx`, `tests/unit/report-detail.test.ts`, `no-raw-html.test.ts`,
+  `tests/bundle/katex-lazy.test.ts`)**: labels, badges, formula, inputs, assumptions, sources and
+  numbers of the sentence in FR and EN; v1 findings unchanged and nothing invented; no active
+  content from any backend string nor from KaTeX commands; an invalid formula or a KaTeX crash
+  leaves the screen working; KaTeX out of the entry chunk and stylesheet.
+- **Limit**: jsdom does not open a `<details>` with Enter or Space (checked on a bare `<details>`):
+  the tests check what lets the browser do it (native `<summary>`, no handler nor tabindex of ours,
+  Tab order, focus kept), and Enter, Space and the 360 px layout were checked in Chromium. KaTeX adds
+  259 kB of JavaScript (78 kB gzip) and 59 font files to `dist/`, loaded only with a formula. Adding a
+  frontend dependency needs npm 11.6 or newer (npm/cli#9787, see README).
+- **Alternatives rejected**: a side panel or a dialog (focus management to write, harder at 360 px);
+  `react-dom/server` without test dependency (no keyboard nor focus test); `katex.renderToString` with
+  `dangerouslySetInnerHTML` (an HTML string injected); `output: 'mathml'` (lighter, less faithful).
+
+## D28. Execution journal: summarized arguments, attempt and error code
+
+- **Context**: ticket QUA-01 (P0), make every execution explainable without raw document content.
+  The trace kept a copy of the arguments written by the model: finding texts (client names, figures),
+  missions, RAG queries, the `cle` of `lire_table`, formulas with the amounts of the balance sheet,
+  even for an unknown tool or invalid arguments. They were served by the API (300 characters) and
+  saved whole in the analysis file. No error code, no attempt count.
+- **Choice** ([journal.py](../backend/agents/journal.py)):
+  - **summary by allowlist, when the step is written** (`agents/loop.py`, `agents/agent.py`):
+    `TraceStep.arguments` holds the summary, so no raw value reaches the API, the saved file nor
+    Streamlit. A table names, per real tool, the arguments that may be shown and how; anything else is
+    masked; an unknown argument shows only the count `arguments_non_prevus`, not its name. The summary
+    is idempotent: it is applied again when a saved analysis is loaded (old files). The arguments of
+    the pending actions stay raw: they are executed once approved;
+  - **unknown tool**: written `inconnu` in the trace and in the logs (`tool_call tool=inconnu`); the
+    message sent back to the model keeps the name it wrote. At load, a failed step on a tool absent from
+    the table is written `inconnu`; a success keeps its name, even of a removed tool;
+  - **`error_code`**: written with the step (the cause is lost afterwards), closed list, never the
+    exception message; `NOT_RECORDED` in the API for a failed step saved before QUA-01;
+  - **`attempt`**: rank of the call of one tool by one agent since its last success, computed from the
+    ordered trace (old files included); a human decision belongs to the attempt of its « en attente »
+    step;
+  - served in the existing `trace` of the API (`attempt`, `error_code`), shown in « Détails
+    techniques » (`?debug=1`, columns « Tentative », « Code erreur »).
+- **Accepted consequence**: a file saved after QUA-01 has an `error_code` key per step, refused by an
+  older version of the code (the format stays version 1).
+- **What QUA-02 (success criteria, resume) can read**: `error_code` to tell a retryable failure
+  (`RATE_LIMIT`, `PROVIDER_TIMEOUT`) from one the model must correct (`ARGUMENTS_INVALID`); `attempt`
+  to bound the retries; `number`, `agent`, `tool` to find where to resume. Not in the journal yet: the
+  end of each agent run (`stop_reason`, `complete`), an id per agent run, the number of findings of a
+  step. The fields are additive: QUA-02 can add them without breaking the contract.
+- **Guaranteed by the code (tested, written first: `jarvis_tests/test_execution_journal.py`,
+  `frontend/tests/components/trace-journal.test.tsx`)**: each rule and its idempotence; every real
+  tool has rules naming only declared arguments; a witness phrase put in every argument of every real
+  tool, in an unknown argument and in an unknown tool name never reaches the trace, the API, the saved
+  file, Streamlit nor the logs; each error code; the attempt rules; old files.
+- **Tests changed (validated)**: `test_agents_loop.py` (the summary and `inconnu` expected),
+  `test_api.py` and `test_app.py` (`enregistrer_constats` instead of the tool `lire_poste_bilan`, which
+  no longer exists in the Bilan agent and is now written `inconnu`).
+- **Alternatives rejected**: a blocklist of sensitive arguments (a new tool or argument would leak by
+  default); an extra `arguments_summary` field next to the raw arguments (the raw text would still be
+  served and saved); keeping the document name when it matches an uploaded document (a summary that
+  needs context).
+
+## D29. Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub
+
+- **Context** (CTR-04): the voice backend (VOI-01, VOI-03) and the voice screen (VOI-02, VOI-05,
+  VOI-06) must be built separately. The v0.1 draft planned a multipart `/api/transcribe` and a
+  reserved `/api/speech`; neither was implemented. The models are chosen (D18: Whisper for
+  dictation, Kokoro voice `ff_siwis` for speech), no provider is plugged in.
+- **Choice**:
+  - `POST /api/voice/transcribe` takes the **raw audio body**, like the PDF (D7, D11): multipart
+    would spool it to disk and needs `python-multipart`, not in `requirements.txt`. Types `audio/wav`,
+    `audio/webm`, `audio/ogg`, `audio/mp4`, compared without their parameters (`;codecs=opus`);
+    first bytes checked against the declared type; 10 MB and 60 s at most; language `fr` only
+    (VOI-01 forces French).
+  - The WAV duration is computed from the bytes really received after the `data` chunk header,
+    never from the size the header announces: a header announcing 1 s for 61 s of data is refused,
+    a header announcing 61 s for 1 s of data is measured at 1 s.
+  - `POST /api/voice/speak` answers JSON with the audio in base64, so the screen gets the audio and
+    the per-sentence `timings` in one answer. Text 1 to 5 000 characters, body 32 KB at most
+    (5 000 accented characters or emojis exceed 16 KB in UTF-8). Voice and format restricted to the
+    configured voice and `wav`.
+  - `VOICE_STUB=1` (exactly) serves a fixed transcription and a 0.6 s WAV generated in memory,
+    with `stub: true` in the body. Otherwise the injected `voice_provider_factory`; without one,
+    `501 not_implemented` before the body is read: never a fake transcription.
+  - Provider errors use the chat mapping (`translate()`): 429 `rate_limited`, 504 `timeout`,
+    503 `provider_unavailable`, 502 `provider_error`; plus `422 audio_too_long`.
+  - `spoken` (boolean) on `POST /api/analysis/chat`, only returned; the prompt variant is VOI-04.
+- **Guaranteed by the code (tested, `test_api_voice.py`)**: 501 without stub, even for an audio
+  over 10 MB; stub never bypassed by an injected provider; lying types refused before any provider
+  call; both lying WAV headers; no audio, transcription, text or base64 in the logs, even when the
+  provider error message echoes the text; one log line per call with its status, refused calls
+  (413, 415, 422, 501) included, without any value sent by the client; nothing written in the
+  temporary folder.
+- **Limit**: the duration of WebM, Ogg and MP4 is not measured by the stub (no parser without a new
+  dependency): VOI-01 checks it from the provider. One `speak` call takes 5 000 characters: the
+  screen splits longer answers (VOI-05). VOI-06 needs a streamed chat, which does not exist yet.
+  Timings per word depend on the provider (not verified for Kokoro on Together).
+- **Alternatives rejected**: multipart (disk, new dependency); binary speech answer with metadata
+  in headers (timings in a header, two reads for the screen); trusting the WAV header (it can lie);
+  a fake transcription when the stub is off (the screen could send it to the chat as real).
+
+## D30. Success criteria checked by the code, one retry per agent, one rewrite of the orchestrator
+
+- **Context**: ticket QUA-02 (P0). A specialist that answered in text without recording counted as
+  « terminé »; an orchestrator answer without its three sections was kept as is; nothing was retried
+  and « Limites » did not say what was missing nor why.
+- **Choice** ([completion.py](../backend/agents/completion.py), `AgentTool`, `run_analysis`):
+  - **« complet » decided by the code**: a specialist run ended normally (`AgentResult.complete`),
+    recorded at least `constats_minimum` findings in this call (SPEC key, 1 by default, lowered to 0
+    by the code without CA N, with an unavailable sector source, with nothing to read or no computable
+    indicator) and asked for each of its `actions_requises` (synthese: `exporter_rapport`; an action
+    already present, whatever its status, counts). The orchestrator: answer ended normally with the
+    three titles `## Ce qui va bien`, `## Ce qui va mal`, `## Quoi faire`;
+  - **one retry**, only for causes the model can correct (`MAX_TURNS`, `LENGTH`, `NO_RECORD`): a new
+    run of `RETRY_MAX_TURNS = 4` turns on the same state, the task rebuilt with the current findings
+    and a `<relance>` block of fixed sentences chosen by codes (what is missing, codes of the refused
+    findings). Never on a budget overflow (deterministic), nor on a provider error (already retried by
+    the provider, or by the loop for a 413). One per agent and per analysis, at most
+    `MAX_SPECIALIST_RETRIES = 2` per analysis, none that could pass `MAX_ANALYSIS_CALLS = 48` calls;
+  - **findings and actions**: nothing is ever removed; the retry has `enregistrer_constats` only while
+    findings are missing, and then skips a finding identical to a recorded one; a tool waiting for
+    approval is not offered again once the agent asked for it;
+  - **orchestrator rewrite**: one call without any tool, the system prompt of `orchestrator.md`, the
+    request and the non-fictitious findings only (filtered by the code). It replaces the first answer
+    only when it is complete with the three sections;
+  - **a failed retry never degrades the result**: quota, timeout, exception or empty answer keep the
+    findings, answer and status of the first run, never set an error code;
+  - **« Limites »**: after `INCOMPLETE_LINE`, `MISSING_SECTIONS_LINE`, then one sentence per specialist
+    left partial (« Agent x non terminé après une relance : ce qui manque (cause). », without « après une
+    relance » when no retry ran: budget, provider error, ceiling), which is no longer listed among the
+    agents without findings, then « Agents non appelés : … »;
+  - **journal**: `RunState.agent_runs` (`AgentRun`: agent, attempt, complete, stop_reason, findings,
+    missing, reason, retry) and the logs `agent_run_end`, `agent_retry`, `agent_retry_refused`,
+    `agent_retry_failed`, codes and numbers only. Not served by the API yet (additive later).
+- **Cost**: at most 4 calls per specialist retry and 1 for the rewrite, so at most 9 more calls per
+  analysis; each call stays under the request budget of its agent. Real durations not measured yet
+  (`agent_done duration_ms`).
+- **Guaranteed by the code (tested, written first: `jarvis_tests/test_retry_policy.py`)**: criterion of
+  each real specialist and of the orchestrator; causes retried or not; ceilings; findings neither lost
+  nor duplicated; never a second pending action; failed retry and failed rewrite keep the first result;
+  rewrite without tool and without fictitious finding; « Limites » order; a witness phrase never reaches
+  the retry notice, the « Limites », `agent_runs` nor the logs.
+- **Limit of the ticket**: D20 is kept: after a provider error of the orchestrator the answer is only the
+  readable error message, without « Limites »; the report then does not list what was not done (the
+  screen shows the error alert). The answer of a specialist whose criterion is met but whose answer was
+  cut is not retried (nothing precise to ask): it stays « incomplet ». The rewrite sees no tool result,
+  only the findings. The sentence « Agents appelés sans constat » now only concerns specialists whose
+  silence is complete (`constats_minimum: 0`).
+- **Tests changed (validated)**, assertions kept exact:
+  - a final answer with the three sections (`FINAL_ANSWER`, new constant of `test_agents_orchestrator.py`)
+    and `constats_minimum: 0` on the test specialists whose silence or export-only run is the point of the
+    test: `test_agents_orchestrator.py` (choice and order of the agents, run_analysis result),
+    `test_cost_reduction.py` (one call less per specialist, calls per agent), `test_request_forecast.py`,
+    `test_synthesis_without_findings.py` (helper `all_fictitious_run`), `test_bilan_normalized.py`
+    (helper `analyse`), `test_saved_analysis.py` (helper `successful_analysis`, shared by the saving
+    tests), `test_model_roles.py` (both tests), `test_fictitious_data.py` (helpers `three_specs`,
+    `run_calling_bilan_and_interne`), `test_timing_logs.py`;
+  - one retry counted: `test_agents_orchestrator.py` (specialist max turns: `2 + RETRY_MAX_TURNS`;
+    orchestrator max turns: 3 calls with tools plus 1 rewrite), `test_bilan_normalized.py` (refused finding:
+    3 calls, incomplete, partial sentence);
+  - tool results read in the last call of the first run (a retry starts without them):
+    `test_bilan_normalized.py` (helper `last_bilan_results`, also used by `test_findings_provenance.py`),
+    `test_uploaded_documents.py` (two tests);
+  - `test_limits.py`: the D20 sentence tested with a `constats_minimum: 0` specialist; a provider error
+    expects the partial sentence;
+  - `test_retry_policy.py` (written for QUA-02): `relance_blocks` counts the first call of each run only;
+    the expected partial sentence of a retried specialist passes `retried=True` (two tests, and the refused
+    finding test of `test_bilan_normalized.py`).
+- **Alternatives rejected**: continuing the same conversation for the retry (history already large,
+  changes in the loop); retrying provider errors at the agent level (waits multiplied by the provider's
+  own retries); asking the model whether it is done (« complet » must not depend on the model).
+
+## D31. NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document
+
+- **Context**: BEN-01. Until now the Benchmark agent inferred the NAF code from the « Activité : »
+  sentence of the balance sheet (D17), an unofficial code. The API Recherche d'entreprises
+  (`https://recherche-entreprises.api.gouv.fr/search`, public, no key) gives the code of a SIREN or a
+  SIRET. Facts of its official documentation (openapi.json, read on 2026-12-27): a query of exactly 9 or
+  14 digits is a direct search; `minimal=true` leaves out the secondary fields and `include` asks for some
+  back; 7 requests per second per IP, HTTP 429 above. A full answer lists the managers (names, birth
+  month); for an individual entrepreneur the name of the company is a person's name. The demo company is
+  fictitious: `data/bilan.pdf` has no SIREN and says « Entreprise fictive. ». INSEE
+  (https://www.insee.fr/fr/information/9053325): from 5-6 January 2027 the Sirene API gives the activity
+  of active units in NAF 2025, with the same format, while the INPI-BCE sector ratios are in NAF rev. 2.
+- **Choice**:
+  - **priority** ([naf_choice.py](../backend/agents/naf_choice.py), `choose_naf`): the NAF code typed by
+    the user (no lookup at all), then the Sirene code of the typed SIREN / SIRET, else of the SIREN read in
+    the PDF by the code ([document_company.py](../backend/extraction/document_company.py), no LLM, only a
+    single SIREN with a valid Luhn key), then the agent's proposal as before. The code given by the code
+    reaches the Benchmark task (`<code_naf>` block, SPEC key `code_naf_requis`) and is the only one
+    `lire_reference_secteur` accepts; the tool returns the mention of its origin (`mention_code`). With the
+    agent's code, `NAF_LINE` and the agent's mention stay word for word;
+  - **one « Limites » sentence per case**, each one also a CTR-02 limit (codes added, none removed):
+    `naf_user_input` « Code NAF … saisi par l'utilisateur : non vérifié auprès du répertoire Sirene. »;
+    `naf_sirene` « Code NAF … lu dans le répertoire Sirene (API Recherche d'entreprises) le JJ/MM/AAAA :
+    activité principale déclarée, qui peut différer de l'activité réelle. » (plus « Entreprise cessée selon
+    Sirene. »); `naf_not_rev2`; `naf_lookup_failed` « Recherche du code NAF officiel impossible (raison). »
+    then `NAF_LINE` when the agent proposes; `siren_mismatch` (typed SIREN different from the document's:
+    the typed one is used); `fictitious_document`. No sentence contains the SIREN;
+  - **NAF 2025**: the profile carries the nomenclature of its code by the date of the consultation:
+    « rév. 2 » up to 2026-12-31, « non garantie » from 2027-01-01 (date injected in the tests). A code
+    « non garantie » is shown (lookup, « Limites » sentence `naf_not_rev2`) but never given to the
+    Benchmark nor prefilled in the NAF field; the Benchmark then uses the typed code, else proposes one.
+    The cache key holds the nomenclature period, so a code never moves from one period to the other;
+  - **fictitious document guard**: a PDF that says « Entreprise fictive » gets no lookup and no Sirene
+    data, even with a typed SIREN (sentence `fictitious_document` when a SIREN was typed or read). The
+    « Rechercher » button of the screen stays usable to show the lookup;
+  - **privacy and network** ([recherche_entreprises.py](../backend/externals_api/recherche_entreprises.py),
+    [company_lookup.py](../backend/services/company_lookup.py)): `minimal=true` and `include=siege` (plus
+    `matching_etablissements` for a SIRET), never `dirigeants`; only seven fields leave the client (SIREN,
+    activity code, legal category, headcount band and its year, administrative state, region); labels from
+    INSEE tables copied as written (legal categories level II of September 2022, regions of the COG 2026,
+    `EFF_TR` headcount bands); identifier checked (9 or 14 digits, Luhn) before any call; 5 s, one
+    attempt, 1 MB at most (`base_api`); cache in memory 24 h, 256 entries, « not found » cached, failures
+    never; logs without the identifier;
+  - **interface**: `POST /api/company` with `{"id": "…"}` in the body (never in the URL: neither the
+    access log nor the test client log keeps the SIREN), optional `X-Echo-Siren` / `X-Echo-Naf` on `POST /api/analysis`
+    (API_CONTRACT.md); on the upload screen, a « SIREN ou SIRET » field with « Rechercher » and a « Code
+    NAF » field. The demo is unchanged (Mirabel, nothing typed: the agent proposes 46.69C).
+- **Tests (written first, BEN-01)**: recorded real answers without names nor addresses
+  (`jarvis_tests/fixtures/recherche_entreprises`, README), never the network: `test_recherche_entreprises_client.py`,
+  `test_company_lookup.py`, `test_document_company.py`, `test_naf_choice.py`, `test_api_company.py`,
+  `test_company_fixtures_privacy.py`, `test_extraction_lazy_import.py`, `frontend/tests/unit/company.test.ts`.
+  No test depends on the date of the day.
+- **Extraction package loaded lazily, one guard exception (INT-01)**: the agents (`naf_choice.py`) import
+  `extraction.document_company`. Importing any module of the package used to run `extraction/__init__.py`,
+  which loaded the whole pipeline (`builder`, `llm_mapping`), already the case for `extraction.validation`.
+  `extract_balance_sheet` and the rest moved verbatim to `extraction/pipeline.py`; `__init__.py` keeps the
+  same public names and `__all__` and loads them on first use (`__getattr__`). No caller changed.
+  `test_extraction_lazy_import.py` checks, in a separate Python process, that importing
+  `extraction.document_company`, `extraction.validation` or `agents.orchestrator` loads neither
+  `extraction.builder` nor `extraction.llm_mapping`. The only existing test changed, with the user's
+  agreement: `test_extraction_is_not_wired_into_agents_or_api` (`test_balance_extraction.py`) now allows
+  `extraction.document_company` next to `extraction.validation`; the pipeline stays unwired.
+- **Limit**: the Sirene code is the declared main activity, not checked against the balance sheet. The
+  SIRET « La Poste » exception to the Luhn key (sum of digits multiple of 5) is not handled: such a SIRET
+  is refused, its SIREN works. A 429 is not retried (`Retry-After` not read): the message asks to try
+  again or to type the code. The headcount labels are those of INSEE as written (« 1 à 2 », « 100 à 199
+  salariés »).
+- **Next step (not done)**: a conversion table NAF 2025 -> NAF rev. 2, so that a Sirene code read from
+  2027 can be used by the Benchmark again. Until then such a code is never transmitted.
+- **Not covered by BEN-04** (which only covers the Benchmark agent and its prompt: comparable indicators
+  only, year of the sector data shown, no NAF code handled), so still to be ticketed: the company card in
+  the report (code, legal form, headcount, region); confirming or correcting on screen the SIREN read in
+  the document before the analysis; the label of the NAF code (732 positions of the nomenclature); the
+  company profile in the saved analyses; the visual finish and accessibility review of the company input.
+
+## D32. Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside
+
+- **Context**: BEN-03. The comparison of the Benchmark (D17) did not say how old its data were, except
+  through the source the model copied, and without the source there was no comparison at all. Checked at the
+  source on 2026-12-27 (recorded answers in `jarvis_tests/fixtures/ratios_inpi_bce`, README):
+  - dataset `ratios_inpi_bce_sectors` (DGE, data.economie.gouv.fr), **Licence Ouverte v2.0 (Etalab)**,
+    which asks to cite the source and the date of its last update. Two dates: `modified` = **2023-02-27**
+    (declared by the producer) and `data_processed` = **2025-02-03** (last processing by the portal); both
+    are kept, neither is chosen over the other;
+  - 22 159 rows, 1 298 NAF classes, exercices 2012 to 2022; the 12 fields read by the code exist; no
+    `data_year` nor `retrieved_at` field;
+  - the 2022 exercice is very incomplete: 658 rows and 255 106 companies against 3 463 and 5 322 605 in
+    2021. In class 4669, 2022 has only the bands `*` (220) and `<2M` (172) against 5 374 and 3 382 in 2021;
+    class 4639 has no 2022 row. The former rule (latest exercice of the band) took 2022 for a company under
+    2 M€ and for the fallback on the most represented band.
+- **Choice**:
+  - **incomplete exercices set aside**: an exercice is kept only if its cohort reaches 50 % of the largest
+    cohort of the same band in the class (`complete_rows`, `MIN_COHORT_SHARE`), before the former choice.
+    On the real data every choice of 4669 and 4639 falls on 2021 (demo unchanged: 2M-10M, 1 204 companies).
+    A band present in a single exercice is always kept (its cohort is its own maximum);
+  - **dated result**: `lire_reference_secteur` adds `data_year`, `retrieved_at` (day the rows were read,
+    kept with them in the 24 h cache), `origine` (`source` or `copie_locale`) and `donnees_anciennes`;
+    the source sentence copied by the model is unchanged;
+  - **threshold**: data are stale when the exercice is more than 2 years before the year of the analysis
+    (`MAX_DATA_AGE_YEARS = 2`: accounts of year N filed during N+1, then aggregated; N is expected until
+    31/12 of N+2). The day is injected (`today`), no test depends on it. With 2021 as latest complete
+    exercice, the warning appears in every analysis from 2024 on;
+  - **end of source added by the code**: every finding of the Benchmark recorded after a successful reading
+    ends with « — données de l'exercice AAAA, lues sur data.economie.gouv.fr le JJ/MM/AAAA » or « — données
+    de l'exercice AAAA, copie locale du JJ/MM/AAAA (source data.economie.gouv.fr indisponible) »
+    (`agents/sector_date.py`, `RunState.sector_readings`). An end of the same form already there (copied or
+    miswritten by the model) is replaced: never doubled. The result sent to the orchestrator shortens the
+    text of the model and keeps that end whole: never cut. The typed sources keep the day of reading of the
+    tool (that of the copy when it was used);
+  - **« Limites »**, sentences and CTR-02 limits added at the end of the codes, after those of the NAF
+    choice, only when the Benchmark recorded a finding, from the reading kept by the code (never the source
+    written by the model): `sector_local_copy` « Source sectorielle indisponible : ratios lus dans la copie
+    locale du JJ/MM/AAAA (données réelles de data.economie.gouv.fr). », then `sector_data_stale` « Ratios
+    sectoriels de l'exercice AAAA, antérieurs de plus de 2 ans à l'année de l'analyse : comparaison à
+    interpréter avec prudence. ». `SECTOR_YEAR_LINE` and `sector_year` are unchanged;
+  - **local copy of real data**, `data/sector/ratios_inpi_bce_sectors.json` (about 39 KB): classes **4669**
+    (demo) and **4639**, rows as received plus `classe_naf`, `data_year` (= `exercice`) and `retrieved_at`;
+    header with dataset, provider, licence, its address and both dates of the dataset (2023-02-27 and
+    2025-02-03), as the Licence Ouverte asks, also cited in `data/sector/README.md`. Written only by
+    `backend/refresh_sector_ratios.py` from the source (standard library, atomic write, nothing written
+    when the source fails or a class comes back empty), never by hand;
+  - **when the copy is read**: only when the source fails (`ExternalApiError`), only by the real Benchmark
+    agent (`make_lire_reference_secteur_tool(load_copy=load_copy_rows)` in `agents/specialists/benchmark.py`;
+    no copy by default). A class absent from the source is not looked for in the copy; a class absent from
+    the copy, or a copy not exactly in its format (refused as a whole, `copy_unreadable`), keeps the failure
+    of the source (same reason, same log). A copy result is never cached: the next call asks the source.
+- **Relation to D17**: D17 forbids any fictitious fallback; the copy holds real rows only, checked like the
+  rows of the API, and the answer says it comes from the copy with its date. What changes is « without a
+  source, no comparison »: for 4669 and 4639 the copy now answers.
+- **Guaranteed by the code (tested first, `test_sector_freshness.py`)**: the facts of the source above on
+  recorded answers; the 50 % rule (boundary included, a band losing no exercice, a single exercice kept);
+  the four fields and the threshold on injected days; the copy only on failure, never cached, refused when
+  inconsistent, wired only on the Benchmark; the committed copy identical to the recorded answers; the end
+  of source neither doubled nor cut; the two limits and their order.
+- **Existing tests changed, with the user's agreement**: in `test_agent_benchmark.py`,
+  `test_benchmark_compares_with_the_real_source_copied_as_is` now expects the source of the model followed
+  by the end of source added by the code (absence of `DONNÉES FICTIVES` still checked);
+  `test_unavailable_source_the_agent_says_so_records_nothing_and_the_analysis_stays_complete` uses
+  `56.10A`, a class absent from the copy, instead of `46.69C`, now answered by the copy.
+- **Limit**: the copy covers two classes and ages without a scheduled refresh (its date is shown). The
+  meaning of the band `*` stays uninterpreted (in 4669 it is the exact sum of the other bands, not in 4639).
+  The 2-year threshold relies on a filing delay of about 7 months not checked against the law. A band
+  present in a single, very small exercice would still be used (its cohort is written in the source).
+- **Left to BEN-04**: the prompt of the Benchmark (saying the year in its text, comparable indicators only)
+  and a possible replacement of `SECTOR_YEAR_LINE`, which still reads the year in the source written by the
+  model; the label of the band `*`; showing origin and date on screen; more classes or the full dataset
+  (11 MB); a scheduled refresh; the wording of `DEMO.md`.

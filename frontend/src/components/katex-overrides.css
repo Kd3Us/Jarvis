@@ -1,0 +1,7 @@
+/* Loaded with KaTeX only (katexRender.ts, UX-03): kept out of the entry stylesheet.
+   KaTeX's display mode adds a 1em vertical margin and centres: the panel already spaces its
+   blocks, and the formula reads from the left like the rest of the panel. */
+.finding-detail__formula .katex-display {
+  margin: 0.2rem 0;
+  text-align: left;
+}

@@ -12,6 +12,9 @@
   their role (``run_analysis(llm_for_role=...)``), built at the same time.
 - The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ».
 - No automatic retry: a failed analysis stays failed until the user starts a new one.
+- BEN-01: ``start`` may get a typed SIREN / SIRET and a typed NAF code (checked by the API before).
+  The worker reads the SIREN and the « Entreprise fictive » flag of the PDF, then chooses the NAF
+  code (``agents.naf_choice.choose_naf``, lookup with ``company_lookup``) before the analysis.
 """
 
 from __future__ import annotations
@@ -24,9 +27,12 @@ from typing import Any
 
 from agents.chat import ChatMemory
 from agents.documents import Document, load_document
+from agents.naf_choice import NafChoice, choose_naf
 from agents.orchestrator import AnalysisResult, run_analysis
 from analysis_view import GENERIC_ERROR_MESSAGE, ProgressLLM
+from extraction.document_company import read_document_company
 from providers.base import LLMProvider
+from services.company_lookup import CompanyLookup
 from services.error_translator import ErrorCode
 
 log = logging.getLogger("echo.api")
@@ -60,8 +66,10 @@ class AnalysisFailed(Exception):
 class AnalysisSession:
     def __init__(self, llm_factory: Callable[[], LLMProvider],
                  chat_llm_factory: Callable[[], LLMProvider] | None = None,
-                 role_llms_factory: Callable[[], Callable[[str], LLMProvider]] | None = None) -> None:
+                 role_llms_factory: Callable[[], Callable[[str], LLMProvider]] | None = None,
+                 company_lookup: CompanyLookup | None = None) -> None:
         self._lock = threading.Lock()
+        self.company_lookup = company_lookup or CompanyLookup()
         self._llm_factory = llm_factory
         self._llm: LLMProvider | None = None
         self._role_llms_factory = role_llms_factory
@@ -120,7 +128,8 @@ class AnalysisSession:
                     self._llm_for_role = self._role_llms_factory()
             return self._llm
 
-    def start(self, name: str, data: bytes, llm: LLMProvider) -> None:
+    def start(self, name: str, data: bytes, llm: LLMProvider, siren: str | None = None,
+              code_naf: str | None = None) -> None:
         """Clear the previous result and run the analysis in a background thread.
 
         ``data`` was checked by ``check_upload``: its text is extracted again here and kept
@@ -136,7 +145,8 @@ class AnalysisSession:
             self.documents = documents
             self.memory.reset()
             self._started = time.monotonic()
-        worker = threading.Thread(target=self._run, args=(name, data, llm), name="echo-analysis", daemon=True)
+        worker = threading.Thread(target=self._run, args=(name, data, llm, siren, code_naf),
+                                  name="echo-analysis", daemon=True)
         worker.start()
 
     def _on_progress(self, agent: str, call_number: int) -> None:
@@ -151,12 +161,26 @@ class AnalysisSession:
                     step["tools"] = list(tools)
                     return
 
-    def _run(self, name: str, data: bytes, llm: LLMProvider) -> None:
+    def _naf_choice(self, data: bytes, siren: str | None, code_naf: str | None) -> NafChoice | None:
+        """NAF choice of the analysis (BEN-01). None, the former behavior, when it brings nothing
+        (the agent proposes and there is no sentence) or fails unexpectedly."""
         try:
+            document = read_document_company(data) if code_naf is None else None
+            choice = choose_naf(code_naf, siren, document, self.company_lookup)
+        except Exception as exc:  # noqa: BLE001 - the analysis goes on with the agent's proposal
+            log.error("naf_choice_failed error=%s", type(exc).__name__)
+            return None
+        return choice if choice.code is not None or choice.limits else None
+
+    def _run(self, name: str, data: bytes, llm: LLMProvider, siren: str | None = None,
+             code_naf: str | None = None) -> None:
+        try:
+            naf_choice = self._naf_choice(data, siren, code_naf)
             progress = ProgressLLM(llm, self._on_progress, on_tools=self._on_tools)
             roles = self._llm_for_role
             llm_for_role = (lambda role: progress.wrap(roles(role))) if roles is not None else None
-            result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role)
+            extra = {"naf_choice": naf_choice} if naf_choice is not None else {}
+            result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role, **extra)
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             result = AnalysisResult(answer=GENERIC_ERROR_MESSAGE, error_code=ErrorCode.UNKNOWN.value)

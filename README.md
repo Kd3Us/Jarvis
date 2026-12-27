@@ -52,6 +52,13 @@ cd ..
 `requirements-dev.txt` includes `requirements.txt` plus pytest, ruff and httpx;
 `requirements-rag.txt` includes `requirements.txt` plus `sentence-transformers` (see below).
 
+**Adding or changing a frontend dependency needs npm 11.6 or newer** (`npm -v`). Older npm
+versions (10.x, and 11.0 to 11.5) crash with « Cannot read properties of null (reading
+'edgesOut') » while resolving the optional peer dependencies Vite 8 declares (npm bug
+[npm/cli#9787](https://github.com/npm/cli/issues/9787)). Without upgrading the global npm:
+`npx --yes npm@11.21.2 install --save-exact <package>@<version>`. `npm ci` is not affected: it
+reads `package-lock.json` as is (checked with npm 10.8.2, the version of Node 20 in CI, and 11.1.0).
+
 The analysis needs the key of the chosen provider in `.env`: `TOGETHER_API_KEY` (default
 provider) or, with the alternative provider `LLM_PROVIDER=groq`, `GROQ_KEY`. Loading a saved
 analysis (« Charger une analyse ») works without any key.
@@ -126,6 +133,12 @@ Open http://127.0.0.1:5173. Stop each terminal with `Ctrl+C`. Vite listens on
 To see the « Détails techniques » section (trace of the agents and tools), open
 http://127.0.0.1:5173/?debug=1. Without `?debug=1` it is not rendered at all.
 
+To work on the report screen without the API nor any model call, open
+http://127.0.0.1:5173/?fixture=v2 with `npm run dev` (UX-01, D26): the screen shows the CTR-02
+example `jarvis_tests/fixtures/analysis_v2.json` under a « Mode fixture (développement) »
+notice, with validation, saving and chat disabled. A production build (`npm run build`,
+`npm run preview`) ignores the parameter: the fixture is not in `dist/`, which `npm test` checks.
+
 For the demo, a production build served the same way (same address, same proxy):
 
 ```powershell
@@ -159,17 +172,20 @@ Notes:
     welcome screen, the PDF is dropped in the large zone of the page, which has its own
     « Lancer l'analyse » button.
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
-    2 points forts et 2 actions proposées. »), with links to the three sections. While an
-    analysis runs: the elapsed time.
+    2 points forts et 2 actions proposées. »), with one button per count that opens its tab.
+    While an analysis runs: the elapsed time.
 - **Analysis running**: one sentence in client words for what Echo does now (« Je lis votre
   bilan… », « Je consulte les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
   readable title, message and action per error code, partial analysis, refused file), so
   they are seen without scrolling, even at 1280 x 720. Tool errors the agents got past are
-  not alerts. Then « Ce qui va mal », « Ce qui va bien », « Quoi faire » (figure in the
-  margin, source, formula, agent, « Fictif » badge on findings from demo data), the
-  synthesis and limits, and « Détails techniques », folded by default: the trace of the
+  not alerts. Then the report in four tabs (UX-01, D26): « Ce qui va mal » (open first),
+  « Ce qui va bien », « Quoi faire » and « Rapport final » (the synthesis). Each finding shows
+  the essential first, its figure in the margin, its sentence and the « Fictif » badge on
+  findings from demo data; « Voir le détail » opens its source, formula and agent. The tabs
+  follow the WAI-ARIA pattern (←/→, Home/End) and scroll sideways on a narrow screen.
+  Under the tabs, whatever the tab, « Limites »; then « Détails techniques », folded by default: the trace of the
   agents and tools, with the errors in the trace. « Détails techniques » is shown only when
   the address has `?debug=1` (http://127.0.0.1:5173/?debug=1); without it, nothing is
   rendered and nothing mentions it. The « Analyse partielle » notice is always shown.
@@ -243,8 +259,15 @@ Part 1 chat (unchanged):
 cd frontend
 npm run lint
 npm run build
+npm test                                     # after the build: node --test (also checks dist/), then Vitest (D27)
 cd ..
 ```
+
+`npm test` (D13, D26) compiles `frontend/tests/` with the TypeScript already installed and runs it
+with Node's own test runner, no test dependency: the display model of the report (v1 and v2), the
+formatting, the keyboard moves of the tabs, the `?fixture=v2` flag, and the absence of the fixture
+from the production build. The React components themselves have no automated test: they are
+checked by hand (keyboard, narrow screen, FR/EN, a v1 analysis loaded with « Charger une analyse »).
 
 The test folder is still named `jarvis_tests/`, after the former code name: renaming it would
 touch `pytest.ini`, every link to a test in the docs and the history of each test file, for no
@@ -262,8 +285,8 @@ With Together, run a real analysis from the React screen and read the `llm_call`
 ## CI
 
 GitHub Actions runs on every PR and every push to `develop` and `main`: ruff (lint), pytest
-(Python 3.11, `requirements-dev.txt`, no embeddings model), frontend build
-(`npm ci && npm run build`, Node 20) and a secrets scan (gitleaks).
+(Python 3.11, `requirements-dev.txt`, no embeddings model), frontend build and tests
+(`npm ci && npm run build && npm test`, Node 20) and a secrets scan (gitleaks).
 
 ## Decisions
 
@@ -274,9 +297,15 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
   configured; their endpoints come with the next tickets.
 - The code, not the model, gives the Benchmark agent the revenue N and writes the « Limites »
   section; the technical trace is hidden unless `?debug=1` (D20).
+- The report screen is in tabs and reads both the v1 result served today and the v2 contract,
+  through one display model; the v2 fixture is shown only in development (`?fixture=v2`, D26).
 - React screen: a thin FastAPI layer over the existing analysis code, local only
   (127.0.0.1, CORS and Origin limited to the local frontend, `X-Echo` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.
+- « Créances clients en jours de chiffre d'affaires (agrégé) » is an aggregate, never a payment
+  behaviour; `calculer` gives the cash tied up or released at constant revenue, computed and
+  sourced by the code (D25). Roadmap: per-customer analysis from invoice-level data
+  (« facture par facture »).
 
 ## Documentation
 

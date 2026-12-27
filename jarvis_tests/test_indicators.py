@@ -540,8 +540,8 @@ def test_status_and_value_are_always_consistent(complete, partial):
 
 def test_receivables_days_is_named_as_an_aggregate():
     indicator = REGISTRY[RECEIVABLES_DAYS]
-    assert indicator.name_fr == "Créances clients en jours de chiffre d'affaires"
-    assert indicator.name_en == "Trade receivables in days of revenue"
+    assert indicator.name_fr == "Créances clients en jours de chiffre d'affaires (agrégé)"
+    assert indicator.name_en == "Receivable days (aggregate)"
     for text in (indicator.name_fr, indicator.name_en, *indicator.assumptions):
         assert not PAYMENT_WORDS.search(text), text
         assert "DSO" not in text, text

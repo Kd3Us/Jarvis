@@ -149,7 +149,9 @@ given to Benchmark (section 5) and the « Limites » section written after the r
 
 Consequence: two analyses of the same PDF can follow different paths. The trace (screen,
 « Trace des agents et des outils » inside « Détails techniques », shown only with `?debug=1`
-in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really followed.
+in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really followed. Each step is
+an entry of the execution journal (QUA-01, [D28](DECISIONS.md#d28-execution-journal-summarized-arguments-attempt-and-error-code)):
+summarized arguments, attempt, error code.
 
 ## 5. Guardrails
 
@@ -178,6 +180,7 @@ in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really follo
 | No automatic restart of an analysis. Only the provider retries a call (Together: 3 retries then the fallback model; Groq SDK: 5 retries), never on 400, 401, 402, 403, 404. | [together_provider.py](../backend/providers/together_provider.py), [groq_provider.py](../backend/providers/groq_provider.py), [api_session.py](../backend/api_session.py) | `test_together_errors.py`, `test_cost_reduction.py` |
 | Read-only chat: its registry accepts only `lire_document`, `calculer` and `rechercher_rag`, refuses any tool with human validation, and the chat does not get the `RunState`. It can neither record a finding, nor validate, nor export. | [agents/chat.py](../backend/agents/chat.py) `build_chat_registry` | `test_chat.py`, `test_api_chat.py` |
 | Chat: analysis data outside the system prompt, one line per item, `<` and `>` escaped; PDF text never in the context; tool result cut at 2 500 characters with a notice; « Données fictives » line added after `rechercher_rag`; 3 model calls at most; one question at a time (`409 chat_busy`); question and answer absent from the logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
+| The trace never keeps raw arguments: summary by allowlist when a step is written and when a saved analysis is loaded; a tool unknown to the registry is written `inconnu` in the trace and the logs; closed list of error codes, never the exception message. | [journal.py](../backend/agents/journal.py), [loop.py](../backend/agents/loop.py), [agent.py](../backend/agents/agent.py), [saved_analysis.py](../backend/agents/saved_analysis.py) | `test_execution_journal.py`, `frontend/tests/components/trace-journal.test.tsx` |
 | « Détails techniques » (trace of the agents and tools, tool errors) is rendered only with `?debug=1` in the address. | [Results.tsx](../frontend/src/components/Results.tsx) `debugMode` | none (the frontend has no automated test, [D13](DECISIONS.md#d13-tests-written-before-the-implementation)) |
 
 ### 5.2 Rely only on a prompt (not guaranteed)
@@ -209,6 +212,13 @@ in the address, e.g. http://127.0.0.1:5173/?debug=1) shows the path really follo
 ## 6. Current limits
 
 List to update with every fix.
+
+- **Receivables days are an aggregate** ([D25](DECISIONS.md#d25-receivables-days-named-as-an-aggregate-cash-effect-computed-by-the-code)):
+  `efficiency.receivables_days` relates the closing receivables to the revenue of the year. It
+  says nothing about each customer: per-customer analysis needs invoice-level data
+  (« facture par facture »), on the roadmap. The CRM delays are another datum, fictitious; on
+  Mirabel they coincide with the aggregate only by construction (D16). The cash effect is at
+  constant revenue, revenue HT against receivables TTC, without VAT correction.
 
 - **Interne agent: fictitious data** (`data/internal/`). Its findings are marked
   « DONNÉES FICTIVES » and carry the « Fictif » badge.

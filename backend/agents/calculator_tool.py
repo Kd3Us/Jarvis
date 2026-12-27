@@ -12,15 +12,20 @@ Two instances:
   again from ``indicator_id``. A free formula is still allowed and its result carries
   ``origine: "adhoc"``.
 
+DAT-06: for ``efficiency.receivables_days`` in period ``n``, the result also has
+``effet_tresorerie`` (``cash_effect``): CA N / 365 × gap of the exact days N-1 → N, at constant
+revenue, « trésorerie immobilisée » or « trésorerie libérée » with the amount without sign; no
+block when the amount is zero, N-1 is not computable or the currency is not reported.
+
 Without a balance sheet, the schema and the results are exactly those of MVP-11.
 
 The numeric ``formule`` of an indicator uses the amounts in currency units (printed value x
 ``unit_multiplier``), in the plain form the model used to send (``(A-B)/B*100`` for growth):
 ``agents/revenue.py`` keeps reading the CA N from the finding's ``formule``.
 
-For DAT-09 (not implemented here): an ``adhoc`` result has no place in CTR-02 ``origin``; it
-becomes ``origin: "ai"`` (``value``, ``formula_latex`` and ``inputs`` empty, the figure only in
-``text``), since its numbers were typed by the model, not read from sourced inputs.
+DAT-09: an ``adhoc`` result never fills a structured value, so a finding that quotes it is
+CTR-02 ``origin: "ai"`` (``Finding.origin``: ``value``, ``formula_latex`` and ``inputs`` empty, the
+figure only in ``text``), since its numbers were typed by the model, not read from sourced inputs.
 """
 
 from __future__ import annotations
@@ -38,8 +43,10 @@ from indicators.balance_sheet import (
     PREVIOUS_PERIOD,
     document_value,
     line_value,
+    schema_order,
 )
-from indicators.base import COMPUTED
+from indicators.base import COMPUTED, NOT_COMPUTABLE
+from indicators.cash import cash_tied_up
 from indicators.registry import (
     BANK_LOANS,
     COGS,
@@ -70,6 +77,7 @@ ORIGIN_INDICATOR = "indicateur"
 ORIGIN_ADHOC = "adhoc"
 NOT_COMPUTABLE_STATUS = "non calculable"
 LIMIT_CODE = "indicator_not_computable"
+INCONSISTENT = "inconsistent"   # reason of an indicator that reads a line at fault (DAT-07)
 
 FREE_SOURCE = "outil calculer"
 INDICATOR_SOURCE = "outil calculer, bibliothèque d'indicateurs"
@@ -106,22 +114,62 @@ _CENT = Decimal("0.01")
 
 # --- balance sheet of the running analysis ----------------------------------------------------
 
+Inputs = frozenset[tuple[str, str]]   # (CTR-01 line, period)
+
 _CURRENT: ContextVar[dict[str, Any] | None] = ContextVar("echo_balance_sheet", default=None)
+_BLOCKED: ContextVar[Inputs] = ContextVar("echo_blocked_inputs", default=frozenset())
 
 
 @contextmanager
-def balance_sheet_available(balance_sheet: dict[str, Any] | None) -> Iterator[None]:
+def balance_sheet_available(balance_sheet: dict[str, Any] | None,
+                            blocked: Inputs = frozenset()) -> Iterator[None]:
     """Make ``balance_sheet`` (CTR-01) usable by ``BILAN_CALCULATOR_TOOL`` inside the block only.
 
-    ``None``: no balance sheet, the tool behaves as before DAT-05.
+    ``None``: no balance sheet, the tool behaves as before DAT-05. ``blocked`` (DAT-07): the
+    (line, period) pairs at fault (``extraction.validation.faulty_inputs``): an indicator that
+    reads one of them is not computable.
     """
     if balance_sheet is not None and not isinstance(balance_sheet, dict):
         raise ValueError("le bilan normalisé doit être un objet CTR-01 (dict)")
     token = _CURRENT.set(balance_sheet)
+    blocked_token = _BLOCKED.set(frozenset(blocked) if balance_sheet is not None else frozenset())
     try:
         yield
     finally:
+        _BLOCKED.reset(blocked_token)
         _CURRENT.reset(token)
+
+
+def current_balance_sheet() -> dict[str, Any] | None:
+    """The balance sheet of the running analysis (``balance_sheet_available``), else None."""
+    return _CURRENT.get()
+
+
+def current_blocked() -> Inputs:
+    """The (line, period) pairs at fault in the balance sheet of the running analysis."""
+    return _BLOCKED.get()
+
+
+def checked_compute(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                    blocked: Inputs | None = None) -> IndicatorResult:
+    """``Indicator.compute``, but not computable when it reads a line at fault (DAT-07).
+
+    Checked before computing: a line at fault may hold a non-finite amount.
+    ``blocked`` None: those of the running analysis.
+    """
+    indicator = REGISTRY[indicator_id]
+    blocked = current_blocked() if blocked is None else blocked
+    if not blocked or (indicator.two_years and period not in PREVIOUS_PERIOD):
+        return indicator.compute(balance_sheet, period)   # no N-2: the engine says so
+    at_fault = [pair for pair in indicator.required_inputs(period) if pair in blocked]
+    if at_fault:
+        texts = ", ".join(f"{path} ({p})" for path, p in at_fault)
+        fields = sorted({path for path, _p in at_fault}, key=schema_order)
+        return IndicatorResult(
+            indicator_id=indicator_id, period=period, status=NOT_COMPUTABLE, value=None,
+            reason=f"not computable: {INCONSISTENT} {texts}", fields=tuple(fields), inputs=(),
+            formula_latex=indicator.formula_latex, assumptions=indicator.assumptions)
+    return indicator.compute(balance_sheet, period)
 
 
 # --- numeric formulas (plain text, evaluable by tools.calculator) ------------------------------
@@ -171,6 +219,61 @@ def numeric_formula(indicator_id: str, balance_sheet: dict[str, Any], period: st
     return _NUMERIC_FORMULAS[indicator_id](amount_for(period), amount_for(previous))
 
 
+# --- cash effect of the receivables days (DAT-06) ---------------------------------------------
+
+CASH_EFFECT_INDICATOR = "efficiency.receivables_days"
+CASH_EFFECT_KEY = "effet_tresorerie"
+CONSTANT_REVENUE = "à chiffre d'affaires constant"
+CASH_TIED_UP = "trésorerie immobilisée"
+CASH_RELEASED = "trésorerie libérée"
+
+
+def _amounts(balance_sheet: dict[str, Any], period: str) -> tuple[Decimal, Decimal]:
+    """(receivables, revenue) of a period, printed value x ``unit_multiplier``."""
+    multiplier = Decimal(str(document_value(balance_sheet, "unit_multiplier")["value"]))
+    return tuple(Decimal(str(line_value(balance_sheet, path, period)["value"])) * multiplier
+                 for path in (RECEIVABLES, REVENUE))
+
+
+def cash_effect_amount(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                       blocked: Inputs | None = None) -> Decimal | None:
+    """Signed cash effect between N-1 and N (``cash_tied_up`` on the exact days), or None.
+
+    Only for ``efficiency.receivables_days`` in period ``n``, both years computed and the
+    currency reported (an amount needs its unit).
+    """
+    if indicator_id != CASH_EFFECT_INDICATOR or period not in PREVIOUS_PERIOD:
+        return None
+    previous_period = PREVIOUS_PERIOD[period]
+    for of_period in (period, previous_period):
+        if checked_compute(indicator_id, balance_sheet, of_period, blocked).status != COMPUTED:
+            return None
+    if document_value(balance_sheet, "currency")["status"] != "reported":
+        return None
+    receivables, revenue = _amounts(balance_sheet, period)
+    receivables_before, revenue_before = _amounts(balance_sheet, previous_period)
+    days = receivables / revenue * 365
+    days_before = receivables_before / revenue_before * 365
+    return cash_tied_up(revenue, days_before, days)
+
+
+def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str) -> dict[str, Any] | None:
+    """Block ``effet_tresorerie`` of ``calculer``; None when there is none or it is zero."""
+    amount = cash_effect_amount(indicator_id, balance_sheet, period)
+    if amount is None or amount == 0:
+        return None
+    direction = CASH_TIED_UP if amount > 0 else CASH_RELEASED
+    receivables, revenue = (_number_text(a) for a in _amounts(balance_sheet, period))
+    before, revenue_before = (_number_text(a) for a in _amounts(balance_sheet, PREVIOUS_PERIOD[period]))
+    return {
+        "sens": direction,
+        "montant": float(abs(amount)),
+        "unite": document_value(balance_sheet, "currency")["value"],
+        "formule": f"{revenue}/365*({receivables}/{revenue}*365-{before}/{revenue_before}*365)",
+        "formulation": f"{direction} {CONSTANT_REVENUE}",
+    }
+
+
 # --- result sent to the model -----------------------------------------------------------------
 
 
@@ -216,8 +319,7 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
         raise ValueError(f"indicateur inconnu : {indicator_id!r}. Identifiants possibles : {', '.join(REGISTRY)}")
     if period not in PERIODS:
         raise ValueError(f"période inconnue : {period!r} (attendu : {' ou '.join(PERIODS)})")
-    indicator = REGISTRY[indicator_id]
-    current = indicator.compute(balance_sheet, period)
+    current = checked_compute(indicator_id, balance_sheet, period)
     if current.status != COMPUTED:
         return _not_computable(current)
 
@@ -234,7 +336,7 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
     }
     if period in PREVIOUS_PERIOD:
         previous_period = PREVIOUS_PERIOD[period]
-        previous = indicator.compute(balance_sheet, previous_period)
+        previous = checked_compute(indicator_id, balance_sheet, previous_period)
         if previous.status == COMPUTED:
             output["n_moins_1"] = {
                 "resultat": previous.value["number"],
@@ -242,6 +344,9 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
                 "entrees": _entries(previous),
             }
             output["ecart"], output["unite_ecart"] = _gap(current, previous)
+            effect = cash_effect(indicator_id, balance_sheet, period)
+            if effect is not None:
+                output[CASH_EFFECT_KEY] = effect
         else:
             output["n_moins_1"] = {"statut": NOT_COMPUTABLE_STATUS, "motif": previous.reason}
     output["source"] = INDICATOR_SOURCE
@@ -265,6 +370,9 @@ def _cause_fr(reason: str) -> str:
         return "division par zéro " + cause.removeprefix("division by zero").strip()
     if cause.startswith("non-positive"):
         return "capitaux propres négatifs : le ratio n'aurait pas de sens"
+    if cause.startswith(INCONSISTENT):
+        lines = cause.removeprefix(INCONSISTENT).strip()
+        return f"incohérence comptable du bilan normalisé sur {lines} (contrôles de cohérence)"
     if cause.startswith("negative"):
         return f"montant négatif non autorisé ({cause})"
     return f"lignes du bilan manquantes ou ambiguës : {cause}"
@@ -286,6 +394,29 @@ def indicator_limit(result: IndicatorResult) -> dict[str, Any]:
         "indicator_id": result.indicator_id,
         "fields": limit_fields(result),
     }
+
+
+def indicator_limits(balance_sheet: dict[str, Any], blocked: Inputs = frozenset()) -> list[dict[str, Any]]:
+    """Limit of every not computable indicator of the registry, for N then N-1 (DAT-07).
+
+    Computed by the code whatever the model asked. A two-year indicator (growth) is never
+    computable for N-1 (no N-2 in CTR-01): not a data problem, so no limit.
+    """
+    limits = []
+    for indicator_id, indicator in REGISTRY.items():
+        for period in PERIODS:
+            if indicator.two_years and period not in PREVIOUS_PERIOD:
+                continue
+            result = checked_compute(indicator_id, balance_sheet, period, blocked)
+            if result.status != COMPUTED:
+                limits.append(indicator_limit(result))
+    return limits
+
+
+def any_indicator_computable(balance_sheet: dict[str, Any], blocked: Inputs = frozenset()) -> bool:
+    """True when at least one indicator of the registry is computable for N."""
+    return any(checked_compute(indicator_id, balance_sheet, "n", blocked).status == COMPUTED
+               for indicator_id in REGISTRY)
 
 
 # --- the tool ---------------------------------------------------------------------------------
@@ -346,8 +477,13 @@ __all__ = [
     "CALCULATOR_TOOL",
     "MAX_FORMULA_CHARS",
     "CalculatorTool",
+    "any_indicator_computable",
     "balance_sheet_available",
+    "checked_compute",
+    "current_balance_sheet",
+    "current_blocked",
     "indicator_limit",
+    "indicator_limits",
     "indicator_result",
     "limit_fields",
     "numeric_formula",

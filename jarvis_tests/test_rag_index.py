@@ -87,11 +87,11 @@ def test_a_long_note_is_indexed_section_by_section():
 
 @pytest.mark.unit
 def test_search_finds_a_section_of_the_ratio_sheet_and_cites_it(index):
-    results = index.search("délai moyen de paiement des clients DSO créances", k=5)
+    results = index.search("créances clients en jours de chiffre d'affaires agrégé", k=5)
     ratio = [r for r in results if r["source"].startswith("interpretation_ratios.md")]
     assert ratio, results
     assert ratio[0]["source"] == (
-        "interpretation_ratios.md § Délai moyen de paiement des clients (DSO)"
+        "interpretation_ratios.md § Créances clients en jours de CA (agrégé)"
     )
     assert "créances clients / CA TTC" in ratio[0]["extrait"]
 

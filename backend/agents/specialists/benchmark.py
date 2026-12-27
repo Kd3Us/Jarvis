@@ -19,6 +19,7 @@ from tools.sector_benchmark import (
     make_lire_activite_tool,
     make_lire_reference_secteur_tool,
 )
+from tools.sector_copy import load_copy_rows
 
 from agents.calculator_tool import CALCULATOR_TOOL
 from agents.loop import PROVIDER_BUDGET
@@ -41,11 +42,14 @@ SPEC: dict = {
 <output_format>Termine par un résumé en français de 3 phrases maximum.</output_format>""",
     "tools": [
         make_lire_activite_tool(),
-        make_lire_reference_secteur_tool(),
+        make_lire_reference_secteur_tool(load_copy=load_copy_rows),   # BEN-03: local copy if the source fails
         CALCULATOR_TOOL,
     ],
     "donnees_fictives": False,  # real sector ratios (decision D17)
     "ca_n_requis": True,  # the code adds the CA N of the Bilan findings to the task (agents/revenue.py)
+    # BEN-01: the code adds the NAF code typed by the user or read in Sirene, when there is one
+    # (agents/naf_choice.py); without it, the agent proposes one from the activity as before
+    "code_naf_requis": True,
     # forecast prompt + max_tokens (agents/README.md, section 5): the provider's limit (JAR-02)
     "budget_tokens": PROVIDER_BUDGET,
     "max_tokens": BENCHMARK_MAX_TOKENS,

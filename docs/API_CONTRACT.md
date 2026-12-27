@@ -7,6 +7,8 @@
 > the finished analysis » (`/api/analysis/chat`, no SSE, no image, no voice).
 > The last part, « Analysis contract v2 (CTR-02) », is a contract that is **not implemented**
 > yet: the API still serves the v1 `result`.
+> The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
+> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -27,8 +29,8 @@ Any change to a route, schema or event must update this file in the same PR.
 | POST | `/api/chat` | Send a message, receive the reply as an SSE stream |
 | GET | `/api/conversations/{id}` | Get the visible history of a conversation |
 | DELETE | `/api/conversations/{id}` | Clear a conversation ("New conversation") |
-| POST | `/api/transcribe` | Speech-to-text for a recorded audio message |
-| POST | `/api/speech` | Text-to-speech. **Reserved, not implemented** (TTS on hold, see JAR-02) |
+| POST | `/api/transcribe` | Speech-to-text. **Superseded** by `POST /api/voice/transcribe` (CTR-04) |
+| POST | `/api/speech` | Text-to-speech. **Superseded** by `POST /api/voice/speak` (CTR-04) |
 
 ### GET /api/health
 
@@ -195,7 +197,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
-| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_echo.json` | `409 nothing_to_save` (no result, error or incomplete) |
@@ -205,6 +207,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
+| POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
 
 Errors any route can return:
 
@@ -232,9 +235,53 @@ Errors any route can return:
 - The React screen offers « Charger une analyse » (`POST /api/analysis/saved`) and
   « Enregistrer l'analyse » (`GET /api/analysis/saved-file`); it has no button for
   `POST /api/analysis/example` any more (the Streamlit screen still has its own example button).
+- `X-Echo-Siren` and `X-Echo-Naf` (BEN-01, DECISIONS.md D31), both optional, checked before
+  anything starts (no model built, no lookup): a SIREN (9 digits) or a SIRET (14 digits), spaces
+  allowed, with a valid Luhn key, else `400 invalid_identifier`; a NAF code `00.00A` (spaces and
+  case cleaned), else `400 invalid_naf`. The server chooses the NAF code of the analysis itself,
+  in the analysis thread: typed code (no lookup), else the Sirene code of the typed SIREN / SIRET,
+  else of the SIREN read in the PDF, else the Benchmark agent proposes one as before. A PDF that
+  says « Entreprise fictive » gets no lookup and no Sirene data. A failed lookup never stops the
+  analysis. Each case adds its sentence to « Limites » (codes `naf_*`, `siren_mismatch`,
+  `fictitious_document`, see `limits` below). The identifier is never logged.
 - The report exists only once the `exporter_rapport` action is approved, whatever
   the client does. A loaded saved analysis always has its actions back « en attente »
   (`agents/saved_analysis.py`): a human must approve again.
+
+## Company (`POST /api/company`, BEN-01)
+
+Body `{"id": "356 000 000"}` (spaces allowed), with `X-Echo: 1` like every POST. The
+identifier travels in the body, never in the URL, so no access log keeps it. Looks a SIREN or a SIRET up in the API Recherche d'entreprises
+(`https://recherche-entreprises.api.gouv.fr/search`, `minimal=true`, never the managers), 5 s, one
+attempt, cache 24 h in memory (« not found » cached, failures never). No model call.
+
+```json
+{"company": {
+  "siren": "356000000",
+  "code_naf": "53.10Z",
+  "nomenclature": "rév. 2",
+  "naf_transmis": true,
+  "forme_juridique": {"code": "5510", "libelle": "Société anonyme à conseil d'administration"},
+  "effectif": {"code": "53", "libelle": "10 000 salariés et plus", "annee": "2024"},
+  "region": {"code": "11", "libelle": "Île-de-France"},
+  "active": true,
+  "consulte_le": "2026-12-27"
+}}
+```
+
+- Codes and INSEE labels only (legal categories level II, regions of the COG 2026, headcount bands
+  `EFF_TR`, copied as written); an unknown code keeps its code with `libelle: null`. Never a name,
+  an address nor a manager.
+- `nomenclature`: `rév. 2` for a consultation up to 2026-12-31, `non garantie` from 2027-01-01
+  (Sirene moves to NAF 2025). `naf_transmis`: true only for a valid code in `rév. 2`; a code
+  `non garantie` is shown but never given to the Benchmark, and the screen does not prefill it.
+- `code_naf`: `null` when the API gives a code of another format.
+- `active`: false when Sirene says the company ceased.
+- Errors: `400 invalid_identifier` (format or key, `id` missing, not a string or body unreadable; no
+  call), `415 unsupported_media_type` (not JSON), `413 payload_too_large` (over 1 KB), `404 company_not_found` (« Entreprise
+  introuvable ou non diffusible dans le répertoire Sirene. »), `503 company_lookup_unavailable`
+  (service down, timeout, HTTP 429 or unreadable answer). Every 404 / 503 message ends with
+  « Saisissez le code NAF à la main (format 00.00A). ».
 
 ## View
 
@@ -291,7 +338,8 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   "report_available": false,
   "can_save": true,
   "trace": [{"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_document",
-             "arguments": "{\"nom\": \"bilan.pdf\", \"partie\": 1}", "duration_ms": 1}],
+             "arguments": "{\"nom\": \"masqué (9 caractères)\", \"partie\": 1}", "duration_ms": 1,
+             "attempt": 1, "error_code": null}],
   "trace_problems": [],
   "llm_calls": 21,
   "total_tokens": 82000,
@@ -301,6 +349,24 @@ Example (values shortened; field names and types are those of `backend/api.py`):
 
 - `answer` ends with the `## Limites` section written by the code (`agents/limits.py`),
   absent when nothing applies or after an error.
+- With a normalized balance sheet given to `run_analysis` (DAT-07; no route passes one until
+  INT-01), « Limites » can also say, before the Benchmark sentences: the balance sheet does not
+  follow CTR-01 and was not used; « Incohérence du bilan normalisé : … » (the `error` anomalies
+  of `extraction/validation.py`, at most 5, then « Et N autres incohérences … »); « Point à
+  vérifier dans le bilan normalisé : … » (net income mismatch, a warning); one sentence per
+  indicator the code could not compute (« Marge nette (N) non calculable : … »), or a single one
+  when the unit of the amounts is not read. The JSON format is unchanged: these are sentences of
+  `answer`. The same facts are also kept as CTR-02 limits in `AnalysisResult.limits` (DAT-09:
+  `balance_sheet_inconsistent` for each `error` inconsistency, without the cap of 5, then
+  `indicator_not_computable`), served by no route yet.
+- With a normalized balance sheet, the Bilan findings keep the v1 fields: `chiffre` (« 79,06
+  jours »), `formule` (numeric formula in currency units) and `source` (document, year, labels
+  and pages) are written by the code from the indicator library, never by the model. An action
+  that quotes numbers gets, since DAT-08, the `source` of the balance sheet lines behind the numbers
+  the code found (« bilan.pdf, bilan normalisé : Achats consommés de marchandises (N, p. 2) »),
+  never a number it did not find (« bilan.pdf, bilan normalisé » alone); an action without number
+  keeps the `source` of its indicator. In the saved analysis file, the `findings` entries keep only
+  these v1 fields; the CTR-02 fields are in its `ctr02` block (see « Analysis (`result`) » in CTR-02).
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 
@@ -319,6 +385,25 @@ Example (values shortened; field names and types are those of `backend/api.py`):
 - `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
   never contains it.
 - `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
+  `pending[].arguments` are the raw arguments (the action runs with them once approved).
+- Execution journal (QUA-01, `backend/agents/journal.py`): `trace[].arguments` is a summary, never
+  the raw arguments, also in the saved file and in Streamlit. Allowlist per tool: values of a closed
+  list (`table`, `indicator_id`, `period`, `format`), bounded integers (`partie`, `nombre`), the NAF
+  code; free text as « masqué (N caractères) » (`mission`, `formule`, `requete`, `client`, `cle`,
+  `titre`, `nom`), « masqué » for another value (`chiffre_affaires_euros`), « N éléments » for
+  `colonnes`; `constats` as `{"nombre", "types", "indicateurs"}`, never their text, source, figure
+  or formula. A tool absent from the table shows no argument; an argument absent from the table only
+  counts in `arguments_non_prevus`. A tool unknown to the registry is written `inconnu` (also in the
+  logs). An analysis saved before QUA-01 is summarized again at load, and its failed steps on a tool
+  absent from the table are written `inconnu`.
+- `trace[].attempt` (integer ≥ 1): rank of the call of this tool by this agent since its last
+  success. A decision (`approuvée`, `rejetée`, or an `erreur` after approval) has the attempt of its
+  `en attente` step; after `approuvée` or `rejetée` the next call starts again at 1.
+- `trace[].error_code`: `null` without error, else `TOOL_UNKNOWN`, `ARGUMENTS_UNREADABLE`,
+  `ARGUMENTS_INVALID`, `FINAL_MODE_BLOCKED`, `CALL_LIMIT`, `REPEATED_CALL`, `TOOL_EXCEPTION`, the
+  `ErrorCode` of a specialist whose provider failed (`RATE_LIMIT`, `PROVIDER_TIMEOUT`, …), or
+  `NOT_RECORDED` for an `erreur` / `bloqué` step of an analysis saved before QUA-01. Never the
+  exception message. Tested in `jarvis_tests/test_execution_journal.py`.
 - `pending[].status`: `en attente`, `approuvée`, `rejetée`. `trace[].event`: `ok`,
   `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
 
@@ -354,7 +439,7 @@ Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) a
 
 ### Ask (`POST /api/analysis/chat`)
 
-Request: `{"question": "..."}`, 1 to 1 000 characters once trimmed, no control character
+Request: `{"question": "...", "spoken": false}` (`spoken` optional, CTR-04), the question 1 to 1 000 characters once trimmed, no control character
 except line break and tab. Response `200`:
 
 ```json
@@ -362,7 +447,8 @@ except line break and tab. Response `200`:
   "answer": {"role": "assistant", "text": "…", "tools": ["calculer"]},
   "messages": [ … ],
   "llm_calls": 2,
-  "total_tokens": 6100
+  "total_tokens": 6100,
+  "spoken": false
 }
 ```
 
@@ -402,6 +488,139 @@ A failed question is not stored: the screen keeps it in the input field.
 - When `rechercher_rag` succeeded, the code adds a last line saying that the internal
   extracts are fictitious demo data.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
+- `spoken` (CTR-04): optional boolean of the request, `false` by default, returned as is in
+  `ChatReply` (`"spoken": true`). Any other value (text, number, `null`) gives `400 invalid_request`.
+  It changes nothing else today: the prompt variant of a spoken question is VOI-04.
+
+---
+
+# Voice API (CTR-04)
+
+Version: 1.0. Implemented as **stubs** in `backend/api.py` (`add_voice_routes`) and
+`backend/voice/` (`contract.py`: limits, `Transcript`, `Speech`, `Timing`, `VoiceProvider`;
+`audio.py`: type and duration checks; `stub.py`: fixed answers). Tested in
+`jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). No real provider is plugged in yet:
+VOI-01 (transcription) and VOI-03 (speech) will be.
+
+The general rules of « Balance sheet analysis API (React screen) » apply: `Host`, `Origin`,
+`X-Echo: 1` on every `POST`, `nosniff`, `no-store`, the error body `{"error": {"code", "message"}}`
+with a French message. The voice routes do not touch the analysis or the chat: they are not
+blocked by `analysis_running` or `chat_busy`.
+
+## Stub mode and availability
+
+- `VOICE_STUB=1` (exactly `1`; environment or `.env`, read at each call): both routes answer with
+  fixed data, `"stub": true`. The fixed transcription is « Transcription factice : la dictée n'est
+  pas encore branchée. »; the fixed audio is a 0.6 s WAV tone (16 kHz, mono, 16 bits), generated in
+  memory.
+- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`)
+  answers, `"stub": false`. Without one (today), both routes answer **`501 not_implemented`
+  before the body is read**: never a fake transcription, the audio is not even read.
+- The screen knows it gets a stub answer from the `stub` field of the body (always present), never
+  from the text.
+- A provider that cannot be built gives `503 setup_error`.
+
+## POST /api/voice/transcribe
+
+Request: the raw audio as the body (no multipart, which would write it to disk).
+
+- `Content-Type`: `audio/wav`, `audio/webm`, `audio/ogg` or `audio/mp4`, compared **without its
+  parameters** and case-insensitively: `audio/webm;codecs=opus` (what `MediaRecorder` sends) is
+  `audio/webm`. Any other type: `415`.
+- The first bytes must match the declared type (`RIFF…WAVE`, EBML `1A45DFA3`, `OggS`, `ftyp` at byte
+  4), else `415`: a file that lies about its type is refused before any provider call.
+- Optional query `?language=fr`. **Only `fr` is accepted** (VOI-01 forces French); any other value,
+  empty included, gives `400`.
+- 10 MB at most (`413`, checked on `Content-Length` and while reading, with or without it).
+- 60 s at most (`422 audio_too_long`). For a WAV the duration is computed from **the bytes really
+  received** after the `data` chunk header, never from the size the header announces. A WAV whose
+  header cannot be read gives `415`. For WebM, Ogg and MP4 the stub cannot measure it: VOI-01
+  checks it from the provider.
+
+Response `200`:
+
+```json
+{"text": "Transcription factice : la dictée n'est pas encore branchée.", "language": "fr",
+ "duration_ms": 1500, "stub": true}
+```
+
+`duration_ms`: the duration given by the provider, else the WAV measure, else `null` (a compressed
+format in stub mode). The screen shows `text` in an editable field before sending it (VOI-02).
+
+## POST /api/voice/speak
+
+Request (`application/json`, parameters allowed, 32 KB at most):
+
+```json
+{"text": "Bonjour. Voici la réponse.", "voice": "ff_siwis", "format": "wav"}
+```
+
+- `text`: 1 to 5 000 characters once trimmed, no control character except line break and tab.
+- `voice`: optional, the configured voice (`TTS_VOICE`, `ff_siwis` by default); any other: `400`.
+- `format`: optional, `wav` only in v1; any other: `400`.
+
+Response `200`:
+
+```json
+{"audio": "UklGRiRLAABXQVZF…", "format": "wav", "mime_type": "audio/wav", "voice": "ff_siwis",
+ "duration_ms": 600, "timings": [{"text": "Bonjour.", "start_ms": 0, "end_ms": 192},
+                                 {"text": "Voici la réponse.", "start_ms": 192, "end_ms": 600}],
+ "stub": true}
+```
+
+- `audio`: the audio in base64 (standard alphabet, padded).
+- `timings`: one entry per sentence, ordered, `0 <= start_ms <= end_ms <= duration_ms`. A provider
+  that gives none returns `[]`. In stub mode the duration is shared in proportion to the length.
+  With VOI-03 `text` is the cleaned sentence actually spoken.
+
+## Errors
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | empty audio, language other than `fr`, empty or too long text, control character, unknown voice or format, unreadable JSON, `spoken` not a boolean |
+| 413 | `payload_too_large` | audio over 10 MB, speech JSON over 32 KB |
+| 415 | `unsupported_media_type` | type outside the list, content that does not match the declared type, unreadable WAV header, speech body not JSON |
+| 422 | `audio_too_long` | audio over 60 s |
+| 429 | `rate_limited` | provider quota |
+| 501 | `not_implemented` | `VOICE_STUB` is not `1` and no provider is plugged in |
+| 502 | `provider_error` | key refused, no credit left, model access denied, unknown model, provider refused the call |
+| 503 | `provider_unavailable` | network failure or provider down |
+| 503 | `setup_error` | the provider cannot be built |
+| 504 | `timeout` | the provider did not answer in time |
+| 500 | `internal_error` | unexpected error, no stack trace, never the provider text |
+
+## Privacy
+
+- The audio, the transcription, the text to speak and the base64 are **never logged**. One line per
+  call, numbers and identifiers only: `voice_transcribe status=200 stub=… mime=… bytes=… duration_ms=…
+  total_ms=…`, `voice_speak status=200 stub=… chars=… bytes=… duration_ms=… total_ms=…`. A refused
+  or failed call (any error of the table, 501 included) logs `voice_transcribe` or `voice_speak` with
+  `status=… code=… stub=… total_ms=…` only: never the type, text or body sent by the client. A
+  provider failure also logs `voice_failed` with the exception type and the code only.
+- Nothing is written to disk: the body is read into memory, the WAV is parsed in memory, the stub
+  audio is generated in memory. A real provider keeps the audio in memory too; if a file is
+  unavoidable, it goes through `TempFileManager.temp_file(...)` (`backend/services/temp_files.py`),
+  which removes it even on error.
+
+## What the VOI tickets read here
+
+| Ticket | Reads | Notes |
+|---|---|---|
+| VOI-01 real transcription | `VoiceProvider.transcribe(audio, mime_type, language)`, `Transcript`, `fr` only, 10 MB and 60 s, error table, privacy rules | checks the duration of WebM, Ogg and MP4 from the provider |
+| VOI-02 dictation in the chat | accepted types with parameters, `stub`, `duration_ms` possibly `null`, error codes | works against the stub |
+| VOI-03 real speech | `VoiceProvider.speak(text, voice, format)`, `Speech`, `Timing`, `timings` per sentence | text cleaning, sentence split, `health()` and the fallback order belong to VOI-03, which extends `VoiceProvider`; the factory may return a fallback chain behind the same interface |
+| VOI-04 spoken prompt | `spoken` of `POST /api/analysis/chat` | the prompt variant is VOI-04 |
+| VOI-05 read aloud | the JSON of `speak` and its base64 audio | works against the stub; see the limits below |
+| VOI-06 hands-free | `speak` called sentence by sentence, `duration_ms` of both routes; 30 s of listening is under the 60 s limit | see the limits below |
+
+## Known limits
+
+- **Text to split before `speak` (VOI-05)**: one call takes 5 000 characters at most. A chat answer
+  that is not spoken can be longer (2 048 tokens, about 8 000 characters): the screen splits it
+  (by paragraph or sentence) and calls `speak` once per part.
+- **Streamed chat needed by VOI-06**: sending the first sentence to speech « as soon as it is
+  generated » needs the chat answer as a stream. `POST /api/analysis/chat` answers in one block
+  today (no SSE); this contract does not prevent a streamed variant, which is VOI-06 work.
 
 ---
 
@@ -443,9 +662,11 @@ changes.
      "source": {"type": "balance_sheet", "document": "bilan.pdf", "page": 2,
                 "label": "Chiffre d'affaires net", "fictitious": false}}
   ],
-  "assumptions": ["Base de 365 jours.",
+  "assumptions": ["Indicateur agrégé : rapport entre le solde des créances clients à la clôture et le chiffre d'affaires de l'exercice, un agrégat et non une mesure client par client. L'analyse par client exige les données facture par facture (feuille de route).",
+                  "Base de 365 jours.",
                   "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
-                  "Solde de clôture des créances, pas une moyenne de l'exercice."],
+                  "Solde de clôture des créances, pas une moyenne de l'exercice.",
+                  "Effet sur la trésorerie entre N-1 et N : CA N / 365 × écart de jours, à chiffre d'affaires constant. CA HT et créances TTC : le montant est la variation des créances TTC ; il ne se compare pas à un délai contractuel sans correction de TVA, dont le taux est inconnu."],
   "sources": [ "… the source of each input …" ],
   "fictitious": false
 }
@@ -467,6 +688,7 @@ changes.
 | `assumptions` | list of texts, may be empty | conventions behind `value` (base of days, HT/TTC, closing balance…) |
 | `sources` | list of typed sources, at least one | see « Sources » |
 | `fictitious` | boolean | `true` when at least one source is fictitious |
+| `text_numbers` | optional list | each number of `text` and its sources, or an explicit « no source » marker: see « Numbers of the text » |
 
 ### What `origin` means
 
@@ -488,6 +710,16 @@ written by a model; `origin` says where the structured number comes from:
 - `action` exists only for `ai`. Its `indicator_id` may name the indicator it targets.
 - The equalities the schema cannot express (value = input, input source listed in `sources`,
   recomputation) are checked by the contract test.
+- Backend (DAT-09): `origin` is not a field of a finding but a read-only property of
+  `agents.findings.Finding`, deduced from what the code filled (`value` + `formula_latex` +
+  inputs: `computed`; `value` + one input, no formula: `extracted`; no `value`: `ai`). The model
+  can never give it, nor a structured value. A free calculation of `calculer` (`origine:
+  "adhoc"`) never fills `value`: a finding that quotes it is `ai`. The numbers the model writes
+  in `text` are never checked by the code and never certified by `origin`.
+- `agents/findings_v2.py` serializes the findings as CTR-02 objects: `id` (`F` + position in
+  recording order), `agent`, `kind`, `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
+  `inputs`, `assumptions`, `sources`, `fictitious` and `text_numbers` (DAT-08). No route serves
+  them yet.
 
 ### Inputs
 
@@ -522,6 +754,51 @@ written by a model; `origin` says where the structured number comes from:
   `fictitious_notice` are unchanged. A screen shows a badge from `fictitious`; the report writes
   the « DONNÉES FICTIVES » mention itself.
 
+### Numbers of the text
+
+Since DAT-08 the code, never the model, checks every number written in `text` (D24). During each
+agent's run it keeps a **register of evidence**: the values the code produced or read, each with
+its typed sources (`agents/evidence.py`):
+
+| Origin | Values | Source |
+|---|---|---|
+| `calculer` with an indicator | result N and N-1, their gap, every input (× `unit_multiplier`) | `balance_sheet` of the inputs |
+| `calculer` with `efficiency.receivables_days` (DAT-06) | the `montant` of `effet_tresorerie` | `balance_sheet`: receivables and revenue, N and N-1 |
+| `calculer` with a free formula | its result, only when every operand is evidence (or 100, 365, 360, 12) | sources of the operands |
+| `lire_table` | every numeric cell | `internal`, locator `client_id CL-001, colonne part_ca_n_pct` |
+| `rechercher_rag` | the numbers of the excerpts | `internal`, locator `e-mail du 2025-10-20, client CL-001` |
+| `lire_reference_secteur` | every sector ratio | `external`, `data_date` = exercice, `retrieved_at` = day of reading |
+| existing findings given to the agent | `value` and the sourced numbers of their `text` | `finding` (never a fictitious finding for an agent on real data) |
+| CA N added by the code (Benchmark), indicator computed by the Bilan builder | the value and its inputs | `balance_sheet` |
+
+The numbers of `text` are found by `agents/text_numbers.py`: French formats (thousands separated by
+a space, U+00A0 or U+202F, decimal comma; a dot is a thousands separator only in repeated groups of
+three digits, `1.083` keeps both readings), signs, `%`, `points`, `jours`, `€` / `EUR` with `k€`,
+`M€`, `Md€`, `millions`. Ranges give their unit to both numbers. Years (1900 to 2100 written
+alone; « 2000 € » is an amount), dates, NAF codes, identifiers (`CL-001`, `F7`, `N-1`), ordinals,
+dotted identifiers and order numbers right after « Priorité » (« Priorité 1 — … »; « priorité aux
+3 clients » and an amount after the label stay figures) are not figures. Numbers written in words are not detected.
+
+A number matches an evidence when the gap stays within half a unit of its last written digit
+(« 79 » = 79,06, « 80 » does not; « 1,1 M€ » = 1 083 000), in absolute value (« baisse de 12 % » =
+−12), with a compatible unit (`%` only a percentage, `points` a percentage or a gap in points,
+`jours` days, `€` the currency; no written unit: any). When several evidences match: the entries of
+the finding's own indicator win; then an exact match wins over a rounding; the same value is cited
+with all its sources; different values make the number `ambiguous` and no source is chosen.
+
+`text_numbers` (`$defs/text_number`, optional in the schema, always written by the backend):
+`{text, start, end, value, unit, status, source_refs, reason}`. `status` `sourced`: `source_refs`
+are indexes in `sources` (never a `none`), `reason` is `null`. `no_source` or `ambiguous`: the
+explicit marker of a number without source, `source_refs` empty, `reason` required. A number never
+found is attributed to nothing: not in `sources`, not in the v1 `source`.
+
+`sources` of a finding: the sources of its inputs when it has a structured value, then those of
+its sourced numbers; without structured value, those of its sourced numbers, else (a Bilan action
+without any number) the inputs of the indicator it targets, else one `none` with its reason (« Constat
+sans chiffre », « Aucun chiffre du texte ne correspond à une donnée lue par le code »). A finding
+recorded without register (saved before DAT-08) gets the sources of its inputs or `none`, and every
+number `no_source`.
+
 ### Value
 
 `{"number": <number>, "unit": <unit>}`. `unit` is an ISO 4217 code (`EUR`), `percent`, `days`,
@@ -555,18 +832,51 @@ Ids used in the fixture:
 revenue without VAT). It is never worded as a payment behaviour (« les clients paient en … »):
 « les créances clients représentent N jours de chiffre d'affaires ».
 
+Since DAT-06 ([D25](DECISIONS.md#d25-receivables-days-named-as-an-aggregate-cash-effect-computed-by-the-code)) its names are
+« Créances clients en jours de chiffre d'affaires (agrégé) » / « Receivable days (aggregate) », and
+its first assumption is the explanation of the aggregate (closing balance over the revenue of the
+year, not a per-customer measure; per-customer analysis needs invoice-level data). The real
+per-customer delays of the CRM (`crm_clients.csv`) are another datum and keep their names.
+
+For this indicator in period `n`, when N-1 is computed, the result of `calculer` (sent to the model,
+not served by a route) also has an `effet_tresorerie` block, computed by the code
+(`indicators.cash.cash_tied_up`: CA N / 365 × gap of the exact days N-1 → N, at constant revenue):
+
+```json
+"effet_tresorerie": {"sens": "trésorerie immobilisée", "montant": 454666.67, "unite": "EUR",
+                     "formule": "5000000/365*(1083000/5000000*365-527800/4200000*365)",
+                     "formulation": "trésorerie immobilisée à chiffre d'affaires constant"}
+```
+
+`sens` is « trésorerie immobilisée » (amount > 0) or « trésorerie libérée » (amount < 0); `montant`
+has no sign; `formule` gives the signed amount. No block when the amount is zero, N-1 is not
+computable or the currency is not reported. The amount is evidence (D24) with the four balance
+sheet lines as sources. Revenue is HT and receivables TTC: the amount is the change of the TTC
+receivables at constant revenue; no VAT correction (rate unknown), said by the last assumption.
+
 ## Analysis (`result`)
 
 | Field | Notes |
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); BEN-03 (D32, added at the end of the list, after those of the NAF choice): `sector_local_copy` (sector ratios read in the local copy of real data because the source failed, with the day of the copy), `sector_data_stale` (sector exercice more than 2 years before the year of the analysis); `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan normalisé : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |
 
-The saved analysis file (`analyse_echo.json`) is out of scope: its format does not change.
+The saved analysis file (`analyse_echo.json`) keeps format version 1 and its v1 `findings`
+entries unchanged. Since DAT-09 it also has a `ctr02` block: `findings`, one object per finding in
+the same order with exactly `indicator_id`, `period`, `value`, `formula_latex`, `inputs`,
+`assumptions`, `sources` and `text_numbers` (DAT-08: the register of evidence is gone at load time,
+they are never recomputed; never `origin`, deduced again at load time), and `limits`, the CTR-02
+limits. A file without the block (saved before DAT-09) loads with every finding `ai` and no limit;
+a block without `sources` and `text_numbers` (saved before DAT-08) loads, the sources being derived
+as above. A block that does not hold together (missing or unknown key, other count, value on an
+action, value without inputs, unknown limit code, `none` with another source or on a structured
+value, unknown source type, a number reference out of range, a sourced number without source, a
+number without source and without reason, a number not at its place in the text…) is refused like
+any invalid file (« Analyse enregistrée invalide : … », `400 invalid_saved`).
 
 ## Breaking changes
 

@@ -16,13 +16,14 @@
 | Marge d'exploitation | résultat d'exploitation / CA * 100 | % | hausse | aucun |
 | Marge nette | résultat net / CA * 100 | % | hausse | aucun |
 | Rentabilité des capitaux propres | résultat net / capitaux propres * 100 | % | hausse | aucun |
-| Autonomie financière | capitaux propres / total passif * 100 | % | hausse | aucun |
-| Endettement | emprunts / capitaux propres | ratio | baisse | aucun |
+| Autonomie financière | capitaux propres / total actif * 100 | % | hausse | aucun |
+| Dette financière / capitaux propres | (emprunts + découverts) / capitaux propres | ratio | baisse | aucun |
 | Liquidité générale | actif circulant / dettes court terme | ratio | hausse | en dessous de 1 = risque (repère recopié de la fiche interne interpretation_ratios.md) |
-| Délai clients | créances clients / CA * 365 | jours | baisse | aucun |
+| Créances clients en jours de CA | créances clients / CA * 365 | jours | baisse | aucun |
 | Poids de la masse salariale | salaires et charges sociales / CA * 100 | % | baisse | aucun |
 
-Dettes court terme = dettes fournisseurs + dettes fiscales et sociales + autres dettes.
+Dettes court terme = concours bancaires courants (découverts) + dettes fournisseurs + dettes fiscales et sociales + autres dettes.
+Découverts = concours bancaires courants ; emprunts = emprunts bancaires.
 Croissance du CA : une seule valeur (N) ; ni valeur N-1 ni écart, et ne dis pas qu'ils manquent.
 </ratios>
 
@@ -43,7 +44,7 @@ Croissance du CA : une seule valeur (N) ; ni valeur N-1 ni écart, et ne dis pas
 <format_constat>
 Chaque constat contient obligatoirement ces 5 champs, chiffre et formule compris (un constat sans chiffre ou sans formule est incomplet) :
 - type : « bon », « mauvais » ou « action »
-- texte : une phrase courte en français qui donne la valeur N, la valeur N-1 et l'écart (en points entre deux %, en jours entre deux délais, virgule décimale : « écart -5,36 points »), puis « hausse » si l'écart est positif ou « baisse » s'il est négatif. Exemple de tournure : « …, écart -X points : baisse malgré la hausse du CA ».
+- texte : une phrase courte en français qui donne la valeur N, la valeur N-1 et l'écart (en points entre deux %, en jours entre deux durées, virgule décimale : « écart -5,36 points »), puis « hausse » si l'écart est positif ou « baisse » s'il est négatif. Exemple de tournure : « …, écart -X points : baisse malgré la hausse du CA ».
 - chiffre : la valeur N renvoyée par calculer, recopiée exactement (ne l'arrondis pas toi-même), avec son unité (%, jours ou ratio)
 - formule : exactement la formule N envoyée à calculer
 - source : la source renvoyée par lire_document + l'année et les postes utilisés (ex. « bilan.pdf, compte de résultat N : résultat net, chiffre d'affaires ») ; si tu utilises un seuil, ajoute sa source

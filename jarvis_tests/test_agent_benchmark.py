@@ -4,6 +4,7 @@ The API answers are INVENTED and the model is scripted: no network, no Groq.
 """
 
 import re
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -145,7 +146,9 @@ def test_benchmark_compares_with_the_real_source_copied_as_is():
     assert ratios["source"] == SOURCE
     assert calculation["resultat"] == 46.0
     new = state.findings[1:]
-    assert [f.source for f in new] == [finding["source"]]          # no « DONNÉES FICTIVES » prefix
+    # no « DONNÉES FICTIVES » prefix; BEN-03: the end of source added by the code (only the day computed)
+    assert [f.source for f in new] == [finding["source"] + " — données de l'exercice 2021, lues sur "
+                                       "data.economie.gouv.fr le " + date.today().strftime("%d/%m/%Y")]
     assert FICTITIOUS_MARKER not in new[0].source
     assert "donnees_fictives" not in result
     assert state.incomplete is False
@@ -156,7 +159,7 @@ def test_unavailable_source_the_agent_says_so_records_nothing_and_the_analysis_s
     # Real SPEC: conftest blocks urlopen, so the real client sees a network error
     summary = "Source sectorielle indisponible (réseau indisponible) : aucune comparaison possible."
     llm = RoutedFakeLLM([SPEC], orchestrator=[text("x")], benchmark=[
-        tool_call("lire_reference_secteur", call_id="r1", code_naf="46.69C", chiffre_affaires_euros=5000000),
+        tool_call("lire_reference_secteur", call_id="r1", code_naf="56.10A", chiffre_affaires_euros=5000000),
         text(summary),
     ])
     state = RunState(findings=[BILAN_FINDING])

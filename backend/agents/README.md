@@ -9,6 +9,7 @@ the results back until the model answers without calling a tool.
 | `findings.py` | `Finding` (one finding) and `FINDINGS_SCHEMA` (`{"constats": [...]}`) |
 | `tools.py` | `Tool`, `ToolRegistry`, minimal JSON Schema validation of arguments |
 | `loop.py` | `AgentLoop` (the engine), `AgentResult`, `TraceStep`, `PendingAction`, final mode |
+| `journal.py` | Execution journal (QUA-01): allowlist summary of the trace arguments, `inconnu` for an unknown tool, error codes, `attempts` |
 | `request_budget.py` | Request forecast (prompt + `max_tokens`), truncation of old tool results |
 | `agent.py` | `Agent`, `RunState`, `approve`, `reject`, reserved tool `enregistrer_constats` |
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
@@ -119,7 +120,8 @@ state = RunState()                      # shared by all agents of one analysis
 answer = agent.run("Analyse le bilan déposé.", state)
 
 state.findings   # list[Finding], each with .agent == "bilan"
-state.trace      # list[TraceStep]: agent, event, tool, arguments, duration_ms
+state.trace      # list[TraceStep]: agent, event, tool, arguments (journal summary, never raw:
+                 # agents/journal.py), duration_ms, error_code (QUA-01)
 state.pending    # list[PendingAction] waiting for a human decision
 state.usage      # Usage: tokens of every model call (prompt + completion)
 state.llm_calls  # number of model calls
@@ -588,3 +590,16 @@ is the error message). Tests: `test_limits.py`, `test_fictitious_guard.py`,
 
 Before opening your PR: `pytest` and `ruff check .`, and one real analysis of
 `data/bilan.pdf` from the React screen (it uses Together credits).
+
+## 17. Success criteria and single retry (`completion.py`, QUA-02)
+
+- A specialist is complete when its run ended normally, it recorded at least `constats_minimum`
+  findings in this call (1 by default, 0 when the code knows silence is right) and asked for each tool
+  of `actions_requises`. Set `constats_minimum: 0` on a specialist whose silence is a valid answer.
+- Otherwise it gets **one** retry (4 turns) with a `<relance>` block of fixed sentences, only after a
+  maximum of turns, a cut answer or an answer without recording. Never after a budget overflow or a
+  provider error. Two retries per analysis at most.
+- The orchestrator gets one rewrite without any tool when its answer lacks the three sections, is cut
+  or stops at its maximum of turns; it keeps its first answer if the rewrite is not better.
+- A failed retry or rewrite keeps everything obtained before it. « Limites » name each specialist left
+  partial and the specialists never called. Details: DECISIONS.md, D30.

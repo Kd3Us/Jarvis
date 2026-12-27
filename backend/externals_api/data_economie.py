@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from externals_api.base_api import ExternalApiError, get_json
@@ -24,6 +25,7 @@ QUANTILES: tuple[str, ...] = ("q25", "q50", "q75")
 MAX_RECORDS = 100  # one class has a few dozen rows (exercice x revenue band)
 
 _NAF_CLASS = re.compile(r"[0-9]{4}")
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:$|T)")
 
 
 def _selected_fields() -> str:
@@ -46,3 +48,35 @@ def fetch_sector_ratios(naf_class: str, get: Callable[..., dict[str, Any]] = get
     if not isinstance(results, list):
         raise ExternalApiError("invalid", "réponse illisible")
     return [row for row in results if isinstance(row, dict)]
+
+
+def _iso_day(value: object) -> str | None:
+    """``"2023-02-27T14:54:50+00:00"`` -> ``"2023-02-27"``; None for anything else."""
+    if not isinstance(value, str) or not _ISO_DAY.match(value):
+        return None
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+def fetch_dataset_info(get: Callable[..., dict[str, Any]] = get_json) -> dict[str, str]:
+    """BEN-03: licence and both dates of the dataset (cited with the local copy, Licence Ouverte).
+
+    ``dataset_modified`` is the date declared by the producer, ``data_processed`` the last processing
+    of the data by the portal: both are kept, neither is chosen over the other. Raises ``ExternalApiError``.
+    """
+    data = get(DATA_ECONOMIE_BASE_URL, f"/catalog/datasets/{SECTOR_RATIOS_DATASET}", {})
+    metas = data.get("metas") if isinstance(data, dict) else None
+    default = metas.get("default") if isinstance(metas, dict) else None
+    if not isinstance(default, dict):
+        raise ExternalApiError("invalid", "réponse illisible")
+    info = {
+        "license": default.get("license"),
+        "license_url": default.get("license_url"),
+        "dataset_modified": _iso_day(default.get("modified")),
+        "data_processed": _iso_day(default.get("data_processed")),
+    }
+    if not all(isinstance(value, str) and value.strip() for value in info.values()):
+        raise ExternalApiError("invalid", "réponse illisible")
+    return info

@@ -5,14 +5,35 @@ the analysis covered. Fixed sentences, each one only when its condition is true,
 paragraph (no bullet), in a fixed order; the fictitious data sentence is always the last
 line. No condition true: no section at all. A « Limites » block written by the model anyway
 is removed by ``drop_model_limits``.
+
+DAT-07, with a normalized balance sheet: schema not followed (balance sheet not used),
+``error`` inconsistencies of ``extraction.validation`` (at most ``MAX_INCONSISTENCY_LINES``),
+the ``warning`` mismatch of the net income, then the indicators the code could not compute
+(one sentence each, or a single one when the unit of the amounts is not read).
+
+BEN-01 (D31): the sentences of the NAF choice (``naf_lines``) take the place of NAF_LINE, which
+stays only when the agent proposed the code (``naf_origin``).
+
+DAT-09: every ``error`` inconsistency is also a CTR-02 limit ``balance_sheet_inconsistent``
+(``inconsistency_limit``, kept in ``AnalysisResult.limits``, without the cap of the sentences).
+
+BEN-03 (D32): from the sector reading kept by the code (``sector_reading``, never the source written
+by the model), when the Benchmark recorded a finding: the local copy used, then data more than
+2 years before the year of the analysis. Each sentence is also a CTR-02 limit (``sector_limits``).
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
+from tools.sector_benchmark import ORIGIN_LOCAL_COPY
+
+from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
 from agents.findings import Finding, is_fictitious
+from agents.naf_choice import NAF_LIMIT_CODES, ORIGIN_AGENT
+from agents.sector_date import SectorReading, french_day
 
 LIMITS_TITLE = "## Limites"
 BENCHMARK_AGENT = "benchmark"
@@ -20,12 +41,44 @@ BENCHMARK_AGENT = "benchmark"
 INCOMPLETE_LINE = ("Analyse incomplète : au moins un agent n'a pas terminé, "
                    "les sections ci-dessus peuvent être partielles.")
 SILENT_AGENTS_LINE = "Agents appelés sans constat enregistré : {agents}."
+# QUA-02
+MISSING_SECTIONS_LINE = ("Réponse incomplète : les sections « Ce qui va bien », « Ce qui va mal » et "
+                         "« Quoi faire » n'ont pas toutes été écrites.")
+NOT_CALLED_LINE = "Agents non appelés : {agents}."
+PARTIAL_AGENT_LINE = "Agent {agent} non terminé{after} : {missing}{reason}."
+AFTER_RETRY = " après une relance"
+PARTIAL_DEFAULT = "résultat incomplet"
 REVENUE_MISSING_LINE = ("Comparaison sectorielle non réalisée : aucun chiffre d'affaires N "
                         "trouvé dans les constats du Bilan.")
 NO_SYNTHESIS_LINE = "Synthèse non réalisée : aucune donnée sur l'entreprise analysée."
 NAF_LINE = "Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel."
 SECTOR_YEAR_LINE = ("Ratios sectoriels de l'exercice {years} (le plus récent retenu dans la source) : "
                     "comparaison indicative.")
+# BEN-03
+SECTOR_STALE_LINE = ("Ratios sectoriels de l'exercice {year}, antérieurs de plus de 2 ans à l'année de l'analyse : "
+                     "comparaison à interpréter avec prudence.")
+SECTOR_COPY_LINE = ("Source sectorielle indisponible : ratios lus dans la copie locale du {date} "
+                    "(données réelles de data.economie.gouv.fr).")
+SECTOR_STALE_CODE = "sector_data_stale"
+SECTOR_COPY_CODE = "sector_local_copy"
+
+BALANCE_SHEET_INVALID_LINE = ("Bilan normalisé non conforme au schéma CTR-01 : il n'a pas été utilisé, "
+                              "aucun indicateur n'a été calculé par le code.")
+INCONSISTENCY_PREFIX = "Incohérence du bilan normalisé : "
+CHECK_WARNING_PREFIX = "Point à vérifier dans le bilan normalisé : "
+INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bilan normalisé n'est pas lue "
+                        "avec certitude, aucun montant ne peut servir à un calcul.")
+MAX_INCONSISTENCY_LINES = 5
+
+# CTR-02 $defs/limit codes (docs/schemas/analysis_v2.schema.json)
+INCONSISTENCY_CODE = "balance_sheet_inconsistent"
+NOT_COMPUTABLE_CODE = "indicator_not_computable"
+LIMIT_CODES: tuple[str, ...] = (
+    "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
+    "sector_year", "fictitious_data", NOT_COMPUTABLE_CODE, INCONSISTENCY_CODE,
+    *NAF_LIMIT_CODES,   # BEN-01, added at the end
+    SECTOR_STALE_CODE, SECTOR_COPY_CODE,   # BEN-03, added at the end
+)
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
 # A line that opens a « Limites » block of the model: « Limites : … », « ## Limites », « - Limites … »
@@ -38,6 +91,31 @@ def fictitious_line(agents: list[str]) -> str:
             "de démonstration, pas de l'entreprise analysée.")
 
 
+def partial_agent_line(agent: str, missing: tuple[str, ...] | list[str], reason: str,
+                       retried: bool = False) -> str:
+    """Sentence of a specialist left incomplete (QUA-02): what is missing and why, from closed
+    codes only (an unknown code is dropped), and « après une relance » when it got its retry.
+    ``agent`` is a declared specialist name."""
+    phrases = [MISSING_PHRASES[code] for code in known(missing, MISSING_PHRASES)]
+    cause = f" ({REASON_PHRASES[reason]})" if reason in REASON_PHRASES else ""
+    return PARTIAL_AGENT_LINE.format(agent=agent, after=AFTER_RETRY if retried else "",
+                                     missing=" ; ".join(phrases) or PARTIAL_DEFAULT, reason=cause)
+
+
+def more_inconsistencies_line(count: int) -> str:
+    """Sentence for the inconsistencies left out after ``MAX_INCONSISTENCY_LINES``."""
+    return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan normalisé."
+
+
+def inconsistency_limit(anomaly: dict[str, Any]) -> dict[str, Any]:
+    """CTR-02 limit of an ``error`` anomaly of ``extraction.validation``: the sentence of
+    « Limites » and the CTR-01 line it names."""
+    limit: dict[str, Any] = {"code": INCONSISTENCY_CODE, "text": INCONSISTENCY_PREFIX + anomaly["message"]}
+    if anomaly.get("field"):
+        limit["fields"] = [anomaly["field"]]
+    return limit
+
+
 @dataclass
 class AnalysisLimits:
     """Facts read from the state of the analysis; ``limits_section`` turns them into sentences."""
@@ -48,6 +126,22 @@ class AnalysisLimits:
     synthesis_impossible: bool = False
     fictitious_agents: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    balance_sheet_invalid: bool = False                         # DAT-07: schema not followed
+    inconsistencies: list[str] = field(default_factory=list)    # messages of the error anomalies
+    check_warnings: list[str] = field(default_factory=list)     # messages of the warning mismatches
+    indicator_lines: list[str] = field(default_factory=list)    # not computable indicators
+    # QUA-02: answer without the three sections; (agent, missing codes, reason) of the specialists
+    # left incomplete; specialists the orchestrator never called
+    missing_sections: bool = False
+    # (agent, missing, reason) or (agent, missing, reason, retried)
+    partial_agents: list[tuple] = field(default_factory=list)
+    not_called: list[str] = field(default_factory=list)
+    # BEN-01: origin of the NAF code (agents/naf_choice.py) and the sentences of that choice.
+    # NAF_LINE only when the agent proposed the code.
+    naf_origin: str = ORIGIN_AGENT
+    naf_lines: list[str] = field(default_factory=list)
+    # BEN-03: last successful sector reading of the Benchmark (RunState.sector_readings)
+    sector_reading: SectorReading | None = None
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -59,25 +153,60 @@ def _sector_years(findings: list[Finding]) -> list[str]:
     return sorted({year for f in findings for year in _EXERCICE.findall(f.source)})
 
 
+def sector_limits(reading: SectorReading | None) -> list[dict[str, str]]:
+    """CTR-02 limits of a sector reading: local copy used, then stale data."""
+    if reading is None:
+        return []
+    found = []
+    if reading.origin == ORIGIN_LOCAL_COPY:
+        found.append({"code": SECTOR_COPY_CODE, "text": SECTOR_COPY_LINE.format(date=french_day(reading.retrieved_at))})
+    if reading.stale:
+        found.append({"code": SECTOR_STALE_CODE, "text": SECTOR_STALE_LINE.format(year=reading.data_year)})
+    return found
+
+
+def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
+    """``sector_limits`` of the analysis, only when the Benchmark recorded a (non fictitious) finding."""
+    return sector_limits(limits.sector_reading) if _benchmark_findings(limits.findings) else []
+
+
 def limits_sentences(limits: AnalysisLimits) -> list[str]:
     sentences = []
     if limits.incomplete:
         sentences.append(INCOMPLETE_LINE)
+    if limits.missing_sections:
+        sentences.append(MISSING_SECTIONS_LINE)
+    sentences += [partial_agent_line(*partial) for partial in limits.partial_agents]
     if limits.silent_agents:
         sentences.append(SILENT_AGENTS_LINE.format(agents=", ".join(limits.silent_agents)))
+    if limits.not_called:
+        sentences.append(NOT_CALLED_LINE.format(agents=", ".join(limits.not_called)))
     if limits.revenue_missing:
         sentences.append(REVENUE_MISSING_LINE)
     if limits.synthesis_impossible:
         sentences.append(NO_SYNTHESIS_LINE)
+    sentences.extend(_balance_sheet_sentences(limits))
     benchmark = _benchmark_findings(limits.findings)
-    if benchmark:
+    sentences.extend(limits.naf_lines)
+    if benchmark and limits.naf_origin == ORIGIN_AGENT:
         sentences.append(NAF_LINE)
     years = _sector_years(benchmark)
     if years:
         sentences.append(SECTOR_YEAR_LINE.format(years=", ".join(years)))
+    sentences += [limit["text"] for limit in analysis_sector_limits(limits)]
     if limits.fictitious_agents:
         sentences.append(fictitious_line(limits.fictitious_agents))   # always the last line
     return sentences
+
+
+def _balance_sheet_sentences(limits: AnalysisLimits) -> list[str]:
+    sentences = [BALANCE_SHEET_INVALID_LINE] if limits.balance_sheet_invalid else []
+    shown = limits.inconsistencies[:MAX_INCONSISTENCY_LINES]
+    sentences += [INCONSISTENCY_PREFIX + message for message in shown]
+    if len(limits.inconsistencies) > len(shown):
+        sentences.append(more_inconsistencies_line(len(limits.inconsistencies) - len(shown)))
+    sentences += [CHECK_WARNING_PREFIX + message for message in limits.check_warnings]
+    return sentences + limits.indicator_lines
 
 
 def limits_section(limits: AnalysisLimits) -> str:
@@ -105,17 +234,36 @@ def add_limits(answer: str, limits: AnalysisLimits) -> str:
 
 
 __all__ = [
+    "BALANCE_SHEET_INVALID_LINE",
+    "CHECK_WARNING_PREFIX",
     "INCOMPLETE_LINE",
+    "INCONSISTENCY_CODE",
+    "INCONSISTENCY_PREFIX",
+    "INDICATORS_UNIT_LINE",
     "LIMITS_TITLE",
+    "LIMIT_CODES",
+    "MAX_INCONSISTENCY_LINES",
+    "MISSING_SECTIONS_LINE",
     "NAF_LINE",
+    "NOT_CALLED_LINE",
+    "NOT_COMPUTABLE_CODE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
+    "SECTOR_COPY_CODE",
+    "SECTOR_COPY_LINE",
+    "SECTOR_STALE_CODE",
+    "SECTOR_STALE_LINE",
     "SECTOR_YEAR_LINE",
     "SILENT_AGENTS_LINE",
     "AnalysisLimits",
     "add_limits",
+    "analysis_sector_limits",
     "drop_model_limits",
     "fictitious_line",
+    "inconsistency_limit",
     "limits_section",
     "limits_sentences",
+    "more_inconsistencies_line",
+    "partial_agent_line",
+    "sector_limits",
 ]

@@ -158,7 +158,7 @@ def test_full_journey_answer_grouped_findings_fictitious_badge_trace_then_approv
         assert group in [s.value for s in at.subheader]
     assert "Trésorerie positive de 85 000" in shown and "85 000 €" in shown and "poste trésorerie" in shown
     assert "FICTIVES" in shown and "interne" in shown                  # fictitious data clearly marked
-    assert "lire_poste_bilan" in shown and "agent_synthese" in shown  # trace of agents and tools
+    assert "enregistrer_constats" in shown and "agent_synthese" in shown  # trace of agents and tools
     assert not report_buttons(at)                                      # export waits for validation
 
     at.button(key="approve_0").click().run()

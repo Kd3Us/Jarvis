@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from providers.base import LLMProvider, Usage
 
+from agents.calculator_tool import current_balance_sheet
+from agents.completion import AgentRun
 from agents.errors import ApprovalNotPendingError
+from agents.evidence import EVIDENCE_TOOLS, Evidence, record_tool_evidence
+from agents.finding_sources import attach_sources
 from agents.findings import (
     FICTITIOUS_MARKER,
     FICTITIOUS_SOURCE_PREFIX,
     FINDINGS_SCHEMA,
     Finding,
 )
+from agents.journal import TOOL_EXCEPTION, summarize_arguments
 from agents.language import replace_english_words
 from agents.loop import (
     INCOMPLETE_MESSAGE,
@@ -26,6 +32,12 @@ from agents.loop import (
     AgentResult,
     PendingAction,
     TraceStep,
+)
+from agents.sector_date import (
+    SECTOR_TOOL_NAME,
+    SectorReading,
+    reading_from_result,
+    with_sector_date,
 )
 from agents.tools import Tool, ToolRegistry
 
@@ -44,6 +56,7 @@ __all__ = [
     "RunState",
     "approve",
     "reject",
+    "set_outcome",
 ]
 
 
@@ -57,6 +70,12 @@ class RunState:
     ran never ended with a complete answer (max turns, cut answer, failure). An
     agent that failed and then succeeded when called again counts as done; its
     failure stays in the trace. ``agent_outcomes``: agent name -> succeeded once.
+    ``evidence`` (DAT-08): agent name -> register of the values the code produced or read
+    during its runs (``agents.evidence``), the only origin of the typed sources of its findings.
+    ``retries`` (QUA-02): agent name -> retries used in this analysis; ``agent_runs``: the end of
+    every run of every agent (codes and numbers only, ``agents.completion.AgentRun``).
+    ``sector_readings`` (BEN-03): agent name -> its last successful ``lire_reference_secteur``
+    reading (``agents.sector_date``): the end of source of its findings and the « Limites ».
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -68,6 +87,10 @@ class RunState:
     usage_by_agent: dict[str, Usage] = field(default_factory=dict)
     calls_by_agent: dict[str, int] = field(default_factory=dict)
     agent_outcomes: dict[str, bool] = field(default_factory=dict)
+    evidence: dict[str, list[Evidence]] = field(default_factory=dict)
+    retries: dict[str, int] = field(default_factory=dict)
+    agent_runs: list[AgentRun] = field(default_factory=list)
+    sector_readings: dict[str, SectorReading] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -93,27 +116,88 @@ def _french_texts(constats: list, agent_name: str) -> list:
     return cleaned
 
 
-def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None) -> Tool:
+# (findings sent by the model, agent name) -> findings; raises ValueError to refuse them all
+FindingsBuilder = Callable[[list, str], list[Finding]]
+
+
+def _default_builder(constats: list, agent_name: str) -> list[Finding]:
+    return [Finding(**item, agent=agent_name) for item in constats]
+
+
+def _finding_key(finding: Finding) -> tuple[str, str, str, str]:
+    return finding.agent, finding.type, finding.texte, finding.source
+
+
+def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None,
+                   schema: dict | None = None, builder: FindingsBuilder | None = None,
+                   skip_known: bool = False) -> Tool:
+    build = builder or _default_builder
+
     def record(constats: list[dict]) -> dict:
         # Build every finding first: one invalid finding records none (all or nothing)
-        new = [Finding(**item, agent=agent_name) for item in _french_texts(constats, agent_name)]
+        new = build(_french_texts(constats, agent_name), agent_name)
         if fictitious_data is False and any(
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
             raise ValueError(FICTITIOUS_REFUSAL)
+        # DAT-08: typed sources from the register only, before the v1 « DONNÉES FICTIVES » prefix
+        attach_sources(new, state.evidence.setdefault(agent_name, []),
+                       balance_sheet=current_balance_sheet(), code_action_source=builder is not None)
         if fictitious_data:
             for finding in new:
                 if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
                     finding.source = FICTITIOUS_SOURCE_PREFIX + finding.source
+        # BEN-03: year, place and day of the sector data, added by the code (never doubled)
+        reading = state.sector_readings.get(agent_name)
+        if reading is not None:
+            for finding in new:
+                finding.source = with_sector_date(finding.source, reading)
+        if skip_known:
+            # QUA-02 retry: a finding already recorded (same agent, type, text, source) is not added twice
+            seen = {_finding_key(f) for f in state.findings}
+            kept = []
+            for finding in new:
+                if _finding_key(finding) not in seen:
+                    seen.add(_finding_key(finding))
+                    kept.append(finding)
+            new = kept
         state.findings.extend(new)
         return {"enregistres": len(new)}
 
     return Tool(
         name=FINDINGS_TOOL_NAME,
         description=FINDINGS_TOOL_DESCRIPTION,
-        parameters=FINDINGS_SCHEMA,
+        parameters=schema or FINDINGS_SCHEMA,
         func=record,
     )
+
+
+class _EvidenceTool(Tool):
+    """A tool whose successful results feed the register of evidence of the agent (DAT-08).
+
+    Same name, schema and behaviour as ``inner``: the model sees no difference.
+    """
+
+    def __init__(self, inner: Tool, register: list[Evidence],
+                 readings: dict[str, SectorReading] | None = None, agent: str = "") -> None:
+        super().__init__(name=inner.name, description=inner.description, parameters=inner.parameters,
+                         requires_confirmation=inner.requires_confirmation)
+        self.inner = inner
+        self.register = register
+        self.readings = readings
+        self.agent = agent
+
+    def schema(self) -> dict:
+        return self.inner.schema()
+
+    def execute(self, arguments: dict) -> Any:
+        output = self.inner.execute(arguments)
+        record_tool_evidence(self.register, self.name, arguments, output)
+        if self.readings is not None and self.name == SECTOR_TOOL_NAME:
+            reading = reading_from_result(output)        # BEN-03: a failure keeps the previous reading
+            if reading is not None:
+                self.readings[self.agent] = reading
+        return output
 
 
 class Agent:
@@ -130,6 +214,9 @@ class Agent:
         token_budget: int | None = None,
         max_tokens: int | None = None,
         call_limits: dict[str, int] | None = None,
+        findings_schema: dict | None = None,
+        findings_builder: FindingsBuilder | None = None,
+        skip_known_findings: bool = False,
     ) -> None:
         """``fictitious_data``: True prefixes the source of every finding with
         « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
@@ -138,7 +225,14 @@ class Agent:
         ``token_budget``: limit of the forecast (prompt + max_tokens) of every
         request; over it the context is reduced, then only ``enregistrer_constats``
         is offered (agents/loop.py). ``max_tokens``: sent instead of the provider's
-        value. ``call_limits``: tool name -> calls run per model answer."""
+        value. ``call_limits``: tool name -> calls run per model answer.
+
+        ``findings_schema`` / ``findings_builder`` (DAT-07): schema of ``enregistrer_constats``
+        and the function that turns its items into findings (the Bilan with a normalized
+        balance sheet: the code fills the figures). None: ``FINDINGS_SCHEMA``, ``Finding(**item)``.
+
+        ``skip_known_findings`` (QUA-02, retry of a specialist): a finding identical to one already
+        in the state is not recorded again."""
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
         self.name = name
@@ -152,6 +246,9 @@ class Agent:
         self.token_budget = token_budget
         self.max_tokens = max_tokens
         self.call_limits = dict(call_limits or {})
+        self.findings_schema = findings_schema
+        self.findings_builder = findings_builder
+        self.skip_known_findings = skip_known_findings
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -169,10 +266,17 @@ class Agent:
         still run); the answer is the text sent with them, or a count.
         """
         registry = ToolRegistry()
+        register = state.evidence.setdefault(self.name, [])
         for tool_name in self.registry.names():
-            registry.register(self.registry.get(tool_name))
+            tool = self.registry.get(tool_name)
+            # only tools that read numbers, never one awaiting a human decision
+            if tool_name in EVIDENCE_TOOLS and not tool.requires_confirmation:
+                tool = _EvidenceTool(tool, register, state.sector_readings, self.name)
+            registry.register(tool)
         if self.record_findings:
-            registry.register(_findings_tool(state, self.name, self.fictitious_data))
+            registry.register(_findings_tool(state, self.name, self.fictitious_data,
+                                             self.findings_schema, self.findings_builder,
+                                             skip_known=self.skip_known_findings))
 
         messages = [
             {"role": "system", "content": self.system_prompt},
@@ -209,6 +313,13 @@ def _record_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
     state.incomplete = not all(state.agent_outcomes.values())
 
 
+def set_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
+    """Outcome of an agent decided by the code (QUA-02 criterion), replacing the one its loop
+    reported; ``incomplete`` is computed again."""
+    state.agent_outcomes[agent_name] = succeeded
+    state.incomplete = not all(state.agent_outcomes.values())
+
+
 def _add_usage(state: RunState, agent_name: str, result: AgentResult) -> None:
     state.usage.prompt_tokens += result.usage.prompt_tokens
     state.usage.completion_tokens += result.usage.completion_tokens
@@ -237,7 +348,7 @@ def approve(state: RunState, i: int) -> Any:
     try:
         action.result = action.tool.execute(action.arguments)
     except Exception:
-        _trace_decision(state, action, "erreur", start)
+        _trace_decision(state, action, "erreur", start, TOOL_EXCEPTION)
         raise
     _trace_decision(state, action, STATUS_APPROVED, start)
     return action.result
@@ -250,7 +361,10 @@ def reject(state: RunState, i: int) -> None:
     _trace_decision(state, action, STATUS_REJECTED, time.perf_counter())
 
 
-def _trace_decision(state: RunState, action: PendingAction, event: str, start: float) -> None:
+def _trace_decision(state: RunState, action: PendingAction, event: str, start: float,
+                    error_code: str = "") -> None:
+    """The trace gets the journal summary; the action keeps its raw arguments (QUA-01)."""
     duration_ms = round((time.perf_counter() - start) * 1000)
-    state.trace.append(TraceStep(action.agent, event, action.tool.name, dict(action.arguments), duration_ms))
+    state.trace.append(TraceStep(action.agent, event, action.tool.name,
+                                 summarize_arguments(action.tool.name, action.arguments), duration_ms, error_code))
     log.info("agent_decision agent=%s tool=%s event=%s", action.agent, action.tool.name, event)

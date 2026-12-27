@@ -4,10 +4,12 @@
 import { REPORT_URL } from '../api'
 import { argumentsLine } from '../format'
 import { useT } from '../i18n/useT'
-import type { PendingAction, Result } from '../types'
+import type { PendingAction } from '../types'
 
 interface Props {
-  result: Result
+  // v1 statuses, also for a v2 result (report/model.ts)
+  pending: PendingAction[]
+  reportAvailable: boolean
   locked: boolean
   visas: Record<number, string>
   onDecide: (index: number, decision: 'approve' | 'reject') => void
@@ -23,9 +25,9 @@ function ClockIcon() {
   )
 }
 
-function DecisionRow({ action, result, locked, visa, onDecide }: {
+function DecisionRow({ action, reportAvailable, locked, visa, onDecide }: {
   action: PendingAction
-  result: Result
+  reportAvailable: boolean
   locked: boolean
   visa: string | undefined
   onDecide: Props['onDecide']
@@ -73,7 +75,7 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
           <strong id={titleId}>{t.validation.approvedTitle(label)}</strong>
           <span>{detail}</span>
         </p>
-        {result.report_available ? (
+        {reportAvailable ? (
           <a className="button button--primary" href={REPORT_URL} download>
             {t.validation.download}
           </a>
@@ -95,16 +97,16 @@ function DecisionRow({ action, result, locked, visa, onDecide }: {
   )
 }
 
-export function Validation({ result, locked, visas, onDecide }: Props) {
+export function Validation({ pending, reportAvailable, locked, visas, onDecide }: Props) {
   const { t } = useT()
-  if (result.pending.length === 0) return null
-  const waiting = result.pending.some((a) => a.status === 'en attente')
+  if (pending.length === 0) return null
+  const waiting = pending.some((a) => a.status === 'en attente')
   return (
     <section className={`decision${waiting ? ' decision--waiting' : ''}`} aria-labelledby="decision-title">
       <h2 id="decision-title" className="visually-hidden">{t.validation.heading}</h2>
       <ul className="decision__list">
-        {result.pending.map((action) => (
-          <DecisionRow key={action.index} action={action} result={result} locked={locked}
+        {pending.map((action) => (
+          <DecisionRow key={action.index} action={action} reportAvailable={reportAvailable} locked={locked}
             visa={visas[action.index]} onDecide={onDecide} />
         ))}
       </ul>
