@@ -12,6 +12,13 @@ four-digit class reaches the client. BEN-01 (D31): when the code of the analysis
 API answer reach the model. No fictitious fallback (DECISIONS.md, D17): when the
 source is unavailable, the tool says so in a short result and logs
 ``benchmark_unavailable reason=<code>``, without URL or data.
+
+BEN-03 (D32): an exercice is kept only when its cohort reaches ``MIN_COHORT_SHARE`` of the largest
+cohort of the same band in the class (``complete_rows``: the latest exercice of the source can be
+very incomplete). The result gives ``data_year``, ``retrieved_at``, ``origine`` and
+``donnees_anciennes`` (``is_stale``, day injected with ``today``). ``load_copy`` (only the real
+Benchmark agent gives one: the reader of ``tools.sector_copy``) is read when the source fails: real
+rows only, same checks, never cached; a class absent from the copy keeps the failure of the source.
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from externals_api.base_api import ExternalApiError
@@ -56,6 +64,12 @@ NO_ACTIVITY_INSTRUCTION = (
     "n'enregistre aucune comparaison et dis-le dans ton résumé."
 )
 
+# BEN-03: freshness of the data and origin of the rows
+MAX_DATA_AGE_YEARS = 2          # data of year N are expected until 31/12 of N+2
+MIN_COHORT_SHARE = 0.5          # of the largest cohort of the same band in the class
+ORIGIN_SOURCE = "source"
+ORIGIN_LOCAL_COPY = "copie_locale"
+
 # Name shown to the model -> field of the dataset
 INDICATORS: dict[str, str] = dict(zip(
     ("marge_brute_pct", "marge_nette_pct", "delai_clients_jours", "delai_fournisseurs_jours"),
@@ -68,6 +82,7 @@ _EXERCICE = re.compile(r"[0-9]{4}")
 _BAND = re.compile(r"<([0-9]{1,4})M|([0-9]{1,4})M-([0-9]{1,4})M|>([0-9]{1,4})M")
 ALL_BANDS = "*"
 _MILLION = 1_000_000
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _ACTIVITY = re.compile(r"\bactivit[ée]\s*:\s*(.+?)(\.(?=\s)|\.?\Z)", re.IGNORECASE | re.DOTALL)
 
 
@@ -120,7 +135,37 @@ def _clean_row(row: dict) -> dict | None:
         name: {quantile: _number(row.get(f"{field}_{quantile}")) for quantile in QUANTILES}
         for name, field in INDICATORS.items()
     }
-    return {"exercice": exercice, "band": band, "cohort": cohort, "indicators": indicators}
+    return {"exercice": exercice, "band": band, "cohort": cohort, "indicators": indicators,
+            "retrieved_at": _iso_date(row.get("retrieved_at"))}
+
+
+def _iso_date(value: Any) -> str | None:
+    """Day of reading of a row of the local copy (``YYYY-MM-DD``), else None."""
+    if not isinstance(value, str) or not _ISO_DATE.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def complete_rows(rows: list[dict]) -> list[dict]:
+    """The readable rows whose cohort reaches MIN_COHORT_SHARE of the largest cohort of their band.
+
+    A band present in a single exercice is always kept (its cohort is its own maximum).
+    """
+    cleaned = [(row, _clean_row(row)) for row in rows]
+    largest: dict[str, int] = {}
+    for _row, clean in cleaned:
+        if clean is not None:
+            largest[clean["band"]] = max(largest.get(clean["band"], 0), clean["cohort"])
+    return [row for row, clean in cleaned
+            if clean is not None and clean["cohort"] >= MIN_COHORT_SHARE * largest[clean["band"]]]
+
+
+def is_stale(data_year: str, today: date) -> bool:
+    """True when the exercice is more than MAX_DATA_AGE_YEARS before the year of ``today``."""
+    return today.year - int(data_year) > MAX_DATA_AGE_YEARS
 
 
 def _in_band(band: str, revenue: float) -> bool:
@@ -158,18 +203,36 @@ def _unavailable(code: str, reason: str) -> dict:
 def make_lire_reference_secteur_tool(
     fetch: Callable[[str], list[dict]] = fetch_sector_ratios,
     clock: Callable[[], float] = time.monotonic,
+    today: Callable[[], date] = date.today,
+    load_copy: Callable[[str], list[dict]] | None = None,
 ) -> Tool:
-    """Build ``lire_reference_secteur``; ``fetch`` (the network) and ``clock`` are replaced in the tests."""
+    """Build ``lire_reference_secteur``; ``fetch`` (the network), ``clock`` and ``today`` are replaced in
+    the tests. ``load_copy`` (BEN-03): rows of the local copy of a class, read only when ``fetch`` fails;
+    None (default): no copy."""
     from agents.tools import Tool
 
-    cache: dict[str, tuple[float, list[dict]]] = {}
+    cache: dict[str, tuple[float, list[dict], str]] = {}
 
-    def rows_of(naf: str) -> list[dict]:
+    def rows_of(naf: str) -> tuple[list[dict], str]:
+        """Rows of the source and the day they were read (kept with them in the cache)."""
         cached = cache.get(naf)
         if cached is not None and clock() - cached[0] < CACHE_SECONDS:
-            return cached[1]
+            return cached[1], cached[2]
         rows = fetch(naf)               # raises ExternalApiError: never cached
-        cache[naf] = (clock(), rows)
+        cache[naf] = (clock(), rows, today().isoformat())
+        return rows, cache[naf][2]
+
+    def copy_rows_of(naf: str, failure: ExternalApiError) -> list[dict]:
+        """Rows of the local copy (never cached); [] without copy, class or readable copy."""
+        if load_copy is None:
+            return []
+        try:
+            rows = load_copy(naf)
+        except ExternalApiError as exc:
+            log.warning("benchmark_copy_unreadable reason=%s", exc.code)
+            return []
+        if rows:
+            log.info("benchmark_local_copy_used source_failure=%s", failure.code)
         return rows
 
     def lire_reference_secteur(code_naf: str, chiffre_affaires_euros: float | None = None) -> dict:
@@ -181,16 +244,23 @@ def make_lire_reference_secteur_tool(
         mention = NAF_MENTION if given is None else (USER_NAF_MENTION if given.origin == ORIGIN_USER
                                                      else SIRENE_NAF_MENTION)
         naf = naf_class(code_naf)
+        origin, failure, retrieved_at = ORIGIN_SOURCE, None, ""
         try:
-            raw = rows_of(naf)
+            raw, retrieved_at = rows_of(naf)
         except ExternalApiError as exc:
-            return _unavailable(exc.code, exc.reason)
-        rows = [clean for clean in map(_clean_row, raw) if clean is not None]
+            origin, failure, raw = ORIGIN_LOCAL_COPY, exc, copy_rows_of(naf, exc)
+        rows = [clean for clean in map(_clean_row, complete_rows(raw)) if clean is not None]
+        if origin == ORIGIN_LOCAL_COPY:
+            rows = [row for row in rows if row["retrieved_at"] is not None]   # a copy row is always dated
         revenue = _number(chiffre_affaires_euros)
         chosen = _choose(rows, revenue)
+        if chosen is None and failure is not None:
+            return _unavailable(failure.code, failure.reason)
         if chosen is None:
             return _unavailable("not_found", f"classe NAF {naf} absente des ratios INPI")
         row, band = chosen
+        if origin == ORIGIN_LOCAL_COPY:
+            retrieved_at = row["retrieved_at"]
         return {
             "disponible": True,
             "source": (f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, "
@@ -199,6 +269,10 @@ def make_lire_reference_secteur_tool(
             "mention_code": mention,
             "definitions": DEFINITIONS,
             "indicateurs": row["indicators"],
+            "data_year": row["exercice"],
+            "retrieved_at": retrieved_at,
+            "origine": origin,
+            "donnees_anciennes": is_stale(row["exercice"], today()),
         }
 
     return Tool(

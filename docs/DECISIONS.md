@@ -35,6 +35,7 @@ French, as in the code.
 | D28 | Execution journal: summarized arguments, attempt and error code |
 | D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
 | D31 | NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document |
+| D32 | Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside |
 
 ---
 
@@ -1159,3 +1160,76 @@ French, as in the code.
   the report (code, legal form, headcount, region); confirming or correcting on screen the SIREN read in
   the document before the analysis; the label of the NAF code (732 positions of the nomenclature); the
   company profile in the saved analyses; the visual finish and accessibility review of the company input.
+
+## D32. Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside
+
+- **Context**: BEN-03. The comparison of the Benchmark (D17) did not say how old its data were, except
+  through the source the model copied, and without the source there was no comparison at all. Checked at the
+  source on 2026-12-27 (recorded answers in `jarvis_tests/fixtures/ratios_inpi_bce`, README):
+  - dataset `ratios_inpi_bce_sectors` (DGE, data.economie.gouv.fr), **Licence Ouverte v2.0 (Etalab)**,
+    which asks to cite the source and the date of its last update. Two dates: `modified` = **2023-02-27**
+    (declared by the producer) and `data_processed` = **2025-02-03** (last processing by the portal); both
+    are kept, neither is chosen over the other;
+  - 22 159 rows, 1 298 NAF classes, exercices 2012 to 2022; the 12 fields read by the code exist; no
+    `data_year` nor `retrieved_at` field;
+  - the 2022 exercice is very incomplete: 658 rows and 255 106 companies against 3 463 and 5 322 605 in
+    2021. In class 4669, 2022 has only the bands `*` (220) and `<2M` (172) against 5 374 and 3 382 in 2021;
+    class 4639 has no 2022 row. The former rule (latest exercice of the band) took 2022 for a company under
+    2 M€ and for the fallback on the most represented band.
+- **Choice**:
+  - **incomplete exercices set aside**: an exercice is kept only if its cohort reaches 50 % of the largest
+    cohort of the same band in the class (`complete_rows`, `MIN_COHORT_SHARE`), before the former choice.
+    On the real data every choice of 4669 and 4639 falls on 2021 (demo unchanged: 2M-10M, 1 204 companies).
+    A band present in a single exercice is always kept (its cohort is its own maximum);
+  - **dated result**: `lire_reference_secteur` adds `data_year`, `retrieved_at` (day the rows were read,
+    kept with them in the 24 h cache), `origine` (`source` or `copie_locale`) and `donnees_anciennes`;
+    the source sentence copied by the model is unchanged;
+  - **threshold**: data are stale when the exercice is more than 2 years before the year of the analysis
+    (`MAX_DATA_AGE_YEARS = 2`: accounts of year N filed during N+1, then aggregated; N is expected until
+    31/12 of N+2). The day is injected (`today`), no test depends on it. With 2021 as latest complete
+    exercice, the warning appears in every analysis from 2024 on;
+  - **end of source added by the code**: every finding of the Benchmark recorded after a successful reading
+    ends with « — données de l'exercice AAAA, lues sur data.economie.gouv.fr le JJ/MM/AAAA » or « — données
+    de l'exercice AAAA, copie locale du JJ/MM/AAAA (source data.economie.gouv.fr indisponible) »
+    (`agents/sector_date.py`, `RunState.sector_readings`). An end of the same form already there (copied or
+    miswritten by the model) is replaced: never doubled. The result sent to the orchestrator shortens the
+    text of the model and keeps that end whole: never cut. The typed sources keep the day of reading of the
+    tool (that of the copy when it was used);
+  - **« Limites »**, sentences and CTR-02 limits added at the end of the codes, after those of the NAF
+    choice, only when the Benchmark recorded a finding, from the reading kept by the code (never the source
+    written by the model): `sector_local_copy` « Source sectorielle indisponible : ratios lus dans la copie
+    locale du JJ/MM/AAAA (données réelles de data.economie.gouv.fr). », then `sector_data_stale` « Ratios
+    sectoriels de l'exercice AAAA, antérieurs de plus de 2 ans à l'année de l'analyse : comparaison à
+    interpréter avec prudence. ». `SECTOR_YEAR_LINE` and `sector_year` are unchanged;
+  - **local copy of real data**, `data/sector/ratios_inpi_bce_sectors.json` (about 39 KB): classes **4669**
+    (demo) and **4639**, rows as received plus `classe_naf`, `data_year` (= `exercice`) and `retrieved_at`;
+    header with dataset, provider, licence, its address and both dates of the dataset (2023-02-27 and
+    2025-02-03), as the Licence Ouverte asks, also cited in `data/sector/README.md`. Written only by
+    `backend/refresh_sector_ratios.py` from the source (standard library, atomic write, nothing written
+    when the source fails or a class comes back empty), never by hand;
+  - **when the copy is read**: only when the source fails (`ExternalApiError`), only by the real Benchmark
+    agent (`make_lire_reference_secteur_tool(load_copy=load_copy_rows)` in `agents/specialists/benchmark.py`;
+    no copy by default). A class absent from the source is not looked for in the copy; a class absent from
+    the copy, or a copy not exactly in its format (refused as a whole, `copy_unreadable`), keeps the failure
+    of the source (same reason, same log). A copy result is never cached: the next call asks the source.
+- **Relation to D17**: D17 forbids any fictitious fallback; the copy holds real rows only, checked like the
+  rows of the API, and the answer says it comes from the copy with its date. What changes is « without a
+  source, no comparison »: for 4669 and 4639 the copy now answers.
+- **Guaranteed by the code (tested first, `test_sector_freshness.py`)**: the facts of the source above on
+  recorded answers; the 50 % rule (boundary included, a band losing no exercice, a single exercice kept);
+  the four fields and the threshold on injected days; the copy only on failure, never cached, refused when
+  inconsistent, wired only on the Benchmark; the committed copy identical to the recorded answers; the end
+  of source neither doubled nor cut; the two limits and their order.
+- **Existing tests changed, with the user's agreement**: in `test_agent_benchmark.py`,
+  `test_benchmark_compares_with_the_real_source_copied_as_is` now expects the source of the model followed
+  by the end of source added by the code (absence of `DONNÉES FICTIVES` still checked);
+  `test_unavailable_source_the_agent_says_so_records_nothing_and_the_analysis_stays_complete` uses
+  `56.10A`, a class absent from the copy, instead of `46.69C`, now answered by the copy.
+- **Limit**: the copy covers two classes and ages without a scheduled refresh (its date is shown). The
+  meaning of the band `*` stays uninterpreted (in 4669 it is the exact sum of the other bands, not in 4639).
+  The 2-year threshold relies on a filing delay of about 7 months not checked against the law. A band
+  present in a single, very small exercice would still be used (its cohort is written in the source).
+- **Left to BEN-04**: the prompt of the Benchmark (saying the year in its text, comparable indicators only)
+  and a possible replacement of `SECTOR_YEAR_LINE`, which still reads the year in the source written by the
+  model; the label of the band `*`; showing origin and date on screen; more classes or the full dataset
+  (11 MB); a scheduled refresh; the wording of `DEMO.md`.

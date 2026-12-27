@@ -33,6 +33,12 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
+from agents.sector_date import (
+    SECTOR_TOOL_NAME,
+    SectorReading,
+    reading_from_result,
+    with_sector_date,
+)
 from agents.tools import Tool, ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -68,6 +74,8 @@ class RunState:
     during its runs (``agents.evidence``), the only origin of the typed sources of its findings.
     ``retries`` (QUA-02): agent name -> retries used in this analysis; ``agent_runs``: the end of
     every run of every agent (codes and numbers only, ``agents.completion.AgentRun``).
+    ``sector_readings`` (BEN-03): agent name -> its last successful ``lire_reference_secteur``
+    reading (``agents.sector_date``): the end of source of its findings and the « Limites ».
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -82,6 +90,7 @@ class RunState:
     evidence: dict[str, list[Evidence]] = field(default_factory=dict)
     retries: dict[str, int] = field(default_factory=dict)
     agent_runs: list[AgentRun] = field(default_factory=list)
+    sector_readings: dict[str, SectorReading] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -138,6 +147,11 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
             for finding in new:
                 if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
                     finding.source = FICTITIOUS_SOURCE_PREFIX + finding.source
+        # BEN-03: year, place and day of the sector data, added by the code (never doubled)
+        reading = state.sector_readings.get(agent_name)
+        if reading is not None:
+            for finding in new:
+                finding.source = with_sector_date(finding.source, reading)
         if skip_known:
             # QUA-02 retry: a finding already recorded (same agent, type, text, source) is not added twice
             seen = {_finding_key(f) for f in state.findings}
@@ -164,11 +178,14 @@ class _EvidenceTool(Tool):
     Same name, schema and behaviour as ``inner``: the model sees no difference.
     """
 
-    def __init__(self, inner: Tool, register: list[Evidence]) -> None:
+    def __init__(self, inner: Tool, register: list[Evidence],
+                 readings: dict[str, SectorReading] | None = None, agent: str = "") -> None:
         super().__init__(name=inner.name, description=inner.description, parameters=inner.parameters,
                          requires_confirmation=inner.requires_confirmation)
         self.inner = inner
         self.register = register
+        self.readings = readings
+        self.agent = agent
 
     def schema(self) -> dict:
         return self.inner.schema()
@@ -176,6 +193,10 @@ class _EvidenceTool(Tool):
     def execute(self, arguments: dict) -> Any:
         output = self.inner.execute(arguments)
         record_tool_evidence(self.register, self.name, arguments, output)
+        if self.readings is not None and self.name == SECTOR_TOOL_NAME:
+            reading = reading_from_result(output)        # BEN-03: a failure keeps the previous reading
+            if reading is not None:
+                self.readings[self.agent] = reading
         return output
 
 
@@ -250,7 +271,7 @@ class Agent:
             tool = self.registry.get(tool_name)
             # only tools that read numbers, never one awaiting a human decision
             if tool_name in EVIDENCE_TOOLS and not tool.requires_confirmation:
-                tool = _EvidenceTool(tool, register)
+                tool = _EvidenceTool(tool, register, state.sector_readings, self.name)
             registry.register(tool)
         if self.record_findings:
             registry.register(_findings_tool(state, self.name, self.fictitious_data,
