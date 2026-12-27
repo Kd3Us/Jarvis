@@ -591,10 +591,31 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
     def elapsed_ms(started: float) -> int:
         return round((time.perf_counter() - started) * 1000)
 
+    def log_refused(event: str, exc: ApiError, stub: bool, started: float) -> None:
+        """One line per refused call: our own status and code only, never a value of the client."""
+        log.info("%s status=%d code=%s stub=%d total_ms=%d", event, exc.status, exc.code, stub, elapsed_ms(started))
+
     @app.post("/api/voice/transcribe")
     async def voice_transcribe(request: Request, language: str | None = None) -> dict[str, Any]:
         started = time.perf_counter()
         stub = stub_enabled()
+        try:
+            return await transcribe_checked(request, language, stub, started)
+        except ApiError as exc:
+            log_refused("voice_transcribe", exc, stub, started)
+            raise
+
+    @app.post("/api/voice/speak")
+    async def voice_speak(request: Request) -> dict[str, Any]:
+        started = time.perf_counter()
+        stub = stub_enabled()
+        try:
+            return await speak_checked(request, stub, started)
+        except ApiError as exc:
+            log_refused("voice_speak", exc, stub, started)
+            raise
+
+    async def transcribe_checked(request: Request, language: str | None, stub: bool, started: float) -> dict[str, Any]:
         ensure_available(stub)
         mime_type = media_type(request.headers.get("content-type", ""))
         if not is_accepted_type(mime_type):
@@ -620,14 +641,11 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
         provider = build_provider(stub)
         transcript = await call_provider(provider.transcribe, data, mime_type, LANGUAGE)
         duration_ms = transcript.duration_ms if transcript.duration_ms is not None else measured_ms
-        log.info("voice_transcribe stub=%d mime=%s bytes=%d duration_ms=%s total_ms=%d",
+        log.info("voice_transcribe status=200 stub=%d mime=%s bytes=%d duration_ms=%s total_ms=%d",
                  stub, mime_type, len(data), duration_ms, elapsed_ms(started))
         return {"text": transcript.text, "language": transcript.language, "duration_ms": duration_ms, "stub": stub}
 
-    @app.post("/api/voice/speak")
-    async def voice_speak(request: Request) -> dict[str, Any]:
-        started = time.perf_counter()
-        stub = stub_enabled()
+    async def speak_checked(request: Request, stub: bool, started: float) -> dict[str, Any]:
         ensure_available(stub)
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", 'Envoyez le texte en JSON : {"text": "…"}.')
@@ -650,7 +668,7 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             raise ApiError(400, "invalid_request", "Format audio non pris en charge : seul « wav » est disponible.")
         provider = build_provider(stub)
         speech = await call_provider(provider.speak, text, voice, speech_format)
-        log.info("voice_speak stub=%d chars=%d bytes=%d duration_ms=%d total_ms=%d",
+        log.info("voice_speak status=200 stub=%d chars=%d bytes=%d duration_ms=%d total_ms=%d",
                  stub, len(text), len(speech.audio), speech.duration_ms, elapsed_ms(started))
         return {
             "audio": base64.b64encode(speech.audio).decode("ascii"),

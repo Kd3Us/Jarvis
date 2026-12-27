@@ -547,9 +547,11 @@ Response `200`:
 ## Privacy
 
 - The audio, the transcription, the text to speak and the base64 are **never logged**. One line per
-  call, numbers and identifiers only: `voice_transcribe stub=… mime=… bytes=… duration_ms=…
-  total_ms=…`, `voice_speak stub=… chars=… bytes=… duration_ms=… total_ms=…`; a failure logs the
-  exception type and the code only.
+  call, numbers and identifiers only: `voice_transcribe status=200 stub=… mime=… bytes=… duration_ms=…
+  total_ms=…`, `voice_speak status=200 stub=… chars=… bytes=… duration_ms=… total_ms=…`. A refused
+  or failed call (any error of the table, 501 included) logs `voice_transcribe` or `voice_speak` with
+  `status=… code=… stub=… total_ms=…` only: never the type, text or body sent by the client. A
+  provider failure also logs `voice_failed` with the exception type and the code only.
 - Nothing is written to disk: the body is read into memory, the WAV is parsed in memory, the stub
   audio is generated in memory. A real provider keeps the audio in memory too; if a file is
   unavoidable, it goes through `TempFileManager.temp_file(...)` (`backend/services/temp_files.py`),

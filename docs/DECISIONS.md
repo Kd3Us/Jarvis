@@ -1002,7 +1002,9 @@ French, as in the code.
 - **Guaranteed by the code (tested, `test_api_voice.py`)**: 501 without stub, even for an audio
   over 10 MB; stub never bypassed by an injected provider; lying types refused before any provider
   call; both lying WAV headers; no audio, transcription, text or base64 in the logs, even when the
-  provider error message echoes the text; nothing written in the temporary folder.
+  provider error message echoes the text; one log line per call with its status, refused calls
+  (413, 415, 422, 501) included, without any value sent by the client; nothing written in the
+  temporary folder.
 - **Limit**: the duration of WebM, Ogg and MP4 is not measured by the stub (no parser without a new
   dependency): VOI-01 checks it from the provider. One `speak` call takes 5 000 characters: the
   screen splits longer answers (VOI-05). VOI-06 needs a streamed chat, which does not exist yet.
