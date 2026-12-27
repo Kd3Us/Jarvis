@@ -46,12 +46,16 @@ function post<T>(path: string, headers: Record<string, string> = {}, body?: Body
   return call<T>(path, { method: 'POST', headers: { 'X-Echo': '1', ...headers }, body })
 }
 
-export const getView = (): Promise<View> => call<View>('/api/analysis')
+// INT-01: every call that returns a View asks for the v2 contract. The API answers in v1 when a result
+// has no figure computed by the code (docs/API_CONTRACT.md); report/model.ts reads both.
+const V2 = '?contract=2'
+
+export const getView = (): Promise<View> => call<View>(`/api/analysis${V2}`)
 
 // companyHeaders (BEN-01): X-Echo-Siren and X-Echo-Naf typed on the upload screen (company.ts)
 export const startAnalysis = (file: File, companyHeaders: Record<string, string> = {}): Promise<View> =>
   post<View>(
-    '/api/analysis',
+    `/api/analysis${V2}`,
     { 'Content-Type': 'application/pdf', 'X-Echo-Filename': encodeURIComponent(file.name), ...companyHeaders },
     file,
   )
@@ -62,10 +66,10 @@ export const lookupCompany = (id: string): Promise<{ company: CompanyProfile }> 
   post<{ company: CompanyProfile }>('/api/company', { 'Content-Type': 'application/json' }, JSON.stringify({ id }))
 
 export const loadSaved = async (file: File): Promise<View> =>
-  post<View>('/api/analysis/saved', { 'Content-Type': 'application/json' }, await file.text())
+  post<View>(`/api/analysis/saved${V2}`, { 'Content-Type': 'application/json' }, await file.text())
 
 export const decide = (index: number, decision: 'approve' | 'reject'): Promise<View> =>
-  post<View>(`/api/analysis/pending/${index}/${decision}`)
+  post<View>(`/api/analysis/pending/${index}/${decision}${V2}`)
 
 // --- chat about the finished analysis ---
 

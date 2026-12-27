@@ -15,6 +15,10 @@
 - BEN-01: ``start`` may get a typed SIREN / SIRET and a typed NAF code (checked by the API before).
   The worker reads the SIREN and the « Entreprise fictive » flag of the PDF, then chooses the NAF
   code (``agents.naf_choice.choose_naf``, lookup with ``company_lookup``) before the analysis.
+- INT-01 (D36): with ``sheet_reader``, the worker reads the balance sheet of the PDF first (one step of the
+  progress, on the model of the specialists), then the agents work from it, with ``SCREEN_RULES``. A
+  reading that fails, whatever the reason, never stops the analysis: ``run_analysis`` gets the reason and
+  « Limites » say it. Its calls and tokens are part of the totals.
 """
 
 from __future__ import annotations
@@ -25,13 +29,16 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import config
 from agents.chat import ChatMemory
 from agents.documents import Document, load_document
+from agents.finding_rules import SCREEN_RULES
 from agents.naf_choice import NafChoice, choose_naf
 from agents.orchestrator import AnalysisResult, run_analysis
 from analysis_view import GENERIC_ERROR_MESSAGE, ProgressLLM
 from extraction.document_company import read_document_company
 from providers.base import LLMProvider
+from services.balance_sheet_reader import READ_FAILED, STEP_NAME, SheetReading
 from services.company_lookup import CompanyLookup
 from services.error_translator import ErrorCode
 
@@ -39,6 +46,9 @@ log = logging.getLogger("echo.api")
 
 REQUEST = ("Voici le bilan de mon entreprise. "
            "Dis-moi ce qui va bien, ce qui va mal et quoi faire.")   # same request as backend/app.py
+
+# (file name, PDF bytes, model) -> the normalized balance sheet or the reason why there is none
+SheetReader = Callable[[str, bytes, LLMProvider], SheetReading]
 
 STATUS_EMPTY, STATUS_RUNNING, STATUS_DONE = "vide", "en_cours", "terminee"
 
@@ -63,13 +73,28 @@ class AnalysisFailed(Exception):
     """The analysis stopped on an error: it cannot be discussed."""
 
 
+def _add_reading_cost(result: AnalysisResult, reading: SheetReading) -> None:
+    """The calls and tokens of the extraction join the totals of the analysis (INT-01)."""
+    state = result.state
+    totals = [state.usage] if result.usage is state.usage else [state.usage, result.usage]
+    for usage in totals:
+        usage.prompt_tokens += reading.usage.prompt_tokens
+        usage.completion_tokens += reading.usage.completion_tokens
+    state.usage_by_agent[STEP_NAME] = reading.usage
+    state.calls_by_agent[STEP_NAME] = reading.calls
+    state.llm_calls += reading.calls
+    result.llm_calls += reading.calls
+
+
 class AnalysisSession:
     def __init__(self, llm_factory: Callable[[], LLMProvider],
                  chat_llm_factory: Callable[[], LLMProvider] | None = None,
                  role_llms_factory: Callable[[], Callable[[str], LLMProvider]] | None = None,
-                 company_lookup: CompanyLookup | None = None) -> None:
+                 company_lookup: CompanyLookup | None = None,
+                 sheet_reader: SheetReader | None = None) -> None:
         self._lock = threading.Lock()
         self.company_lookup = company_lookup or CompanyLookup()
+        self._sheet_reader = sheet_reader
         self._llm_factory = llm_factory
         self._llm: LLMProvider | None = None
         self._role_llms_factory = role_llms_factory
@@ -172,6 +197,17 @@ class AnalysisSession:
             return None
         return choice if choice.code is not None or choice.limits else None
 
+    def _read_balance_sheet(self, name: str, data: bytes, progress: ProgressLLM) -> SheetReading | None:
+        """The normalized balance sheet of the PDF (INT-01), or why there is none; None without reader."""
+        if self._sheet_reader is None:
+            return None
+        try:
+            model = progress.llm if self._llm_for_role is None else self._llm_for_role(config.ROLE_AGENTS)
+            return self._sheet_reader(name, data, progress.wrap(model, agent=STEP_NAME))
+        except Exception as exc:  # noqa: BLE001 - the analysis goes on from the document
+            log.error("balance_sheet_reader_crashed error=%s", type(exc).__name__)
+            return SheetReading(reason=READ_FAILED)
+
     def _run(self, name: str, data: bytes, llm: LLMProvider, siren: str | None = None,
              code_naf: str | None = None) -> None:
         try:
@@ -179,8 +215,14 @@ class AnalysisSession:
             progress = ProgressLLM(llm, self._on_progress, on_tools=self._on_tools)
             roles = self._llm_for_role
             llm_for_role = (lambda role: progress.wrap(roles(role))) if roles is not None else None
-            extra = {"naf_choice": naf_choice} if naf_choice is not None else {}
+            extra: dict[str, Any] = {"naf_choice": naf_choice} if naf_choice is not None else {}
+            reading = self._read_balance_sheet(name, data, progress)
+            if reading is not None:
+                extra |= {"balance_sheet": reading.balance_sheet, "balance_sheet_reason": reading.reason,
+                          "rules": SCREEN_RULES}
             result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role, **extra)
+            if reading is not None:
+                _add_reading_cost(result, reading)
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             result = AnalysisResult(answer=GENERIC_ERROR_MESSAGE, error_code=ErrorCode.UNKNOWN.value)

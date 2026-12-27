@@ -116,7 +116,8 @@ The date format is enforced by a `pattern`, so it is checked without a format ch
 
 `extraction.validation.validate(sheet)` returns a list of anomalies
 `{code, severity, field, period, check, message}` (message in French). It only reads the
-document and never raises. Not wired into the agents, the API nor the extraction yet (DAT-07).
+document and never raises. Called when the balance sheet of an uploaded PDF is read (INT-01) and when
+`run_analysis` gets one (DAT-07): a line at fault blocks the indicators that use it.
 
 | `code` | `severity` | When |
 |---|---|---|

@@ -601,7 +601,7 @@ def test_the_absent_class_code_is_added_at_the_end_and_none_removed():
         "naf_user_input", "naf_sirene", "naf_not_rev2", "naf_lookup_failed", "siren_mismatch",
         "fictitious_document", "sector_data_stale", "sector_local_copy",
     )
-    assert LIMIT_CODES == (*before, "sector_class_missing")
+    assert LIMIT_CODES == (*before, "sector_class_missing", "balance_sheet_not_used")   # INT-01, added at the end
     schema = json.loads(SCHEMA_FILE.read_text(encoding="utf-8"))
     assert schema["$defs"]["limit"]["properties"]["code"]["enum"] == list(LIMIT_CODES)
 

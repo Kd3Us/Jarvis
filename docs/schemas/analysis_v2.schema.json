@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Analysis result v2",
-  "description": "CTR-02, NOT IMPLEMENTED by backend/api.py (the API still serves v1). The result of one analysis: findings with their origin, inputs and typed sources, structured limits and the tool calls awaiting human approval. origin qualifies value and its inputs, not the wording of text. See docs/API_CONTRACT.md, section « Analysis contract v2 (CTR-02) ».",
+  "description": "CTR-02, served by backend/api.py on request (?contract=2, INT-01) when the analysis has figures computed by the code; v1 stays the default. The result of one analysis: findings with their origin, inputs and typed sources, structured limits and the tool calls awaiting human approval. origin qualifies value and its inputs, not the wording of text. See docs/API_CONTRACT.md, section « Analysis contract v2 (CTR-02) ».",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -242,7 +242,7 @@
     },
 
     "finding": {
-      "description": "One finding. origin says where value and its inputs come from: extracted (read as is), computed (by the code), ai (no structured value at all).",
+      "description": "One finding. origin says where value and its inputs come from: extracted (read as is), computed (by the code), ai (no structured value at all). figure_text: only without value, the figure as a sentence in French, to show as is (INT-01).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -268,9 +268,14 @@
           "then": { "maxItems": 1 }
         },
         "fictitious": { "type": "boolean" },
+        "figure_text": { "$ref": "#/$defs/non_blank_string" },
         "text_numbers": { "type": "array", "items": { "$ref": "#/$defs/text_number" } }
       },
       "allOf": [
+        {
+          "if": { "properties": { "value": { "type": "object" } }, "required": ["value"] },
+          "then": { "properties": { "figure_text": false } }
+        },
         {
           "if": { "properties": { "origin": { "const": "extracted" } }, "required": ["origin"] },
           "then": {
@@ -311,7 +316,7 @@
     },
 
     "limit": {
-      "description": "One limit of the analysis, written by the code. indicator_not_computable names the indicator and the CTR-01 fields that are missing or ambiguous.",
+      "description": "One limit of the analysis, written by the code: one entry per sentence. indicator_not_computable names the indicator and the CTR-01 fields that are missing or ambiguous. balance_sheet_not_used: the figures of the balance sheet could not be read by the code, the text says why.",
       "type": "object",
       "additionalProperties": false,
       "required": ["code", "text"],
@@ -321,7 +326,8 @@
             "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
             "sector_year", "fictitious_data", "indicator_not_computable", "balance_sheet_inconsistent",
             "naf_user_input", "naf_sirene", "naf_not_rev2", "naf_lookup_failed", "siren_mismatch",
-            "fictitious_document", "sector_data_stale", "sector_local_copy", "sector_class_missing"
+            "fictitious_document", "sector_data_stale", "sector_local_copy", "sector_class_missing",
+            "balance_sheet_not_used"
           ]
         },
         "text": { "$ref": "#/$defs/non_blank_string" },

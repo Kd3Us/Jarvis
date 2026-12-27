@@ -256,9 +256,10 @@ def cash_effect_amount(indicator_id: str, balance_sheet: dict[str, Any], period:
     return cash_tied_up(revenue, days_before, days)
 
 
-def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str) -> dict[str, Any] | None:
+def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                blocked: Inputs | None = None) -> dict[str, Any] | None:
     """Block ``effet_tresorerie`` of ``calculer``; None when there is none or it is zero."""
-    amount = cash_effect_amount(indicator_id, balance_sheet, period)
+    amount = cash_effect_amount(indicator_id, balance_sheet, period, blocked)
     if amount is None or amount == 0:
         return None
     direction = CASH_TIED_UP if amount > 0 else CASH_RELEASED

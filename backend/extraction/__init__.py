@@ -16,9 +16,10 @@ failure) and ``UnreadableModelAnswerError`` (answer unreadable after the retry);
 carry ``usage`` (tokens already spent) and ``code``. A readable answer whose references are
 wrong still gives a document: those fields are ``missing``.
 
-Not wired into the agents nor the API (DAT-07). BEN-01 (D31): the public names are loaded on
-first use (``__getattr__``), so importing ``extraction.validation`` or ``extraction.document_company``
-never loads ``builder`` nor ``llm_mapping``. The pipeline itself lives in ``pipeline.py``.
+Called by ``services.balance_sheet_reader`` before the agents of a screen analysis (INT-01, D36); no
+agent calls it. BEN-01 (D31): the public names are loaded on first use (``__getattr__``), so
+importing ``extraction.validation`` or ``extraction.document_company`` never loads ``builder`` nor
+``llm_mapping``. The pipeline itself lives in ``pipeline.py``.
 """
 
 from __future__ import annotations

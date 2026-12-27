@@ -1920,7 +1920,8 @@
   transition: transform 0.15s ease;
 }
 
-.finding__details[open] summary::before {
+.finding__details[open] > summary::before,
+.finding-detail__more[open] > summary::before {
   transform: rotate(45deg);
 }
 
@@ -2048,6 +2049,15 @@
 
 .finding-detail__list li {
   overflow-wrap: anywhere;
+}
+
+/* INT-01: the sources after the first ones (same summary as the card's own details) */
+.finding-detail__more {
+  margin-top: 0.35rem;
+}
+
+.finding-detail__more .finding-detail__list {
+  margin-top: 0.35rem;
 }
 
 /* A finding without source: said, never silent */

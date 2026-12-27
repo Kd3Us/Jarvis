@@ -195,6 +195,7 @@ const fr = {
     unknown: 'J’analyse votre bilan…',
     // Phrase of a specialist when its tools are not known (yet)
     agentPhrase: {
+      extraction: 'Je relève les montants de votre bilan…',
       bilan: 'Je lis votre bilan et calcule vos ratios financiers…',
       interne: 'Je consulte les données internes…',
       benchmark: 'Je compare avec les entreprises de votre secteur…',
@@ -202,6 +203,7 @@ const fr = {
     } as Record<string, string>,
     // Label of a finished step
     doneLabel: {
+      extraction: 'Relevé des montants de votre bilan',
       bilan: 'Lecture de votre bilan',
       interne: 'Consultation des données internes',
       benchmark: 'Comparaison avec votre secteur',
@@ -266,6 +268,8 @@ const fr = {
     periodN1: 'N-1',
     assumptions: 'Hypothèses',
     sources: 'Sources',
+    // INT-01: a figure read in many lines of a file; always several others
+    moreSources: (count: number) => `Voir les ${count} autres sources`,
     unverified: 'Chiffres non vérifiés',
     status: { no_source: 'sans source', ambiguous: 'ambigu' },
     notChecked: 'Contrôle des chiffres non disponible pour cette analyse',
@@ -543,12 +547,14 @@ const en: Dictionary = {
     compute: 'I’m calculating your financial ratios…',
     unknown: 'I’m analysing your balance sheet…',
     agentPhrase: {
+      extraction: 'I’m collecting the amounts in your balance sheet…',
       bilan: 'I’m reading your balance sheet and calculating your financial ratios…',
       interne: 'I’m checking the internal data…',
       benchmark: 'I’m comparing with companies in your sector…',
       synthese: 'I’m writing the priorities…',
     },
     doneLabel: {
+      extraction: 'Collecting the amounts in your balance sheet',
       bilan: 'Reading your balance sheet',
       interne: 'Checking the internal data',
       benchmark: 'Comparison with your sector',
@@ -611,6 +617,7 @@ const en: Dictionary = {
     periodN1: 'N-1',
     assumptions: 'Assumptions',
     sources: 'Sources',
+    moreSources: (count: number) => `Show the ${count} other sources`,
     unverified: 'Unverified figures',
     status: { no_source: 'no source', ambiguous: 'ambiguous' },
     notChecked: 'Figure check not available for this analysis',

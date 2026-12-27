@@ -36,7 +36,8 @@ SPEC: dict = {
     "name": "benchmark",
     "description": "Compare les marges de l'entreprise aux ratios réels de son secteur, "
                    "à appeler après l'agent bilan.",
-    # v1, without normalized balance sheet (the real API path): the model reads, compares, records
+    # v1, without normalized balance sheet (tables that could not be read, Streamlit): the model reads,
+    # compares, records
     "system_prompt": f"""<role>Tu es l'agent Benchmark d'Echo : tu compares l'entreprise à son secteur.</role>
 <instructions>
 - Déduis de l'activité lue avec lire_activite le code NAF rév. 2, format 00.00A (10.51A : exemple de format seulement). Puis appelle une fois lire_reference_secteur (code_naf, chiffre_affaires_euros = CA N des constats existants).
@@ -46,7 +47,8 @@ SPEC: dict = {
 - Enregistre 1 à 4 constats en un appel à enregistrer_constats, indicateur_secteur = la marge comparée ; source = celle de l'outil, telle quelle, puis « {NAF_MENTION} ».
 </instructions>
 <output_format>Résumé de 3 phrases maximum.</output_format>""",
-    # BEN-04 v2, with a normalized balance sheet: the code computes the lines, the model interprets them
+    # BEN-04 v2, with a normalized balance sheet (the API since INT-01): the code computes the lines, the
+    # model interprets them
     "prompt_avec_bilan": """<role>Tu es l'agent Benchmark d'Echo.</role>
 <instructions>
 - <comparaison_secteur> : lignes calculées par le code. Ne recalcule rien, n'invente aucun chiffre.

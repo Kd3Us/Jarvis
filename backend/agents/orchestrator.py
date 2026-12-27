@@ -30,7 +30,14 @@ from tools.sector_benchmark import (
     make_lire_activite_tool,
 )
 
-from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState, evidence_tool, set_outcome
+from agents.agent import (
+    FINDINGS_TOOL_NAME,
+    Agent,
+    RunState,
+    evidence_tool,
+    record_findings,
+    set_outcome,
+)
 from agents.calculator_tool import (
     any_indicator_computable,
     balance_sheet_available,
@@ -67,7 +74,18 @@ from agents.documents import (
     load_document,
 )
 from agents.evidence import findings_evidence, revenue_evidence
-from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
+from agents.finding_rules import (
+    FindingRules,
+    missing_indicator_items,
+    missing_sector_items,
+    without_actions,
+)
+from agents.findings import (
+    FICTITIOUS_SOURCE_PREFIX,
+    FINDINGS_SCHEMA,
+    Finding,
+    is_fictitious,
+)
 from agents.indicator_findings import (
     INDICATOR_FINDINGS_SCHEMA,
     indicator_findings_builder,
@@ -89,6 +107,7 @@ from agents.limits import (
     class_missing_limits,
     fictitious_line,
     inconsistency_limit,
+    not_used_limits,
 )
 from agents.loop import (
     EVENT_ERROR,
@@ -102,6 +121,7 @@ from agents.loop import (
     TraceStep,
 )
 from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
+from agents.readable_text import readable_text
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
 from agents.sector_comparison import (
     SECTOR_FIELD,
@@ -111,6 +131,7 @@ from agents.sector_comparison import (
     compare,
     comparisons_for_model,
     sector_findings_builder,
+    sector_side,
     sector_v2_findings_builder,
 )
 from agents.sector_date import shorten_source
@@ -368,11 +389,13 @@ def compact_result(
     has to cut the JSON in the middle. The full findings stay in the RunState.
     Actions waiting for a human decision are listed explicitly, so the
     orchestrator never has to guess it from a shortened answer. ``retried`` (QUA-02): the
-    specialist got its single retry during this call.
+    specialist got its single retry during this call. ``indicateur`` (INT-01): the indicator of the
+    finding, when it has one, so that the answer never puts it in two opposite sections.
     """
     shown = [
         {"type": f.type, "texte": _shorten(f.texte, _FINDING_TEXT_CHARS),
-         "source": shorten_source(f.source, _FINDING_SOURCE_CHARS)}   # BEN-03: end of source kept whole
+         "source": shorten_source(f.source, _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
+         **({"indicateur": f.indicator_id} if f.indicator_id else {})}
         for f in new_findings
     ]
     result = {
@@ -425,9 +448,11 @@ class AgentTool(Tool):
         state: RunState,
         max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
         llm_for_role: Callable[[str], LLMProvider] | None = None,
+        rules: FindingRules | None = None,
     ) -> None:
         """``llm_for_role`` (JAR-02): when given, the specialist runs on the provider of its
-        ``role_modele`` (``agents`` by default) instead of ``llm``."""
+        ``role_modele`` (``agents`` by default) instead of ``llm``. ``rules`` (INT-01): what the code
+        guarantees about its findings (``agents.finding_rules``); None: nothing more than before."""
         validate_spec(spec)
         super().__init__(
             name=AGENT_TOOL_PREFIX + spec["name"],
@@ -438,6 +463,7 @@ class AgentTool(Tool):
         self.llm = llm_for_role(model_role(spec)) if llm_for_role is not None else llm
         self.state = state
         self.max_turns = max_turns
+        self.rules = rules
         # True when the last run of a ca_n_requis specialist found no CA N (read for « Limites »)
         self.revenue_missing = False
         # True when the last run of a prompt_avec_bilan specialist had no computable indicator
@@ -484,7 +510,8 @@ class AgentTool(Tool):
             task = self._task(mission, shown, first=True)
             marks.evidence = len(self._register())
         try:
-            first = self._agent(self.max_turns, self._records, self._tools()).run_result(task, state)
+            first = self._agent(self.max_turns, self._records, self._tools(),
+                                skip_known_findings=self.rules is not None).run_result(task, state)
         except Exception as exc:
             error = translate(exc)
             self._end_run(1, None, marks, error.code.value, NOT_RETRYABLE)
@@ -505,9 +532,11 @@ class AgentTool(Tool):
         else:
             self._end_run(1, first, marks, "", "")
         set_outcome(state, name, outcome_before or complete)
+        if complete:   # INT-01: an unfinished specialist stays unfinished, « Limites » say so
+            self._complete_findings()
 
         status = STATUS_DONE if complete else STATUS_INCOMPLETE
-        return compact_result(name, status, text, state.findings[marks.findings:],
+        return compact_result(name, status, text, self._required_first(state.findings[marks.findings:]),
                               state.pending[marks.pending:], fictitious=self._fictitious, retried=retried)
 
     # --- one run of the specialist --------------------------------------------------------
@@ -521,22 +550,25 @@ class AgentTool(Tool):
         indicator_mode = INDICATOR_PROMPT_KEY in self.spec and self._balance_sheet is not None
         sector = bool(self.spec.get(SECTOR_FINDINGS_KEY, False))
         self._sector_v2, self._preread = sector and indicator_mode, None
+        self._indicators = indicator_mode and not sector
         self._prompt, self._schema, self._builder = self.spec["system_prompt"], None, None
         self.no_indicator = False
         if self._sector_v2:
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = SECTOR_V2_FINDINGS_SCHEMA
             self._builder = sector_v2_findings_builder(self.state.sector_outputs, self._balance_sheet,
-                                                       current_blocked())
+                                                       current_blocked(), by_median=self.rules is not None)
         elif sector:
             self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder()
         elif indicator_mode:
             blocked = current_blocked()
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = INDICATOR_FINDINGS_SCHEMA
-            self._builder = indicator_findings_builder(self._balance_sheet, blocked)
+            self._builder = indicator_findings_builder(self._balance_sheet, blocked, self.state.findings)
             self.no_indicator = not any_indicator_computable(self._balance_sheet, blocked)
         self._records = not self._nothing_to_read and not self.no_indicator
+        if self.rules is not None and not self.rules.allows_actions(self.spec["name"]):
+            self._schema = without_actions(self._schema or FINDINGS_SCHEMA)
 
     def _register(self) -> list:
         return self.state.evidence.setdefault(self.spec["name"], [])
@@ -648,8 +680,11 @@ class AgentTool(Tool):
     def _sector_block(self, without_naf: bool) -> str:
         """The comparison lines of the code, or (no NAF code given) the activity of the balance sheet."""
         if self._preread is not None:
-            lines = comparisons_for_model(compare(self._preread, self._balance_sheet, current_blocked()))
-            body = "\n".join(f"{line[SECTOR_FIELD]} : {line['ligne']}" for line in lines)
+            lines = compare(self._preread, self._balance_sheet, current_blocked())
+            # INT-01: with rules, the side the builder expects is said with the line, so nothing is refused
+            sides = [f" ; type : {sector_side(line)}" if self.rules is not None else "" for line in lines]
+            body = "\n".join(f"{shown[SECTOR_FIELD]} : {shown['ligne']}{side}"
+                             for shown, side in zip(comparisons_for_model(lines), sides, strict=True))
             return f"<{SECTOR_LINES_TAG}>\n{body}\n</{SECTOR_LINES_TAG}>\n{SECTOR_LINES_INSTRUCTION}"
         if not without_naf:
             return ""
@@ -669,6 +704,40 @@ class AgentTool(Tool):
                  "model_calls=0", name)
         set_outcome(self.state, name, True)
         return compact_result(name, STATUS_DONE, answer, [])
+
+    # --- findings required by the rules of the analysis (INT-01) ----------------------------
+
+    def _complete_findings(self) -> None:
+        """The required findings the model left out, written by the code and recorded through its tool.
+        A failure is journaled like a refused tool call and never loses the findings of the model."""
+        state, name = self.state, self.spec["name"]
+        if self.rules is None or not self._records or not (self._indicators or self._sector_v2):
+            return
+        blocked = current_blocked()
+        if self._sector_v2:
+            lines = compare(state.sector_outputs.get(name), self._balance_sheet, blocked)
+            items = missing_sector_items(self.rules, lines, state.findings)
+        else:
+            items = missing_indicator_items(self.rules, self._balance_sheet, blocked, state.findings)
+        if not items:
+            return
+        start, before = time.perf_counter(), len(state.findings)
+        try:
+            count = record_findings(state, name, items, self._fictitious, self._schema, self._builder)
+            event, error = EVENT_OK, ""
+        except Exception as exc:  # noqa: BLE001 - journaled like a failed tool call, never raised
+            count, event, error = 0, EVENT_ERROR, TOOL_EXCEPTION
+            log.warning("required_findings_failed agent=%s error=%s", name, type(exc).__name__)
+        duration = round((time.perf_counter() - start) * 1000)
+        state.trace.append(TraceStep(name, event, FINDINGS_TOOL_NAME,
+                                     summarize_arguments(FINDINGS_TOOL_NAME, {"constats": items}), duration, error))
+        added = ",".join(f.indicator_id or f.agent for f in state.findings[before:]) or "-"
+        log.info("required_findings_added agent=%s count=%d indicators=%s", name, count, added)
+
+    def _required_first(self, findings: list[Finding]) -> list[Finding]:
+        """The order shown to the orchestrator: ``compact_result`` leaves out the last ones when it is too long."""
+        required = self.rules.required_indicators if self.rules is not None else ()
+        return sorted(findings, key=lambda finding: finding.indicator_id not in required)
 
     # --- criterion and retry (QUA-02) ------------------------------------------------------
 
@@ -782,15 +851,17 @@ def build_orchestrator(
     max_turns: int = DEFAULT_ORCHESTRATOR_MAX_TURNS,
     specialist_max_turns: int = DEFAULT_SPECIALIST_MAX_TURNS,
     llm_for_role: Callable[[str], LLMProvider] | None = None,
+    rules: FindingRules | None = None,
 ) -> Agent:
     """Orchestrator whose only tools are the specialists (no findings tool).
 
     ``llm_for_role`` (JAR-02): the orchestrator runs on the ``orchestrateur`` provider and
     every specialist on the provider of its ``role_modele``; without it, all use ``llm``.
+    ``rules`` (INT-01): what the code guarantees about the findings of the specialists.
     """
     registry = ToolRegistry()
     for spec in specialists:
-        tool = AgentTool(spec, llm, state, specialist_max_turns, llm_for_role=llm_for_role)
+        tool = AgentTool(spec, llm, state, specialist_max_turns, llm_for_role=llm_for_role, rules=rules)
         if tool.name in registry.names():
             raise ValueError(f"duplicate specialist name {spec['name']!r}")
         registry.register(tool)
@@ -867,6 +938,8 @@ def run_analysis(
     llm_for_role: Callable[[str], LLMProvider] | None = None,
     balance_sheet: dict | None = None,
     naf_choice: NafChoice | None = None,
+    balance_sheet_reason: str = "",
+    rules: FindingRules | None = None,
 ) -> AnalysisResult:
     """Single entry point for the interface.
 
@@ -885,8 +958,8 @@ def run_analysis(
     orchestrator and each specialist then use the model of their role. None: ``llm`` for all.
 
     ``balance_sheet`` (DAT-05): a normalized balance sheet (CTR-01), usable by the bilan's
-    ``calculer`` (indicator library) during this analysis only. None (default, and always until
-    INT-01 wires the extraction): everything behaves as before.
+    ``calculer`` (indicator library) during this analysis only. The API gives the one its extraction
+    read (INT-01, ``services.balance_sheet_reader``). None (default): everything behaves as before.
 
     DAT-07: the balance sheet is checked first (``check_balance_sheet``): a schema not followed
     means it is not used; the lines of a wrong identity are read by no indicator. A specialist
@@ -903,12 +976,17 @@ def run_analysis(
     Sirene) reaches the task of the specialists with ``code_naf_requis`` and is the only one
     ``lire_reference_secteur`` accepts; its sentences go to « Limites » and its limits to
     ``AnalysisResult.limits``. None (default): everything behaves as before.
+
+    INT-01 (D36): ``balance_sheet_reason`` is why the extraction gave no balance sheet (a closed code of
+    ``services.balance_sheet_reader``): « Limites » say it. ``rules`` is what the code guarantees about the
+    findings (``agents.finding_rules``, given by the API). The final answer is made readable by the code
+    (``agents.readable_text``), as the text of every finding when it is recorded.
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
     state = RunState()
     orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns,
-                                      llm_for_role=llm_for_role)
+                                      llm_for_role=llm_for_role, rules=rules)
 
     try:
         loaded = _load_documents(documents or {})
@@ -937,21 +1015,24 @@ def run_analysis(
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
     structured_limits: list[dict] = []
     if not error_code:
+        answer = readable_text(answer)
         indicator_limits_found = _indicator_limits(state, specialists, checked)
         # « Limites » written by the code from the real state, whatever the model wrote
         limits = _analysis_limits(state, specialists, orchestrator)
         limits.missing_sections = not has_required_sections(answer)
         _add_balance_sheet_limits(limits, checked, indicator_limits_found)
+        if balance_sheet is None:
+            limits.balance_sheet_reason = balance_sheet_reason
         if naf_choice is not None:
             limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
         limits.sector_reading = state.sector_readings.get(BENCHMARK_AGENT)
         limits.sector_class_missing = state.sector_missing.get(BENCHMARK_AGENT)
         answer = add_limits(answer, limits)
-        # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09),
-        # then the NAF choice (BEN-01), the absent NAF class (BEN-04), then the sector data (BEN-03)
+        # CTR-02 order: the balance sheet not used (INT-01), its inconsistencies, then the indicators
+        # (DAT-09), the NAF choice (BEN-01), the absent NAF class (BEN-04), then the sector data (BEN-03)
         naf_limits = [dict(limit) for limit in naf_choice.limits] if naf_choice is not None else []
-        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found, *naf_limits,
-                             *class_missing_limits(limits), *analysis_sector_limits(limits)]
+        structured_limits = [*not_used_limits(limits), *checked.inconsistency_limits, *indicator_limits_found,
+                             *naf_limits, *class_missing_limits(limits), *analysis_sector_limits(limits)]
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",
