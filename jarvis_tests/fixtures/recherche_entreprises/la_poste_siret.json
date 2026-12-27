@@ -1,0 +1,91 @@
+{
+ "results": [
+  {
+   "siren": "356000000",
+   "siren_conserve": null,
+   "nombre_etablissements": 13153,
+   "nombre_etablissements_ouverts": 8881,
+   "siege": {
+    "a_opco": true,
+    "activite_principale": "53.10Z",
+    "activite_principale_naf25": "53.10Y",
+    "activite_principale_registre_metier": null,
+    "annee_tranche_effectif_salarie": "2024",
+    "caractere_employeur": "O",
+    "date_creation": "2003-01-01",
+    "date_debut_activite": null,
+    "date_fermeture": null,
+    "date_mise_a_jour": null,
+    "date_mise_a_jour_insee": "2025-12-05T15:39:38",
+    "est_siege": true,
+    "etat_administratif": "A",
+    "liste_finess": [
+     "750073637"
+    ],
+    "liste_id_bio": null,
+    "liste_idcc": [
+     "5516",
+     "9999"
+    ],
+    "liste_id_organisme_formation": null,
+    "liste_rge": null,
+    "liste_uai": null,
+    "region": "11",
+    "siret": "35600000000048",
+    "statut_diffusion_etablissement": "O",
+    "tranche_effectif_salarie": "51"
+   },
+   "activite_principale": "53.10Z",
+   "activite_principale_naf25": "53.10Y",
+   "categorie_entreprise": "GE",
+   "caractere_employeur": null,
+   "annee_categorie_entreprise": "2024",
+   "date_creation": "1991-01-01",
+   "date_fermeture": null,
+   "date_mise_a_jour": "2026-12-26T10:06:25",
+   "date_mise_a_jour_insee": "2026-12-14T11:01:13.866",
+   "date_mise_a_jour_rne": "2026-03-04T16:22:49",
+   "etat_administratif": "A",
+   "nature_juridique": "5510",
+   "section_activite_principale": "H",
+   "tranche_effectif_salarie": "53",
+   "annee_tranche_effectif_salarie": "2024",
+   "statut_diffusion": "O",
+   "opposition_diffusion_commerciale": false,
+   "matching_etablissements": [
+    {
+     "a_opco": true,
+     "activite_principale": "53.10Z",
+     "activite_principale_naf25": "53.10Y",
+     "ancien_siege": false,
+     "annee_tranche_effectif_salarie": "2024",
+     "caractere_employeur": "O",
+     "date_creation": "2003-01-01",
+     "date_debut_activite": null,
+     "date_fermeture": null,
+     "est_siege": true,
+     "etat_administratif": "A",
+     "liste_finess": [
+      "750073637"
+     ],
+     "liste_id_bio": null,
+     "liste_idcc": [
+      "5516",
+      "9999"
+     ],
+     "liste_id_organisme_formation": null,
+     "liste_rge": null,
+     "liste_uai": null,
+     "region": "11",
+     "siret": "35600000000048",
+     "statut_diffusion_etablissement": "O",
+     "tranche_effectif_salarie": "51"
+    }
+   ]
+  }
+ ],
+ "total_results": 1,
+ "page": 1,
+ "per_page": 1,
+ "total_pages": 1
+}

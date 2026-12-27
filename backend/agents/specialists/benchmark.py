@@ -46,6 +46,9 @@ SPEC: dict = {
     ],
     "donnees_fictives": False,  # real sector ratios (decision D17)
     "ca_n_requis": True,  # the code adds the CA N of the Bilan findings to the task (agents/revenue.py)
+    # BEN-01: the code adds the NAF code typed by the user or read in Sirene, when there is one
+    # (agents/naf_choice.py); without it, the agent proposes one from the activity as before
+    "code_naf_requis": True,
     # forecast prompt + max_tokens (agents/README.md, section 5): the provider's limit (JAR-02)
     "budget_tokens": PROVIDER_BUDGET,
     "max_tokens": BENCHMARK_MAX_TOKENS,

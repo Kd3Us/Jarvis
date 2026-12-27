@@ -739,10 +739,10 @@ def test_extraction_is_not_wired_into_agents_or_api():
     files = [*(backend / "agents").rglob("*.py"), backend / "api.py", backend / "api_session.py", backend / "app.py"]
     pattern = re.compile(r"^\s*(?:from\s+(extraction(?:\.\w+)*)\s+import|import\s+(extraction(?:\.\w+)*))",
                          re.MULTILINE)
-    allowed = "extraction.validation"
+    allowed = {"extraction.validation", "extraction.document_company"}
     wired = [f"{path}: {module}" for path in files
              for match in pattern.finditer(path.read_text(encoding="utf-8"))
-             if (module := match.group(1) or match.group(2)) != allowed]
+             if (module := match.group(1) or match.group(2)) not in allowed]
     assert wired == []
     assert "extract_balance_sheet" not in "".join(path.read_text(encoding="utf-8") for path in files)
 
