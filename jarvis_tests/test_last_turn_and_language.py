@@ -146,7 +146,8 @@ def test_the_closed_list_is_replaced_whole_word_keeping_the_capital():
 
 @pytest.mark.unit
 def test_bilan_prompt_shows_a_french_turn_of_phrase():
-    assert "Exemple de tournure : « …, écart -X points : baisse malgré la hausse du CA »." in bilan.SPEC["system_prompt"]
+    assert ("Exemple de tournure : « …, baisse de X points malgré la hausse du chiffre d'affaires »."
+            in bilan.SPEC["system_prompt"])
 
 
 @pytest.mark.unit

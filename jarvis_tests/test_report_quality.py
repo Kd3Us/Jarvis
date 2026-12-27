@@ -43,7 +43,7 @@ def test_bilan_writes_french_and_gaps_in_points_with_a_decimal_comma():
     prompt = bilan.SPEC["system_prompt"]
     assert "Écris tout en français, sans aucun mot anglais." in prompt
     assert "en points entre deux %" in prompt
-    assert "« écart -5,36 points »" in prompt
+    assert "« baisse de X points »" in prompt
     assert "recopiée exactement" in prompt   # the chiffre field keeps the exact calculer result
 
 

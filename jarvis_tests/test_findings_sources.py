@@ -582,7 +582,7 @@ def test_the_corrected_action_source_changes_nothing_for_its_readers(sheet):
     assert find_revenue_n(result.findings) == "5000000"
     view = result_json(result)
     rows = [row for group in view["groups"] for row in group["findings"]]
-    assert set(rows[0]) == {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive"}
+    assert set(rows[0]) == {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive", "indicator_id"}
     assert all(row["source_affichee"] == row["source"] and row["fictive"] is False for row in rows)
     assert action.source in build_report_markdown(result)
     data = json.loads(dumps_analysis(result))
