@@ -142,7 +142,7 @@ def test_benchmark_compares_with_the_real_source_copied_as_is():
         result = AgentTool(spec, llm, state).execute({"mission": "Compare au secteur"})
 
     activity, ratios, calculation = tool_results(llm.calls_of("benchmark")[-1])
-    assert activity["activite"].startswith("distribution d'équipements de cuisine")
+    assert activity["activite"].startswith("commerce de gros alimentaire")
     assert ratios["source"] == SOURCE
     assert calculation["resultat"] == 2.0
     new = state.findings[1:]

@@ -5,8 +5,9 @@ Une seule structure lue par tous les agents et écrans. Chaque valeur porte un s
 - missing   : value null, source null, raison obligatoire
 - ambiguous : value null, source null, raison + au moins 2 candidats sourcés
 
-Fixtures : jarvis_tests/fixtures/balance_sheet_complete.json (= data/bilan.pdf)
-et balance_sheet_partial.json (inventée : champs manquants et ambigus).
+Fixtures : jarvis_tests/fixtures/balance_sheet_complete.json (exemple complet, entreprise fictive
+Mirabel), balance_sheet_demo.json (= data/bilan.pdf, DAT-11) et balance_sheet_partial.json
+(inventée : champs manquants et ambigus).
 """
 
 import copy
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_FILE = ROOT / "docs" / "schemas" / "balance_sheet.schema.json"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 COMPLETE_FILE = FIXTURES / "balance_sheet_complete.json"
+DEMO_FILE = FIXTURES / "balance_sheet_demo.json"
 PARTIAL_FILE = FIXTURES / "balance_sheet_partial.json"
 
 # 1. Correspondance lignes du PDF -> champs (même ordre que make_bilan_pdf)
@@ -96,6 +98,11 @@ def complete():
 
 
 @pytest.fixture
+def demo():
+    return load(DEMO_FILE)
+
+
+@pytest.fixture
 def partial():
     return load(PARTIAL_FILE)
 
@@ -144,24 +151,24 @@ def test_complete_fixture_reports_every_line_with_a_source(complete):
 
 
 @pytest.mark.unit
-def test_complete_fixture_matches_the_pdf_generator(complete):
+def test_complete_fixture_matches_the_pdf_generator(demo):
     for path, names, rows, page in PDF_MAPPING:
-        block = at(complete, path)
+        block = at(demo, path)
         assert list(block) == names, path
         for name, row in zip(names, rows):
             for key, expected in (("n", row.n), ("n_minus_1", row.n1)):
                 value = block[name][key]
                 assert value["value"] == expected, (name, key)
                 assert value["source"] == {"page": page, "label": row.label}, (name, key)
-    total = complete["balance_sheet"]["total_equity_and_liabilities"]
+    total = demo["balance_sheet"]["total_equity_and_liabilities"]
     last = make_bilan_pdf.PASSIF[10]
     assert (total["n"]["value"], total["n_minus_1"]["value"]) == (last.n, last.n1)
     assert total["n"]["source"] == {"page": 1, "label": last.label}
 
 
 @pytest.mark.unit
-def test_complete_fixture_metadata_labels_are_quoted_from_the_pdf(complete):
-    doc = complete["document"]
+def test_complete_fixture_metadata_labels_are_quoted_from_the_pdf(demo):
+    doc = demo["document"]
     assert doc["company_name"]["value"] == make_bilan_pdf.COMPANY
     assert doc["currency"]["value"] == "EUR"
     assert doc["unit_multiplier"]["value"] == 1
