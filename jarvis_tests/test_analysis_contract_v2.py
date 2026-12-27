@@ -1,8 +1,9 @@
-"""CTR-02 : contrat v2 d'un constat et d'une analyse (NON implémenté par l'API).
+"""CTR-02 : contrat v2 d'un constat et d'une analyse, servi sur demande par l'API (INT-01).
 
 Schéma : docs/schemas/analysis_v2.schema.json. Fixture : jarvis_tests/fixtures/analysis_v2.json,
 dont les valeurs du bilan concordent avec balance_sheet_complete.json (CTR-01) et les valeurs
-internes avec data/internal/. La v1 (backend/api.py) reste l'API implémentée.
+internes avec data/internal/. backend/api.py sert la v2 avec ?contract=2 ; la v1 reste le format
+par défaut. Ce que l'API renvoie vraiment est vérifié dans test_result_v2.py.
 
 Règles par origine (origin qualifie value et ses inputs, pas la rédaction de text) :
 - extracted : 1 entrée, value = valeur de l'entrée, pas de formule, kind good|bad
@@ -708,10 +709,11 @@ def test_v1_is_still_documented_as_the_implemented_api():
 
 
 @pytest.mark.contract
-def test_v2_is_marked_not_implemented_and_points_to_its_files():
+def test_v2_is_marked_served_on_request_and_points_to_its_files():
     _v1, v2 = contract_parts()
     head = v2[:800]
-    assert "Not implemented" in head and "non implémentée" in head
+    assert "Served on request" in head and "servie sur demande" in head   # INT-01: ?contract=2
+    assert "Not implemented" not in head and "non implémentée" not in head
     assert "docs/schemas/analysis_v2.schema.json" in v2
     assert "jarvis_tests/fixtures/analysis_v2.json" in v2
 
