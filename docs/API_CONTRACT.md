@@ -197,7 +197,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
-| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename` | `202 View` | `400 invalid_request`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_echo.json` | `409 nothing_to_save` (no result, error or incomplete) |
@@ -207,6 +207,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
+| POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
 
 Errors any route can return:
 
@@ -234,9 +235,53 @@ Errors any route can return:
 - The React screen offers « Charger une analyse » (`POST /api/analysis/saved`) and
   « Enregistrer l'analyse » (`GET /api/analysis/saved-file`); it has no button for
   `POST /api/analysis/example` any more (the Streamlit screen still has its own example button).
+- `X-Echo-Siren` and `X-Echo-Naf` (BEN-01, DECISIONS.md D31), both optional, checked before
+  anything starts (no model built, no lookup): a SIREN (9 digits) or a SIRET (14 digits), spaces
+  allowed, with a valid Luhn key, else `400 invalid_identifier`; a NAF code `00.00A` (spaces and
+  case cleaned), else `400 invalid_naf`. The server chooses the NAF code of the analysis itself,
+  in the analysis thread: typed code (no lookup), else the Sirene code of the typed SIREN / SIRET,
+  else of the SIREN read in the PDF, else the Benchmark agent proposes one as before. A PDF that
+  says « Entreprise fictive » gets no lookup and no Sirene data. A failed lookup never stops the
+  analysis. Each case adds its sentence to « Limites » (codes `naf_*`, `siren_mismatch`,
+  `fictitious_document`, see `limits` below). The identifier is never logged.
 - The report exists only once the `exporter_rapport` action is approved, whatever
   the client does. A loaded saved analysis always has its actions back « en attente »
   (`agents/saved_analysis.py`): a human must approve again.
+
+## Company (`POST /api/company`, BEN-01)
+
+Body `{"id": "356 000 000"}` (spaces allowed), with `X-Echo: 1` like every POST. The
+identifier travels in the body, never in the URL, so no access log keeps it. Looks a SIREN or a SIRET up in the API Recherche d'entreprises
+(`https://recherche-entreprises.api.gouv.fr/search`, `minimal=true`, never the managers), 5 s, one
+attempt, cache 24 h in memory (« not found » cached, failures never). No model call.
+
+```json
+{"company": {
+  "siren": "356000000",
+  "code_naf": "53.10Z",
+  "nomenclature": "rév. 2",
+  "naf_transmis": true,
+  "forme_juridique": {"code": "5510", "libelle": "Société anonyme à conseil d'administration"},
+  "effectif": {"code": "53", "libelle": "10 000 salariés et plus", "annee": "2024"},
+  "region": {"code": "11", "libelle": "Île-de-France"},
+  "active": true,
+  "consulte_le": "2026-12-27"
+}}
+```
+
+- Codes and INSEE labels only (legal categories level II, regions of the COG 2026, headcount bands
+  `EFF_TR`, copied as written); an unknown code keeps its code with `libelle: null`. Never a name,
+  an address nor a manager.
+- `nomenclature`: `rév. 2` for a consultation up to 2026-12-31, `non garantie` from 2027-01-01
+  (Sirene moves to NAF 2025). `naf_transmis`: true only for a valid code in `rév. 2`; a code
+  `non garantie` is shown but never given to the Benchmark, and the screen does not prefill it.
+- `code_naf`: `null` when the API gives a code of another format.
+- `active`: false when Sirene says the company ceased.
+- Errors: `400 invalid_identifier` (format or key, `id` missing, not a string or body unreadable; no
+  call), `415 unsupported_media_type` (not JSON), `413 payload_too_large` (over 1 KB), `404 company_not_found` (« Entreprise
+  introuvable ou non diffusible dans le répertoire Sirene. »), `503 company_lookup_unavailable`
+  (service down, timeout, HTTP 429 or unreadable answer). Every 404 / 503 message ends with
+  « Saisissez le code NAF à la main (format 00.00A). ».
 
 ## View
 
@@ -815,7 +860,7 @@ receivables at constant revenue; no VAT correction (rate unknown), said by the l
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan normalisé : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); `balance_sheet_inconsistent` (one per `error` anomaly of the normalized balance sheet: `text` is the « Incohérence du bilan normalisé : … » sentence, `fields` the CTR-01 line named by the check), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out, often `[]`. Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |

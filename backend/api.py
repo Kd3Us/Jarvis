@@ -17,6 +17,11 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   ``VOICE_STUB=1`` serves fixed answers marked ``stub: true``; otherwise the injected
   ``voice_provider_factory`` or ``501 not_implemented``, before the body is read. Neither the
   audio nor any text is logged or written to disk.
+- Company (BEN-01): ``POST /api/company`` with ``{"id": "…"}`` (in the body, never in the URL)
+  looks a SIREN / SIRET up in the API Recherche d'entreprises (codes and INSEE labels, never a
+  name); ``POST /api/analysis`` accepts the
+  optional ``X-Echo-Siren`` and ``X-Echo-Naf``, checked before the analysis starts. The server
+  does the lookup itself, in the analysis thread. The identifier is never logged.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ from agents.chat import (
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
 from agents.findings import FICTITIOUS_SOURCE_PREFIX
+from agents.naf_choice import InvalidNafCode, validate_naf_code
 from agents.orchestrator import AnalysisResult
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
@@ -77,6 +83,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
 from providers.errors import ProviderError
+from services.company_lookup import (
+    CompanyLookup,
+    CompanyLookupError,
+    InvalidIdentifier,
+    normalize_identifier,
+)
 from services.error_translator import ErrorCode, translate
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -110,8 +122,11 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 FRONTEND_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
 ECHO_HEADER = "x-echo"
 FILENAME_HEADER = "x-echo-filename"
+SIREN_HEADER = "x-echo-siren"
+NAF_HEADER = "x-echo-naf"
 MAX_SAVED_BYTES = 2 * 1024 * 1024
 MAX_CHAT_BYTES = 8 * 1024
+MAX_COMPANY_BYTES = 1024
 _MIB = 1024 * 1024
 
 REPO_ROOT = BACKEND.parent
@@ -311,6 +326,21 @@ def file_name(request: Request) -> str:
     return safe_name(decoded)
 
 
+def company_headers(request: Request) -> tuple[str | None, str | None]:
+    """``X-Echo-Siren`` and ``X-Echo-Naf`` (BEN-01), each optional; checked before anything starts."""
+    raw_siren = request.headers.get(SIREN_HEADER, "").strip()
+    raw_naf = request.headers.get(NAF_HEADER, "").strip()
+    try:
+        siren = normalize_identifier(raw_siren) if raw_siren else None
+    except InvalidIdentifier as exc:
+        raise ApiError(400, "invalid_identifier", str(exc)) from None
+    try:
+        code_naf = validate_naf_code(raw_naf) if raw_naf else None
+    except InvalidNafCode as exc:
+        raise ApiError(400, "invalid_naf", str(exc)) from None
+    return siren, code_naf
+
+
 async def guard(request: Request, call_next):
     """Local frontend only: Origin allow-list, ``X-Echo: 1`` on POST, no sniffing."""
     origin = request.headers.get("origin")
@@ -332,12 +362,14 @@ async def guard(request: Request, call_next):
 def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                chat_llm_factory: Callable[[], LLMProvider] | None = None,
                preload_rag: bool = False,
-               voice_provider_factory: Callable[[], VoiceProvider] | None = None) -> FastAPI:
+               voice_provider_factory: Callable[[], VoiceProvider] | None = None,
+               company_lookup: CompanyLookup | None = None) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
     the embeddings model when the server starts, without waiting for it.
     ``voice_provider_factory`` builds the voice provider of a call when ``VOICE_STUB`` is not
-    ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501."""
+    ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501.
+    ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport)."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -350,12 +382,13 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     # The model roles (JAR-02) only with the real providers: an injected factory is used for every agent
     session = AnalysisSession(llm_factory or (lambda: build_default_llm()),
                               chat_llm_factory or (lambda: build_default_chat_llm()),
-                              None if llm_factory is not None else (lambda: build_default_role_llms()))
+                              None if llm_factory is not None else (lambda: build_default_role_llms()),
+                              company_lookup=company_lookup)
     app.state.session = session
 
     # The last one added runs first: Host, then Origin / X-Echo, then CORS
     app.add_middleware(CORSMiddleware, allow_origins=FRONTEND_ORIGINS, allow_methods=["GET", "POST"],
-                       allow_headers=["Content-Type", "X-Echo", "X-Echo-Filename"], allow_credentials=False)
+                       allow_headers=["Content-Type", "X-Echo", "X-Echo-Filename", "X-Echo-Siren", "X-Echo-Naf"], allow_credentials=False)
     app.add_middleware(BaseHTTPMiddleware, dispatch=guard)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
@@ -408,6 +441,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         if _media_type(request) != "application/pdf":
             raise ApiError(415, "unsupported_media_type", "Envoyez un seul fichier PDF.")
         name = file_name(request)
+        siren, code_naf = company_headers(request)
         limit_mb = MAX_DOCUMENT_BYTES // _MIB
         data = await read_body(request, MAX_DOCUMENT_BYTES,
                                f"Le fichier « {name} » dépasse {limit_mb} Mo : la limite est de {limit_mb} Mo.")
@@ -421,12 +455,36 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
             log.warning("llm_setup_failed error=%s", type(exc).__name__)
             raise ApiError(503, "setup_error", setup_error_message(exc)) from None
-        session.start(name, documents[name], llm)
+        session.start(name, documents[name], llm, siren=siren, code_naf=code_naf)
         return view_json(session)
 
     def show_saved(result: AnalysisResult) -> dict[str, Any]:
         session.load(result, result.documents[0].name if result.documents else None)
         return view_json(session)
+
+    @app.post("/api/company")
+    async def company(request: Request) -> dict[str, Any]:
+        # The id travels in the body, never in the URL: access logs keep no SIREN (BEN-01).
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez l\'identifiant en JSON : {"id": "…"}.')
+        data = await read_body(request, MAX_COMPANY_BYTES, "Requête trop lourde : 1 Ko au plus.")
+        try:
+            body = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            body = None
+        raw = body.get("id") if isinstance(body, dict) else None
+        return await run_in_threadpool(lookup_company, raw if isinstance(raw, str) else "")
+
+    def lookup_company(raw: str) -> dict[str, Any]:
+        try:
+            profile = session.company_lookup.lookup(raw)
+        except InvalidIdentifier as exc:
+            raise ApiError(400, "invalid_identifier", str(exc)) from None
+        except CompanyLookupError as exc:
+            if exc.code == "not_found":
+                raise ApiError(404, "company_not_found", exc.message) from None
+            raise ApiError(503, "company_lookup_unavailable", exc.message) from None
+        return {"company": profile.to_json()}
 
     @app.post("/api/analysis/example")
     def example() -> dict[str, Any]:

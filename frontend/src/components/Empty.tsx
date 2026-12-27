@@ -1,5 +1,6 @@
 import { useT } from '../i18n/useT'
 import { signLabel } from '../labels'
+import { CompanyFields } from './CompanyFields'
 import { DropZone } from './DropZone'
 import { Sign } from './Sign'
 
@@ -51,9 +52,14 @@ interface Props {
   onFile: (file: File) => void
   onRefuse: (message: string) => void
   onLaunch: () => void
+  // BEN-01: optional SIREN / SIRET and NAF code sent with the PDF
+  siren: string
+  naf: string
+  onSiren: (value: string) => void
+  onNaf: (value: string) => void
 }
 
-export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
+export function Empty({ file, busy, onFile, onRefuse, onLaunch, siren, naf, onSiren, onNaf }: Props) {
   const { t } = useT()
   return (
     <section className="welcome" aria-labelledby="welcome-title">
@@ -69,6 +75,7 @@ export function Empty({ file, busy, onFile, onRefuse, onLaunch }: Props) {
           <p className="sheet__tag">PDF</p>
         </div>
         <DropZone variant="large" file={file} disabled={busy} onFile={onFile} onRefuse={onRefuse} />
+        <CompanyFields siren={siren} naf={naf} disabled={busy} onSiren={onSiren} onNaf={onNaf} />
         <button type="button" className="sheet__launch" disabled={!file || busy} onClick={onLaunch}>
           {t.common.launch}
           <ArrowIcon />

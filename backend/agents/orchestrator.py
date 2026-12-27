@@ -87,6 +87,7 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
+from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
 from agents.specialists import ACTIVE_SPECIALISTS
 from agents.tools import Tool, ToolRegistry
@@ -121,6 +122,9 @@ MODEL_ROLE_KEY = "role_modele"
 # Optional SPEC key: True adds to the task the CA N extracted by the code from the Bilan
 # findings, or says it is missing (agents/revenue.py). Used by benchmark.
 REVENUE_N_KEY = "ca_n_requis"
+# Optional SPEC key (BEN-01): True adds to the task the NAF code given by the code (typed by the
+# user or read in Sirene, agents/naf_choice.py), when there is one. Used by benchmark.
+NAF_KEY = "code_naf_requis"
 # Optional SPEC key (DAT-07): system prompt used instead of system_prompt when the analysis has
 # a usable normalized balance sheet. The specialist then records indicator findings: the model
 # sends type, texte, indicator_id and period, the code fills the figures (agents/indicator_findings.py).
@@ -213,7 +217,7 @@ def validate_spec(spec: dict) -> None:
         raise ValueError(f"specialist name {spec['name']!r} must be snake_case")
     if not isinstance(spec["tools"], (list, tuple)):
         raise ValueError("specialist spec 'tools' must be a list of Tool")  # noqa: TRY004
-    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY, REVENUE_N_KEY):
+    for key in (CONTINUE_AFTER_FINDINGS_KEY, FICTITIOUS_DATA_KEY, REQUIRES_FINDINGS_KEY, REVENUE_N_KEY, NAF_KEY):
         if key in spec and not isinstance(spec[key], bool):
             raise ValueError(f"specialist spec {key!r} must be True or False")
     if TOKEN_BUDGET_KEY in spec and not (
@@ -514,6 +518,9 @@ class AgentTool(Tool):
                 if self._revenue is not None and self._balance_sheet is not None:
                     self._register().extend(revenue_evidence(self._balance_sheet))
             task = f"{task}\n\n{revenue_notice(self._revenue)}"
+        given = given_naf_code() if self.spec.get(NAF_KEY, False) else None
+        if given is not None:   # BEN-01: typed or Sirene code; none: the agent proposes one as before
+            task = f"{task}\n\n{naf_notice(given.code)}"
         return task
 
     # --- criterion and retry (QUA-02) ------------------------------------------------------
@@ -712,6 +719,7 @@ def run_analysis(
     documents: Mapping[str, bytes] | None = None,
     llm_for_role: Callable[[str], LLMProvider] | None = None,
     balance_sheet: dict | None = None,
+    naf_choice: NafChoice | None = None,
 ) -> AnalysisResult:
     """Single entry point for the interface.
 
@@ -743,6 +751,11 @@ def run_analysis(
     QUA-02: an orchestrator answer cut, stopped by its maximum of turns or without the three
     sections gets one rewrite without any tool (``_finish_orchestrator``); the specialists check
     their criterion and get one retry (``AgentTool``). « Limites » name what was not done.
+
+    ``naf_choice`` (BEN-01): the NAF choice of ``agents.naf_choice.choose_naf``. Its code (typed or
+    Sirene) reaches the task of the specialists with ``code_naf_requis`` and is the only one
+    ``lire_reference_secteur`` accepts; its sentences go to « Limites » and its limits to
+    ``AnalysisResult.limits``. None (default): everything behaves as before.
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
@@ -763,7 +776,8 @@ def run_analysis(
     checked = check_balance_sheet(balance_sheet)
     error_code = ""
     try:
-        with documents_available(loaded), balance_sheet_available(checked.usable, checked.blocked):
+        with (documents_available(loaded), balance_sheet_available(checked.usable, checked.blocked),
+              naf_available(naf_choice)):
             answer = _finish_orchestrator(orchestrator.run_result(request, state), request, state, orchestrator.llm)
     except Exception as exc:  # noqa: BLE001 - rule: any failure becomes a readable message
         error = translate(exc)
@@ -781,9 +795,13 @@ def run_analysis(
         limits = _analysis_limits(state, specialists, orchestrator)
         limits.missing_sections = not has_required_sections(answer)
         _add_balance_sheet_limits(limits, checked, indicator_limits_found)
+        if naf_choice is not None:
+            limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
         answer = add_limits(answer, limits)
-        # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09)
-        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found]
+        # CTR-02 order: the inconsistencies of the balance sheet, then the indicators (DAT-09),
+        # then the NAF choice (BEN-01)
+        naf_limits = [dict(limit) for limit in naf_choice.limits] if naf_choice is not None else []
+        structured_limits = [*checked.inconsistency_limits, *indicator_limits_found, *naf_limits]
 
     log.info("analysis_done llm_calls=%d tokens=%d incomplete=%s findings=%d pending=%d documents=%d "
              "duration_ms=%d",
@@ -978,6 +996,7 @@ __all__: list[str] = [
     "INDICATOR_PROMPT_KEY",
     "MAX_TOKENS_KEY",
     "MIN_FINDINGS_KEY",
+    "NAF_KEY",
     "NO_FINDINGS_NOTICE",
     "NO_INDICATOR_NOTICE",
     "NO_SYNTHESIS_LINE",

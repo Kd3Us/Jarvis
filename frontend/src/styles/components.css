@@ -264,6 +264,114 @@
   cursor: not-allowed;
 }
 
+/* BEN-01: optional company input under the upload card */
+.company {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.9rem 0 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.company__legend {
+  padding: 0 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.company__hint,
+.company__source {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.company__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.company__field {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.company__field input {
+  min-height: 2.4rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  font: inherit;
+  font-family: var(--font-mono);
+  color: var(--ink);
+  background: var(--page);
+}
+
+.company__search {
+  min-height: 2.4rem;
+  padding: 0 1rem;
+  border: 1px solid var(--sea);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sea);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.company__search:disabled {
+  border-color: var(--rule);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.company__field input:focus-visible,
+.company__search:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.company__message {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--bad);
+}
+
+.company__profile {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.8rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.company__profile dt {
+  color: var(--muted);
+}
+
+.company__profile dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.company__ceased,
+.company__source {
+  grid-column: 1 / -1;
+}
+
+.company__ceased {
+  color: var(--bad);
+}
+
 /* 4. The « La grammaire Echo » legend */
 .grammar {
   display: grid;

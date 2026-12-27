@@ -34,6 +34,7 @@ French, as in the code.
 | D27 | Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom) |
 | D28 | Execution journal: summarized arguments, attempt and error code |
 | D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
+| D31 | NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document |
 
 ---
 
@@ -1083,3 +1084,78 @@ French, as in the code.
 - **Alternatives rejected**: continuing the same conversation for the retry (history already large,
   changes in the loop); retrying provider errors at the agent level (waits multiplied by the provider's
   own retries); asking the model whether it is done (« complet » must not depend on the model).
+
+## D31. NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document
+
+- **Context**: BEN-01. Until now the Benchmark agent inferred the NAF code from the « Activité : »
+  sentence of the balance sheet (D17), an unofficial code. The API Recherche d'entreprises
+  (`https://recherche-entreprises.api.gouv.fr/search`, public, no key) gives the code of a SIREN or a
+  SIRET. Facts of its official documentation (openapi.json, read on 2026-12-27): a query of exactly 9 or
+  14 digits is a direct search; `minimal=true` leaves out the secondary fields and `include` asks for some
+  back; 7 requests per second per IP, HTTP 429 above. A full answer lists the managers (names, birth
+  month); for an individual entrepreneur the name of the company is a person's name. The demo company is
+  fictitious: `data/bilan.pdf` has no SIREN and says « Entreprise fictive. ». INSEE
+  (https://www.insee.fr/fr/information/9053325): from 5-6 January 2027 the Sirene API gives the activity
+  of active units in NAF 2025, with the same format, while the INPI-BCE sector ratios are in NAF rev. 2.
+- **Choice**:
+  - **priority** ([naf_choice.py](../backend/agents/naf_choice.py), `choose_naf`): the NAF code typed by
+    the user (no lookup at all), then the Sirene code of the typed SIREN / SIRET, else of the SIREN read in
+    the PDF by the code ([document_company.py](../backend/extraction/document_company.py), no LLM, only a
+    single SIREN with a valid Luhn key), then the agent's proposal as before. The code given by the code
+    reaches the Benchmark task (`<code_naf>` block, SPEC key `code_naf_requis`) and is the only one
+    `lire_reference_secteur` accepts; the tool returns the mention of its origin (`mention_code`). With the
+    agent's code, `NAF_LINE` and the agent's mention stay word for word;
+  - **one « Limites » sentence per case**, each one also a CTR-02 limit (codes added, none removed):
+    `naf_user_input` « Code NAF … saisi par l'utilisateur : non vérifié auprès du répertoire Sirene. »;
+    `naf_sirene` « Code NAF … lu dans le répertoire Sirene (API Recherche d'entreprises) le JJ/MM/AAAA :
+    activité principale déclarée, qui peut différer de l'activité réelle. » (plus « Entreprise cessée selon
+    Sirene. »); `naf_not_rev2`; `naf_lookup_failed` « Recherche du code NAF officiel impossible (raison). »
+    then `NAF_LINE` when the agent proposes; `siren_mismatch` (typed SIREN different from the document's:
+    the typed one is used); `fictitious_document`. No sentence contains the SIREN;
+  - **NAF 2025**: the profile carries the nomenclature of its code by the date of the consultation:
+    « rév. 2 » up to 2026-12-31, « non garantie » from 2027-01-01 (date injected in the tests). A code
+    « non garantie » is shown (lookup, « Limites » sentence `naf_not_rev2`) but never given to the
+    Benchmark nor prefilled in the NAF field; the Benchmark then uses the typed code, else proposes one.
+    The cache key holds the nomenclature period, so a code never moves from one period to the other;
+  - **fictitious document guard**: a PDF that says « Entreprise fictive » gets no lookup and no Sirene
+    data, even with a typed SIREN (sentence `fictitious_document` when a SIREN was typed or read). The
+    « Rechercher » button of the screen stays usable to show the lookup;
+  - **privacy and network** ([recherche_entreprises.py](../backend/externals_api/recherche_entreprises.py),
+    [company_lookup.py](../backend/services/company_lookup.py)): `minimal=true` and `include=siege` (plus
+    `matching_etablissements` for a SIRET), never `dirigeants`; only seven fields leave the client (SIREN,
+    activity code, legal category, headcount band and its year, administrative state, region); labels from
+    INSEE tables copied as written (legal categories level II of September 2022, regions of the COG 2026,
+    `EFF_TR` headcount bands); identifier checked (9 or 14 digits, Luhn) before any call; 5 s, one
+    attempt, 1 MB at most (`base_api`); cache in memory 24 h, 256 entries, « not found » cached, failures
+    never; logs without the identifier;
+  - **interface**: `POST /api/company` with `{"id": "…"}` in the body (never in the URL: neither the
+    access log nor the test client log keeps the SIREN), optional `X-Echo-Siren` / `X-Echo-Naf` on `POST /api/analysis`
+    (API_CONTRACT.md); on the upload screen, a « SIREN ou SIRET » field with « Rechercher » and a « Code
+    NAF » field. The demo is unchanged (Mirabel, nothing typed: the agent proposes 46.69C).
+- **Tests (written first, BEN-01)**: recorded real answers without names nor addresses
+  (`jarvis_tests/fixtures/recherche_entreprises`, README), never the network: `test_recherche_entreprises_client.py`,
+  `test_company_lookup.py`, `test_document_company.py`, `test_naf_choice.py`, `test_api_company.py`,
+  `test_company_fixtures_privacy.py`, `test_extraction_lazy_import.py`, `frontend/tests/unit/company.test.ts`.
+  No test depends on the date of the day.
+- **Extraction package loaded lazily, one guard exception (INT-01)**: the agents (`naf_choice.py`) import
+  `extraction.document_company`. Importing any module of the package used to run `extraction/__init__.py`,
+  which loaded the whole pipeline (`builder`, `llm_mapping`), already the case for `extraction.validation`.
+  `extract_balance_sheet` and the rest moved verbatim to `extraction/pipeline.py`; `__init__.py` keeps the
+  same public names and `__all__` and loads them on first use (`__getattr__`). No caller changed.
+  `test_extraction_lazy_import.py` checks, in a separate Python process, that importing
+  `extraction.document_company`, `extraction.validation` or `agents.orchestrator` loads neither
+  `extraction.builder` nor `extraction.llm_mapping`. The only existing test changed, with the user's
+  agreement: `test_extraction_is_not_wired_into_agents_or_api` (`test_balance_extraction.py`) now allows
+  `extraction.document_company` next to `extraction.validation`; the pipeline stays unwired.
+- **Limit**: the Sirene code is the declared main activity, not checked against the balance sheet. The
+  SIRET « La Poste » exception to the Luhn key (sum of digits multiple of 5) is not handled: such a SIRET
+  is refused, its SIREN works. A 429 is not retried (`Retry-After` not read): the message asks to try
+  again or to type the code. The headcount labels are those of INSEE as written (« 1 à 2 », « 100 à 199
+  salariés »).
+- **Next step (not done)**: a conversion table NAF 2025 -> NAF rev. 2, so that a Sirene code read from
+  2027 can be used by the Benchmark again. Until then such a code is never transmitted.
+- **Not covered by BEN-04** (which only covers the Benchmark agent and its prompt: comparable indicators
+  only, year of the sector data shown, no NAF code handled), so still to be ticketed: the company card in
+  the report (code, legal form, headcount, region); confirming or correcting on screen the SIREN read in
+  the document before the analysis; the label of the NAF code (732 positions of the nomenclature); the
+  company profile in the saved analyses; the visual finish and accessibility review of the company input.

@@ -16,40 +16,26 @@ failure) and ``UnreadableModelAnswerError`` (answer unreadable after the retry);
 carry ``usage`` (tokens already spent) and ``code``. A readable answer whose references are
 wrong still gives a document: those fields are ``missing``.
 
-Not wired into the agents nor the API (DAT-07).
+Not wired into the agents nor the API (DAT-07). BEN-01 (D31): the public names are loaded on
+first use (``__getattr__``), so importing ``extraction.validation`` or ``extraction.document_company``
+never loads ``builder`` nor ``llm_mapping``. The pipeline itself lives in ``pipeline.py``.
 """
 
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
+import importlib
+from typing import TYPE_CHECKING, Any
 
-from providers.base import LLMProvider, Usage
-
-from .builder import build_document, problems
-from .errors import (
-    ExtractionError,
-    InvalidOutputError,
-    ModelUnavailableError,
-    NoStatementTableError,
-    ScannedPdfError,
-    UnreadableModelAnswerError,
-)
-from .llm_mapping import build_messages, request_mapping
-from .metadata import read_metadata
-from .pdf_lines import read_lines
-from .schema import validate
-from .tables import parse_layout
-
-log = logging.getLogger(__name__)
-
-DEFAULT_SOURCE_FILE = "document.pdf"
-NO_TABLE_MESSAGE = (
-    "Ce PDF contient du texte mais aucun tableau de bilan ou de compte de résultat reconnu "
-    "(des libellés suivis de montants)."
-)
+if TYPE_CHECKING:
+    from .errors import (
+        ExtractionError,
+        InvalidOutputError,
+        ModelUnavailableError,
+        NoStatementTableError,
+        ScannedPdfError,
+        UnreadableModelAnswerError,
+    )
+    from .pipeline import BalanceSheetExtraction, extract_balance_sheet
 
 __all__ = [
     "BalanceSheetExtraction",
@@ -62,32 +48,29 @@ __all__ = [
     "extract_balance_sheet",
 ]
 
+# Public name -> module of the package that defines it (loaded on first use)
+_LAZY: dict[str, str] = {
+    "BalanceSheetExtraction": ".pipeline",
+    "extract_balance_sheet": ".pipeline",
+    "DEFAULT_SOURCE_FILE": ".pipeline",
+    "NO_TABLE_MESSAGE": ".pipeline",
+    "ExtractionError": ".errors",
+    "InvalidOutputError": ".errors",
+    "ModelUnavailableError": ".errors",
+    "NoStatementTableError": ".errors",
+    "ScannedPdfError": ".errors",
+    "UnreadableModelAnswerError": ".errors",
+}
 
-@dataclass
-class BalanceSheetExtraction:
-    balance_sheet: dict[str, Any]
-    problems: list[dict[str, Any]]
-    notes: list[str] = field(default_factory=list)
-    usage: Usage = field(default_factory=Usage)
+
+def __getattr__(name: str) -> Any:
+    module = _LAZY.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(module, __name__), name)
+    globals()[name] = value          # next access without __getattr__
+    return value
 
 
-def extract_balance_sheet(pdf: bytes | Path, llm: LLMProvider, *,
-                          source_file: str | None = None) -> BalanceSheetExtraction:
-    """Extract ``pdf`` (bytes or path). Raises ExtractionError (readable): no document then."""
-    if isinstance(pdf, (str, Path)):
-        path = Path(pdf)
-        data, default_name = path.read_bytes(), path.name
-    else:
-        data, default_name = bytes(pdf), DEFAULT_SOURCE_FILE
-    name = (source_file or default_name).strip() or DEFAULT_SOURCE_FILE
-    layout = parse_layout(read_lines(data))
-    if not layout.rows:
-        raise NoStatementTableError(NO_TABLE_MESSAGE)
-    metadata = read_metadata(layout)
-    answer = request_mapping(llm, build_messages(layout))
-    sheet, notes = build_document(layout, metadata, answer.mapping, name)
-    validate(sheet)
-    found = problems(sheet)
-    log.info("extraction: %d lignes, %d problèmes, %d tokens", len(layout.rows), len(found),
-             answer.usage.total_tokens)
-    return BalanceSheetExtraction(sheet, found, answer.notes + notes, answer.usage)
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_LAZY})

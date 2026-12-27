@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, decide, getView, loadSaved, startAnalysis } from './api'
+import { analysisHeaders } from './company'
 import { pageError, UNEXPECTED_CODE } from './errors'
 import { useT } from './i18n/useT'
 import { Chat } from './components/Chat'
@@ -39,6 +40,9 @@ export default function App() {
   const { t } = useT()
   const [view, setView] = useState<View | null>(null)
   const [file, setFile] = useState<File | null>(null)
+  // BEN-01: optional SIREN / SIRET and NAF code of the upload screen
+  const [siren, setSiren] = useState('')
+  const [naf, setNaf] = useState('')
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -144,7 +148,7 @@ export default function App() {
     setProblem(null)
     setRefusal(null)
     try {
-      setView(await startAnalysis(file))
+      setView(await startAnalysis(file, analysisHeaders(siren, naf)))
       setHome(false)
       setVisas({})
       setTab(DEFAULT_TAB)
@@ -287,7 +291,8 @@ export default function App() {
             <Results report={report} result={result} tab={tab} onTab={setTab} />
           )}
           {welcome && (
-            <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch} />
+            <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch}
+              siren={siren} naf={naf} onSiren={setSiren} onNaf={setNaf} />
           )}
 
           {/* 4. Footer */}

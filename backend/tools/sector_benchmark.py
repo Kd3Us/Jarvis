@@ -6,7 +6,9 @@
   (data.economie.gouv.fr), one row, four indicators in q25 / q50 / q75.
 
 The NAF code proposed by the model is validated (``00.00A``) and only its
-four-digit class reaches the client. Only numbers and validated labels of the
+four-digit class reaches the client. BEN-01 (D31): when the code of the analysis is given
+(typed by the user or read in Sirene, ``agents.naf_choice``), any other code is refused and
+``mention_code`` names its origin; otherwise the agent's mention stays ``NAF_MENTION``. Only numbers and validated labels of the
 API answer reach the model. No fictitious fallback (DECISIONS.md, D17): when the
 source is unavailable, the tool says so in a short result and logs
 ``benchmark_unavailable reason=<code>``, without URL or data.
@@ -38,6 +40,10 @@ MAX_RESULT_CHARS = 1200      # checked by the tests; under MAX_TOOL_RESULT_CHARS
 MAX_ACTIVITY_CHARS = 300
 SOURCE_NAME = "Ratios INPI-BCE par secteur, data.economie.gouv.fr"
 NAF_MENTION = "code NAF proposé par l'agent d'après l'activité du bilan (non officiel)"
+# BEN-01: the code given by the code (agents/naf_choice.py), by origin
+USER_NAF_MENTION = "code NAF saisi par l'utilisateur (non vérifié auprès de Sirene)"
+SIRENE_NAF_MENTION = "code NAF du répertoire Sirene (activité principale déclarée)"
+GIVEN_CODE_ERROR = "code NAF imposé pour cette analyse : utilise exactement {code}"
 UNSPECIFIED_BAND = "tranche de CA non précisée (*)"  # meaning of "*" not verified: no interpretation
 MOST_REPRESENTED_NOTE = "tranche la plus représentée"
 DEFINITIONS = "marges en % du CA, délais en jours ; définitions INPI à vérifier (base HT ou TTC)"
@@ -167,6 +173,13 @@ def make_lire_reference_secteur_tool(
         return rows
 
     def lire_reference_secteur(code_naf: str, chiffre_affaires_euros: float | None = None) -> dict:
+        from agents.naf_choice import ORIGIN_USER, given_naf_code
+
+        given = given_naf_code()
+        if given is not None and code_naf != given.code:
+            raise ValueError(GIVEN_CODE_ERROR.format(code=given.code))
+        mention = NAF_MENTION if given is None else (USER_NAF_MENTION if given.origin == ORIGIN_USER
+                                                     else SIRENE_NAF_MENTION)
         naf = naf_class(code_naf)
         try:
             raw = rows_of(naf)
@@ -183,7 +196,7 @@ def make_lire_reference_secteur_tool(
             "source": (f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, "
                        f"{band}, {row['cohort']} entreprises"),
             "code_naf_propose": code_naf,
-            "mention_code": NAF_MENTION,
+            "mention_code": mention,
             "definitions": DEFINITIONS,
             "indicateurs": row["indicators"],
         }

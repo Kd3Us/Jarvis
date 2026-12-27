@@ -1,6 +1,7 @@
 // Calls to the local Echo API (proxied by Vite to 127.0.0.1:8000).
 // Every POST sends X-Echo: 1, which the server requires.
 
+import type { CompanyProfile } from './company'
 import type { ChatReply, ChatState, View } from './types'
 
 export const REPORT_URL = '/api/analysis/report'
@@ -47,12 +48,18 @@ function post<T>(path: string, headers: Record<string, string> = {}, body?: Body
 
 export const getView = (): Promise<View> => call<View>('/api/analysis')
 
-export const startAnalysis = (file: File): Promise<View> =>
+// companyHeaders (BEN-01): X-Echo-Siren and X-Echo-Naf typed on the upload screen (company.ts)
+export const startAnalysis = (file: File, companyHeaders: Record<string, string> = {}): Promise<View> =>
   post<View>(
     '/api/analysis',
-    { 'Content-Type': 'application/pdf', 'X-Echo-Filename': encodeURIComponent(file.name) },
+    { 'Content-Type': 'application/pdf', 'X-Echo-Filename': encodeURIComponent(file.name), ...companyHeaders },
     file,
   )
+
+// BEN-01: profile of a SIREN / SIRET (codes and INSEE labels, never a name); the id goes in the
+// body, never in the URL, so no access log keeps it
+export const lookupCompany = (id: string): Promise<{ company: CompanyProfile }> =>
+  post<{ company: CompanyProfile }>('/api/company', { 'Content-Type': 'application/json' }, JSON.stringify({ id }))
 
 export const loadSaved = async (file: File): Promise<View> =>
   post<View>('/api/analysis/saved', { 'Content-Type': 'application/json' }, await file.text())

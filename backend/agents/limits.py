@@ -11,6 +11,9 @@ DAT-07, with a normalized balance sheet: schema not followed (balance sheet not 
 the ``warning`` mismatch of the net income, then the indicators the code could not compute
 (one sentence each, or a single one when the unit of the amounts is not read).
 
+BEN-01 (D31): the sentences of the NAF choice (``naf_lines``) take the place of NAF_LINE, which
+stays only when the agent proposed the code (``naf_origin``).
+
 DAT-09: every ``error`` inconsistency is also a CTR-02 limit ``balance_sheet_inconsistent``
 (``inconsistency_limit``, kept in ``AnalysisResult.limits``, without the cap of the sentences).
 """
@@ -23,6 +26,7 @@ from typing import Any
 
 from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
 from agents.findings import Finding, is_fictitious
+from agents.naf_choice import NAF_LIMIT_CODES, ORIGIN_AGENT
 
 LIMITS_TITLE = "## Limites"
 BENCHMARK_AGENT = "benchmark"
@@ -58,6 +62,7 @@ NOT_COMPUTABLE_CODE = "indicator_not_computable"
 LIMIT_CODES: tuple[str, ...] = (
     "incomplete", "silent_agents", "revenue_missing", "no_synthesis", "naf_unofficial",
     "sector_year", "fictitious_data", NOT_COMPUTABLE_CODE, INCONSISTENCY_CODE,
+    *NAF_LIMIT_CODES,   # BEN-01, added at the end
 )
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
@@ -116,6 +121,10 @@ class AnalysisLimits:
     # (agent, missing, reason) or (agent, missing, reason, retried)
     partial_agents: list[tuple] = field(default_factory=list)
     not_called: list[str] = field(default_factory=list)
+    # BEN-01: origin of the NAF code (agents/naf_choice.py) and the sentences of that choice.
+    # NAF_LINE only when the agent proposed the code.
+    naf_origin: str = ORIGIN_AGENT
+    naf_lines: list[str] = field(default_factory=list)
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -144,7 +153,8 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
         sentences.append(NO_SYNTHESIS_LINE)
     sentences.extend(_balance_sheet_sentences(limits))
     benchmark = _benchmark_findings(limits.findings)
-    if benchmark:
+    sentences.extend(limits.naf_lines)
+    if benchmark and limits.naf_origin == ORIGIN_AGENT:
         sentences.append(NAF_LINE)
     years = _sector_years(benchmark)
     if years:
