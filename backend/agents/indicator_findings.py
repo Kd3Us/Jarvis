@@ -16,23 +16,23 @@ no structured value (``ai`` in CTR-02). ``origin`` is deduced by ``Finding`` and
 by ``agents.findings_v2`` (DAT-09). DAT-08: typed CTR-02 ``sources`` are set when the batch is
 recorded (``agents.finding_sources``); an action that quotes numbers then gets the v1 ``source`` of
 those numbers (``action_source``) instead of its indicator's.
+
+INT-01: one indicator is never both ``bon`` and ``mauvais``, in one batch or against a finding already
+recorded: the batch is refused and the model chooses.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from indicators import REGISTRY, IndicatorResult
 from indicators.balance_sheet import PERIODS
 from indicators.base import COMPUTED
 
-from agents.calculator_tool import (
-    Inputs,
-    checked_compute,
-    indicator_limit,
-    numeric_formula,
-)
+from agents.calculator_tool import Inputs, checked_compute, numeric_formula
 from agents.findings import FINDING_TYPES, Finding
+from agents.limit_causes import technical_cause
 
 ACTION = "action"
 PERIOD_LABELS = {"n": "N", "n_minus_1": "N-1"}
@@ -65,6 +65,8 @@ MISSING_INDICATOR = ("un constat « bon » ou « mauvais » doit porter indicato
                      "calculé par le code. Renvoie tous les constats avec leur indicator_id.")
 NOT_COMPUTABLE_REFUSAL = ("{indicator_id} ({period}) non calculable : {cause} N'enregistre aucun "
                           "constat sur cet indicateur (le code écrit la limite) et renvoie les autres.")
+TWO_SIDES_REFUSAL = ("{indicator_id} est à la fois « bon » et « mauvais » : un indicateur n'a qu'un seul type. "
+                     "Choisis-le d'après l'évolution et le seuil du tableau, puis renvoie tous les constats.")
 
 
 def _french_number(number: float, decimals: int) -> str:
@@ -100,8 +102,7 @@ def action_source(document: str, labels: list[tuple[str, str | None, int]]) -> s
 def _computed(indicator_id: str, period: str, balance_sheet: dict[str, Any], blocked: Inputs) -> IndicatorResult:
     result = checked_compute(indicator_id, balance_sheet, period, blocked)
     if result.status != COMPUTED:
-        text = indicator_limit(result)["text"]
-        cause = text.split(" non calculable : ", 1)[-1]
+        cause = f"{technical_cause(result.reason or '')}."
         raise ValueError(NOT_COMPUTABLE_REFUSAL.format(indicator_id=indicator_id, period=period, cause=cause))
     return result
 
@@ -126,10 +127,26 @@ def _build_one(item: dict[str, Any], agent: str, balance_sheet: dict[str, Any], 
                    inputs=[dict(i) for i in result.inputs], assumptions=list(result.assumptions), **shown)
 
 
-def indicator_findings_builder(balance_sheet: dict[str, Any], blocked: Inputs):
-    """``findings_builder`` of ``Agent`` for the Bilan with a normalized balance sheet."""
+def _check_one_side(findings: list[Finding]) -> None:
+    """INT-01: ValueError when an indicator is both « bon » and « mauvais » (an action has no side)."""
+    sides: dict[str, str] = {}
+    for finding in findings:
+        if not finding.indicator_id or finding.type == ACTION:
+            continue
+        if sides.setdefault(finding.indicator_id, finding.type) != finding.type:
+            raise ValueError(TWO_SIDES_REFUSAL.format(indicator_id=finding.indicator_id))
+
+
+def indicator_findings_builder(balance_sheet: dict[str, Any], blocked: Inputs,
+                               recorded: Sequence[Finding] = ()):
+    """``findings_builder`` of ``Agent`` for the Bilan with a normalized balance sheet.
+
+    ``recorded``: the findings of the analysis, read again at each batch (``RunState.findings``).
+    """
     def build(constats: list, agent: str) -> list[Finding]:
-        return [_build_one(item, agent, balance_sheet, blocked) for item in constats]
+        found = [_build_one(item, agent, balance_sheet, blocked) for item in constats]
+        _check_one_side([*recorded, *found])
+        return found
 
     return build
 

@@ -5,13 +5,18 @@
 //
 // Everything that comes from the backend is rendered as React text (escaped), in French (lang="fr");
 // the only markup not written by React is KaTeX's, built as DOM nodes (katexRender.ts).
+//
+// UX-10: after the origin badge, the detail of the DAT-04 indicator (interface text, current
+// language); the technical terms of the detail and of the assumptions open the glossary.
 
 import { useId, type ReactNode } from 'react'
+import { indicatorTexts } from '../i18n/indicators'
 import { useT } from '../i18n/useT'
 import { inputRow, hasFigure, unverifiedNumbers } from '../report/detail'
 import { sourceLine } from '../report/format'
-import type { ReportFinding } from '../report/model'
+import type { ReportFinding, SourceRef } from '../report/model'
 import { Formula } from './Formula'
+import { GlossaryText } from './Glossary'
 
 function OriginBadge({ finding }: { finding: ReportFinding }) {
   const { t } = useT()
@@ -70,6 +75,33 @@ function NamedList({ title, className, children }: { title: string; className?: 
   )
 }
 
+// A yearly total read month by month has dozens of sources: above this number, only the first ones are
+// listed, and the others stay one click away (nested native <details>). None is dropped.
+const MAX_SOURCES = 8
+const FIRST_SOURCES = 6
+
+function Sources({ sources }: { sources: SourceRef[] }) {
+  const { t, lang } = useT()
+  const shown = sources.length > MAX_SOURCES ? sources.slice(0, FIRST_SOURCES) : sources
+  const others = sources.slice(shown.length)
+  const line = (source: SourceRef, i: number) => (
+    <li key={i} lang="fr" className={source.type === 'none' ? 'finding-detail__no-source' : undefined}>
+      {sourceLine(source, lang)}
+    </li>
+  )
+  return (
+    <>
+      <NamedList title={t.detail.sources}>{shown.map(line)}</NamedList>
+      {others.length > 0 && (
+        <details className="finding-detail__more">
+          <summary>{t.detail.moreSources(others.length)}</summary>
+          <ul className="finding-detail__list">{others.map(line)}</ul>
+        </details>
+      )}
+    </>
+  )
+}
+
 function Numbers({ finding }: { finding: ReportFinding }) {
   const { t } = useT()
   if (finding.textNumbers === null) {
@@ -99,9 +131,16 @@ function Numbers({ finding }: { finding: ReportFinding }) {
 
 export function FindingDetail({ finding, open }: { finding: ReportFinding; open: boolean }) {
   const { t, lang } = useT()
+  const plain = indicatorTexts(finding.indicatorId, lang)
   return (
     <div className="finding-detail">
       <OriginBadge finding={finding} />
+
+      {plain && (
+        <p className="finding-detail__indicator">
+          <GlossaryText text={plain.detail} formsLang={lang} />
+        </p>
+      )}
 
       {finding.formula && (
         <dl className="finding__meta">
@@ -121,17 +160,13 @@ export function FindingDetail({ finding, open }: { finding: ReportFinding; open:
 
       {finding.assumptions.length > 0 && (
         <NamedList title={t.detail.assumptions}>
-          {finding.assumptions.map((assumption, i) => <li key={i} lang="fr">{assumption}</li>)}
+          {finding.assumptions.map((assumption, i) => (
+            <li key={i} lang="fr"><GlossaryText text={assumption} /></li>
+          ))}
         </NamedList>
       )}
 
-      <NamedList title={t.detail.sources}>
-        {finding.sources.map((source, i) => (
-          <li key={i} lang="fr" className={source.type === 'none' ? 'finding-detail__no-source' : undefined}>
-            {sourceLine(source, lang)}
-          </li>
-        ))}
-      </NamedList>
+      <Sources sources={finding.sources} />
 
       <Numbers finding={finding} />
 

@@ -1,8 +1,10 @@
 // The final answer of the orchestrator, shown as plain text.
 // Only our own structure is read: « ## » titles and « - » list items.
 // Nothing becomes a link, an image or HTML: React renders every string as text.
+// UX-10: the technical terms of a paragraph or a list item open the glossary (not the titles).
 
 import { useT } from '../i18n/useT'
+import { GlossaryText } from './Glossary'
 
 type Block =
   | { kind: 'title'; text: string }
@@ -39,11 +41,11 @@ export function Answer({ text }: { text: string }) {
           return (
             <ul key={i}>
               {block.items.map((item, j) => (
-                <li key={j}>{item}</li>
+                <li key={j}><GlossaryText text={item} /></li>
               ))}
             </ul>
           )
-        return <p key={i}>{block.text}</p>
+        return <p key={i}><GlossaryText text={block.text} /></p>
       })}
     </div>
   )

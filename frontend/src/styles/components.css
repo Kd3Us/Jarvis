@@ -718,6 +718,99 @@
   overflow-wrap: anywhere;
 }
 
+/* UX-10: plain label and explanation of a DAT-04 indicator, before the sentence of the analysis */
+.finding__label {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+  max-width: 48ch;
+}
+
+.finding__explanation {
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+.finding-detail__indicator {
+  line-height: 1.5;
+  max-width: 70ch;
+}
+
+/* UX-10: a glossary term inside a sentence. It keeps the box of the text (no padding, height or
+   font size of its own): the spacing of the lines does not change. The 44 × 44 px touch target is the
+   ::after, absolutely positioned, which takes no room in the line. */
+.glossary-term {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  vertical-align: baseline;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.glossary-term::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* On a narrow screen a target covers a part of the lines above and below. The visible text of a term
+   stays its own: this layer is above the targets of its neighbours, under the decision bar (20) and
+   the chat (30, 40). */
+.glossary-term::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.glossary-term:hover,
+.glossary-term[aria-expanded='true'] {
+  text-decoration-style: solid;
+}
+
+.glossary-term:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* The definition, right after the term, on its own line */
+.glossary-definition {
+  display: block;
+  margin: 0.35rem 0 0.45rem;
+  padding: 0.5rem 0.7rem;
+  max-width: 60ch;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--side);
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.glossary-definition__term {
+  font-weight: 700;
+}
+
 .finding__meta {
   display: grid;
   gap: 0.15rem;
@@ -1827,7 +1920,8 @@
   transition: transform 0.15s ease;
 }
 
-.finding__details[open] summary::before {
+.finding__details[open] > summary::before,
+.finding-detail__more[open] > summary::before {
   transform: rotate(45deg);
 }
 
@@ -1955,6 +2049,15 @@
 
 .finding-detail__list li {
   overflow-wrap: anywhere;
+}
+
+/* INT-01: the sources after the first ones (same summary as the card's own details) */
+.finding-detail__more {
+  margin-top: 0.35rem;
+}
+
+.finding-detail__more .finding-detail__list {
+  margin-top: 0.35rem;
 }
 
 /* A finding without source: said, never silent */

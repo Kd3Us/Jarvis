@@ -51,8 +51,10 @@ def _text_number(match: NumberMatch, sources: list[dict[str, Any]]) -> dict[str,
 
 
 def _sources(finding: Finding, matches: list[NumberMatch], balance_sheet: dict[str, Any] | None) -> list[dict]:
+    # BEN-04: sources set by a builder of the code (sector ratio, balance sheet lines) come first
+    preset = [s for s in finding.sources if s.get("type") != "none"]
     sources = unique(i["source"] for i in finding.inputs) if finding.value is not None else []
-    sources = unique([*sources, *(s for m in matches if m.status == SOURCED for s in m.sources)])
+    sources = unique([*preset, *sources, *(s for m in matches if m.status == SOURCED for s in m.sources)])
     if sources:
         return sources
     if finding.type == ACTION_TYPE and finding.indicator_id and not matches and balance_sheet is not None:

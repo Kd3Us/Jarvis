@@ -8,7 +8,7 @@
   replaced by the id of the line with that label; a callable gets the (id, page, text) lines and
   returns the value; any other value is sent as is (to script wrong answers: a number, an
   unknown id...).
-- ``demo_fields``: label of every field in data/bilan.pdf, read from the complete fixture.
+- ``demo_fields``: label of every field in data/bilan.pdf, read from the demo fixture (DAT-11).
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def walk_line_items(data: dict, prefix: str = ""):
 
 def demo_fields() -> dict[str, str]:
     """CTR-01 path -> "@label" for the 37 lines of data/bilan.pdf."""
-    complete = load_fixture("balance_sheet_complete.json")
+    complete = load_fixture("balance_sheet_demo.json")
     sections = {key: complete[key] for key in ("balance_sheet", "income_statement")}
     return {path: "@" + item["n"]["source"]["label"] for path, item in walk_line_items(sections)}
 

@@ -20,7 +20,8 @@ when the source does not answer; its answer then says « copie locale du JJ/MM/A
 
 ## Content
 
-- Classes NAF **4669** (demo company) and **4639**: 35 and 25 rows, exercices 2014 to 2022.
+- Classes NAF **4669** (former demo company, MVP-21) and **4639** (demo company since DAT-11, D34):
+  35 and 25 rows, exercices 2014 to 2022.
 - Header: `dataset`, `provider`, `license`, `license_url`, `dataset_modified`, `data_processed`,
   `retrieved_at`, `classes`.
 - Each row: `exercice`, `classe_ca`, `cohorte`, the 12 fields read by the code

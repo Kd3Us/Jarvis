@@ -18,7 +18,8 @@ is never replaced by 0 nor by a candidate: the check becomes unverifiable. The i
 read, and no exception is raised on an invalid document.
 
 Used by ``run_analysis`` (DAT-07): ``faulty_inputs`` gives the (field, period) pairs that no
-indicator may read. Not wired into the extraction nor the API (INT-01).
+indicator may read. Also used by ``services.balance_sheet_reader`` (INT-01), to know whether at least
+one indicator is computable.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from indicators.balance_sheet import LINE_ITEMS, PERIODS, line_value
+from indicators.balance_sheet import LINE_ITEMS, LINE_NAMES_FR, PERIODS, line_value
 
 from .schema import validator
 
@@ -114,8 +115,8 @@ IDENTITIES: tuple[Identity, ...] = (
              ((1, INCOME + "income_before_tax"), (-1, INCOME + "income_tax")),
              "résultat courant avant impôt − impôt sur les bénéfices",
              severity=WARNING,
-             note=" Un résultat exceptionnel ou une participation des salariés, non modélisés par "
-                  "CTR-01, peuvent expliquer cet écart."),
+             note=" Un résultat exceptionnel ou une participation des salariés, dont ce contrôle ne "
+                  "tient pas compte, peuvent expliquer cet écart."),
     Identity("net_income_matches_balance_sheet", "Résultat de l'exercice (bilan)", EQUITY + "net_income_for_year",
              ((1, INCOME + "net_income"),),
              "résultat net du compte de résultat"),
@@ -224,14 +225,14 @@ def _amount_anomalies(sheet: dict[str, Any], period: str) -> list[dict[str, Any]
         if not math.isfinite(amount):
             found.append(_anomaly(
                 "NON_FINITE_AMOUNT", ERROR, path, period, None,
-                f"{path} ({year}) n'est pas un nombre fini ({amount!r}) : l'extraction est "
-                "probablement cassée."))
+                f"« {LINE_NAMES_FR[path]} » ({year}) : le montant lu n'est pas un nombre valide, la "
+                "lecture du bilan a probablement échoué."))
         elif amount < 0 and path not in MAY_BE_NEGATIVE:
             found.append(_anomaly(
                 "NEGATIVE_AMOUNT", ERROR, path, period, None,
-                f"{path} ({year}) est négatif ({_format(amount)}) : seuls les résultats, les réserves "
-                "et le total des capitaux propres peuvent l'être (règle 4). Un ratio qui utilise "
-                "ce montant ne doit pas être calculé."))
+                f"« {LINE_NAMES_FR[path]} » ({year}) : montant négatif ({_format(amount)}), alors que "
+                "seuls les résultats, les réserves et le total des capitaux propres peuvent l'être. "
+                "Un ratio qui utilise ce montant ne doit pas être calculé."))
     return found
 
 

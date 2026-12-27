@@ -10,12 +10,13 @@ from typing import Any
 
 from providers.base import LLMProvider, Usage
 
-from agents.calculator_tool import current_balance_sheet
+from agents.calculator_tool import current_balance_sheet, current_blocked
 from agents.completion import AgentRun
 from agents.errors import ApprovalNotPendingError
 from agents.evidence import EVIDENCE_TOOLS, Evidence, record_tool_evidence
 from agents.finding_sources import attach_sources
 from agents.findings import (
+    ACTION_TYPE,
     FICTITIOUS_MARKER,
     FICTITIOUS_SOURCE_PREFIX,
     FINDINGS_SCHEMA,
@@ -33,6 +34,8 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
+from agents.readable_text import readable_text
+from agents.sector_comparison import comparison_evidence
 from agents.sector_date import (
     SECTOR_TOOL_NAME,
     SectorReading,
@@ -48,6 +51,8 @@ FINDINGS_TOOL_DESCRIPTION = (
     "Enregistre tous tes constats en un seul appel, chacun avec sa source "
     "(action = chose à faire)."
 )
+# INT-01: for an agent whose schema has no « action » (agents.finding_rules)
+FINDINGS_ONLY_DESCRIPTION = "Enregistre tous tes constats en un seul appel, chacun avec sa source."
 
 __all__ = [
     "FINDINGS_TOOL_NAME",
@@ -55,6 +60,8 @@ __all__ = [
     "Agent",
     "RunState",
     "approve",
+    "evidence_tool",
+    "record_findings",
     "reject",
     "set_outcome",
 ]
@@ -76,6 +83,9 @@ class RunState:
     every run of every agent (codes and numbers only, ``agents.completion.AgentRun``).
     ``sector_readings`` (BEN-03): agent name -> its last successful ``lire_reference_secteur``
     reading (``agents.sector_date``): the end of source of its findings and the « Limites ».
+    ``sector_outputs`` (BEN-04): agent name -> that successful result as returned (the comparison lines of
+    the code are computed from it); ``sector_missing``: agent name -> NAF class absent from the ratios,
+    when its last reading said so (cleared by a later successful reading).
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -91,6 +101,8 @@ class RunState:
     retries: dict[str, int] = field(default_factory=dict)
     agent_runs: list[AgentRun] = field(default_factory=list)
     sector_readings: dict[str, SectorReading] = field(default_factory=dict)
+    sector_outputs: dict[str, dict] = field(default_factory=dict)
+    sector_missing: dict[str, str] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -101,7 +113,8 @@ FICTITIOUS_REFUSAL = (
 
 
 def _french_texts(constats: list, agent_name: str) -> list:
-    """The findings with the listed English words of their ``texte`` in French (D19).
+    """The findings with the listed English words of their ``texte`` in French (D19) and its numbers
+    readable, without technical file name (INT-01, ``agents.readable_text``).
 
     Only ``texte``: ``source``, ``chiffre`` and ``formule`` are never changed.
     """
@@ -109,7 +122,7 @@ def _french_texts(constats: list, agent_name: str) -> list:
     for item in constats:
         if isinstance(item, dict) and isinstance(item.get("texte"), str):
             texte, count = replace_english_words(item["texte"])
-            item, replaced = {**item, "texte": texte}, replaced + count
+            item, replaced = {**item, "texte": readable_text(texte)}, replaced + count
         cleaned.append(item)
     if replaced:
         log.info("english_words_replaced agent=%s count=%d", agent_name, replaced)
@@ -126,6 +139,11 @@ def _default_builder(constats: list, agent_name: str) -> list[Finding]:
 
 def _finding_key(finding: Finding) -> tuple[str, str, str, str]:
     return finding.agent, finding.type, finding.texte, finding.source
+
+
+def _tool_description(schema: dict) -> str:
+    offered = schema["properties"]["constats"]["items"]["properties"]["type"]["enum"]
+    return FINDINGS_TOOL_DESCRIPTION if ACTION_TYPE in offered else FINDINGS_ONLY_DESCRIPTION
 
 
 def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None,
@@ -166,10 +184,18 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
 
     return Tool(
         name=FINDINGS_TOOL_NAME,
-        description=FINDINGS_TOOL_DESCRIPTION,
+        description=_tool_description(schema or FINDINGS_SCHEMA),
         parameters=schema or FINDINGS_SCHEMA,
         func=record,
     )
+
+
+def record_findings(state: RunState, agent_name: str, constats: list[dict], fictitious_data: bool | None = None,
+                    schema: dict | None = None, builder: FindingsBuilder | None = None) -> int:
+    """Findings written by the code (INT-01), recorded like those of the model: same tool, same checks,
+    same typed sources. Returns how many were recorded; raises ValueError like the tool."""
+    tool = _findings_tool(state, agent_name, fictitious_data, schema, builder, skip_known=True)
+    return tool.execute({"constats": constats})["enregistres"]
 
 
 class _EvidenceTool(Tool):
@@ -179,13 +205,16 @@ class _EvidenceTool(Tool):
     """
 
     def __init__(self, inner: Tool, register: list[Evidence],
-                 readings: dict[str, SectorReading] | None = None, agent: str = "") -> None:
+                 readings: dict[str, SectorReading] | None = None, agent: str = "",
+                 outputs: dict[str, dict] | None = None, missing: dict[str, str] | None = None) -> None:
         super().__init__(name=inner.name, description=inner.description, parameters=inner.parameters,
                          requires_confirmation=inner.requires_confirmation)
         self.inner = inner
         self.register = register
         self.readings = readings
         self.agent = agent
+        self.outputs = outputs
+        self.missing = missing
 
     def schema(self) -> dict:
         return self.inner.schema()
@@ -197,7 +226,31 @@ class _EvidenceTool(Tool):
             reading = reading_from_result(output)        # BEN-03: a failure keeps the previous reading
             if reading is not None:
                 self.readings[self.agent] = reading
+            self._remember_sector(output, reading is not None)
         return output
+
+    def _remember_sector(self, output: Any, succeeded: bool) -> None:
+        """BEN-04: the successful result itself, or the NAF class absent from the ratios. INT-01: the
+        company value and the gap of each comparison line are evidence, like the median."""
+        if succeeded:
+            balance_sheet = current_balance_sheet()
+            if balance_sheet is not None:
+                self.register.extend(comparison_evidence(output, balance_sheet, current_blocked()))
+            if self.outputs is not None:
+                self.outputs[self.agent] = output
+            if self.missing is not None:
+                self.missing.pop(self.agent, None)
+            return
+        absent = output.get("classe_naf_absente") if isinstance(output, dict) else None
+        if self.missing is not None and isinstance(absent, str):
+            self.missing[self.agent] = absent
+
+
+def evidence_tool(tool: Tool, state: RunState, agent: str) -> Tool:
+    """``tool`` feeding the evidence register and the sector state of ``agent``, as in a run (BEN-04:
+    the sector reading done by the code before the model)."""
+    return _EvidenceTool(tool, state.evidence.setdefault(agent, []), state.sector_readings, agent,
+                         state.sector_outputs, state.sector_missing)
 
 
 class Agent:
@@ -271,7 +324,8 @@ class Agent:
             tool = self.registry.get(tool_name)
             # only tools that read numbers, never one awaiting a human decision
             if tool_name in EVIDENCE_TOOLS and not tool.requires_confirmation:
-                tool = _EvidenceTool(tool, register, state.sector_readings, self.name)
+                tool = _EvidenceTool(tool, register, state.sector_readings, self.name,
+                                     state.sector_outputs, state.sector_missing)
             registry.register(tool)
         if self.record_findings:
             registry.register(_findings_tool(state, self.name, self.fictitious_data,

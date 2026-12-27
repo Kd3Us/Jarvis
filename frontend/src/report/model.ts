@@ -1,6 +1,7 @@
 // The display model of the report (UX-01). The tabs read only this, built from either:
-// - a v1 result, served by the API today (docs/API_CONTRACT.md « Balance sheet analysis API »);
-// - a v2 result (CTR-02), read from the development fixture until a route serves it.
+// - a v2 result (CTR-02), what the screen asks the API for (INT-01);
+// - a v1 result (docs/API_CONTRACT.md « Balance sheet analysis API »), what the API sends when an
+//   analysis has no figure computed by the code (older saved file, tables that could not be read).
 // Pure module: type imports only, run by `npm test` under Node (tests/unit/report-model.test.ts).
 
 import type {
@@ -19,7 +20,7 @@ import type {
 
 export type ReportKind = 'bad' | 'good' | 'action'
 
-// v1: the figure is server text (« 19,05 % »); v2: a value the screen formats (format.ts)
+// v1, or v2 without value: the figure is server text (« 19,05 % »); v2: a value the screen formats (format.ts)
 export type Figure = { kind: 'text'; text: string } | { kind: 'value'; number: number; unit: string }
 
 // v1: the displayed source, server text; v2: a typed source
@@ -28,6 +29,8 @@ export type SourceRef = { type: 'text'; text: string } | SourceV2
 export interface ReportFinding {
   id: string
   agent: string
+  // UX-10: the indicator whose plain texts the card shows; null: none (v1 without the field)
+  indicatorId: string | null
   text: string
   figure: Figure | null
   // v1: free text written by the model; v2: raw LaTeX
@@ -128,6 +131,9 @@ export function splitLimits(answer: string): { synthesis: string; limits: string
 
 const emptyFindings = (): Record<ReportKind, ReportFinding[]> => ({ bad: [], good: [], action: [] })
 
+// A non-empty text, else null (absent, null, or a wrong type from an older or broken payload)
+const indicatorIdOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
+
 function common(raw: Result | ResultV2) {
   return {
     reportAvailable: raw.report_available === true,
@@ -154,6 +160,7 @@ function fromV1(raw: Result): Report {
       findings[kind].push({
         id: `${kind}-${i + 1}`,
         agent: finding.agent,
+        indicatorId: indicatorIdOf(finding.indicator_id),
         text: finding.texte,
         figure: finding.chiffre ? { kind: 'text', text: finding.chiffre } : null,
         formula: finding.formule,
@@ -189,12 +196,20 @@ function textNumbersOf(finding: FindingV2): TextNumberV2[] | null {
   return raw
 }
 
+// INT-01: the value the screen formats; without one, the text of the server; a blank or a wrong type is no figure
+function figureOfV2(finding: FindingV2): Figure | null {
+  if (finding.value) return { kind: 'value', number: finding.value.number, unit: finding.value.unit }
+  const text: unknown = finding.figure_text
+  return typeof text === 'string' && text.trim() !== '' ? { kind: 'text', text } : null
+}
+
 function findingOfV2(finding: FindingV2): ReportFinding {
   return {
     id: finding.id,
     agent: finding.agent,
+    indicatorId: indicatorIdOf(finding.indicator_id),
     text: finding.text,
-    figure: finding.value ? { kind: 'value', number: finding.value.number, unit: finding.value.unit } : null,
+    figure: figureOfV2(finding),
     formula: finding.formula_latex,
     formulaIsLatex: finding.formula_latex !== null,
     sources: finding.sources,

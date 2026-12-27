@@ -120,7 +120,7 @@ export default function App() {
   const locked = running || busy || chatBusy || fixtureMode
   // On the welcome screen, act as if there were no result yet
   const result = home ? null : (view?.result ?? null)
-  // v1 (API) or v2 (fixture) read into one display model; an unknown shape is an alert, not a crash
+  // v2 or v1 (API, INT-01) read into one display model; an unknown shape is an alert, not a crash
   const outcome = result ? toReport(result) : null
   const report = outcome?.ok ? outcome.report : null
   const unknownFormat = outcome !== null && !outcome.ok

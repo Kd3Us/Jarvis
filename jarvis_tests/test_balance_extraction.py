@@ -131,7 +131,7 @@ def all_messages_text(llm) -> str:
 
 @pytest.fixture
 def demo_llm():
-    return MappingLLM(demo_fields(), company="@Mirabel Équipements SAS")
+    return MappingLLM(demo_fields(), company="@Sorvenac Distribution SAS")
 
 
 # 2. Lecture d'un montant ---------------------------------------------------------------------
@@ -168,13 +168,13 @@ def test_parse_amount_never_guesses_a_blank_dash_or_odd_format(cell, expected):
     assert parse_amount(cell) is expected
 
 
-# 3. data/bilan.pdf concorde avec la fixture complète ----------------------------------------
+# 3. data/bilan.pdf concorde avec la fixture de démo ----------------------------------------
 
 
 @pytest.mark.integration
 def test_demo_pdf_matches_complete_fixture(demo_llm):
     result = run(BILAN_PDF, demo_llm)
-    expected = load_fixture("balance_sheet_complete.json")
+    expected = load_fixture("balance_sheet_demo.json")
     assert strip_reasons(result.balance_sheet) == strip_reasons(expected)
 
 
@@ -484,14 +484,14 @@ def all_lines_missing(result):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("bad", ["L9999", "@Bilan – Actif", 1083000, "Disponibilités", None, {"ref": "L1"}])
+@pytest.mark.parametrize("bad", ["L9999", "@Bilan – Actif", 1588800, "Disponibilités", None, {"ref": "L1"}])
 def test_unknown_text_or_numeric_reference_gives_missing(bad):
     fields = demo_fields()
     fields[CASH] = bad
     result = run(BILAN_PDF, MappingLLM(fields))
     assert value(result, CASH, "n")["status"] == "missing"
     assert value(result, CASH, "n_minus_1")["status"] == "missing"
-    assert reported(result, RECEIVABLES, "n") == 1083000      # les autres champs ne bougent pas
+    assert reported(result, RECEIVABLES, "n") == 1588800      # les autres champs ne bougent pas
 
 
 @pytest.mark.unit
@@ -521,7 +521,7 @@ def test_several_valid_lines_give_ambiguous_with_sourced_candidates():
     assert item["status"] == "ambiguous"
     assert item["candidates"] == [
         {"value": 150000, "source": {"page": 1, "label": "Emprunts bancaires"}},
-        {"value": 244500, "source": {"page": 1, "label": "Concours bancaires courants (découvert)"}},
+        {"value": 635900, "source": {"page": 1, "label": "Concours bancaires courants (découvert)"}},
     ]
 
 
@@ -731,10 +731,11 @@ def test_a_file_that_is_not_a_pdf_is_refused_readably():
 
 
 @pytest.mark.unit
-def test_extraction_is_not_wired_into_agents_or_api():
-    """Le pipeline d'extraction n'est pas branché (INT-01). Seul extraction.validation (DAT-02,
-    contrôle pur) est importable par les agents depuis DAT-07 : ni le paquet extraction, ni
-    extract_balance_sheet, ni un autre de ses modules."""
+def test_extraction_is_only_wired_through_the_balance_sheet_reader():
+    """INT-01 : le pipeline d'extraction n'est appelé que par services/balance_sheet_reader.py, avant
+    les agents. Les agents, l'API et l'écran Streamlit ne l'importent toujours pas. Seul
+    extraction.validation (DAT-02, contrôle pur) est importable par les agents depuis DAT-07 : ni le
+    paquet extraction, ni extract_balance_sheet, ni un autre de ses modules."""
     backend = ROOT / "backend"
     files = [*(backend / "agents").rglob("*.py"), backend / "api.py", backend / "api_session.py", backend / "app.py"]
     pattern = re.compile(r"^\s*(?:from\s+(extraction(?:\.\w+)*)\s+import|import\s+(extraction(?:\.\w+)*))",
@@ -745,6 +746,12 @@ def test_extraction_is_not_wired_into_agents_or_api():
              if (module := match.group(1) or match.group(2)) not in allowed]
     assert wired == []
     assert "extract_balance_sheet" not in "".join(path.read_text(encoding="utf-8") for path in files)
+    # le seul appel dans le code de l'application (hors du paquet extraction et du script d'essai)
+    scripts = {backend / "try_balance_extraction.py"}
+    callers = [path.relative_to(backend).as_posix() for path in backend.rglob("*.py")
+               if path.relative_to(backend).parts[0] != "extraction" and path not in scripts
+               and "extract_balance_sheet" in path.read_text(encoding="utf-8")]
+    assert callers == ["services/balance_sheet_reader.py"]
 
 
 @pytest.mark.unit

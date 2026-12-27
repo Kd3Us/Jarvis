@@ -327,6 +327,7 @@ and `synthese` (actions and export request). To change yours:
 | `donnees_fictives` | `False` | fictitious data guard (section 13) | `interne` |
 | `necessite_constats` | `False` | no non-fictitious finding: no `enregistrer_constats` tool (section 13) | `synthese` |
 | `ca_n_requis` | `False` | the code adds the revenue N to the task (section 15) | `benchmark` |
+| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin) and the code appends its reserve; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
 | `role_modele` | `"agents"` | model role: `agents`, `synthese` or `recherche` (`config.SPEC_MODEL_ROLES`) | `interne` (`recherche`), `synthese` (`synthese`) |
 | `budget_tokens` | none | forecast limit per request: a positive integer or `"fournisseur"` (section 5) | `interne`, `benchmark` |
 | `max_tokens` | provider's | 1 to 4096, normal calls, Groq only (section 5) | `interne` 1500, `benchmark` 1000 |
@@ -355,6 +356,7 @@ result = run_analysis("Analyse mon bilan et mon compte de résultat.", llm,
                       documents={name: data},          # {file name: PDF bytes}, in memory
                       llm_for_role=roles)              # each agent on the model of its role
 # optional: specialists=[...], max_turns=8 (orchestrator), specialist_max_turns=8
+# optional, given by the API (section 18): balance_sheet=..., balance_sheet_reason="", rules=SCREEN_RULES
 
 result.answer       # str, French: « Ce qui va bien / Ce qui va mal / Quoi faire », then the
                     # « ## Limites » section written by the code (section 16)
@@ -376,7 +378,7 @@ reject(result.state, 0)
 The React API (`api.py`, `api_session.py`) and the Streamlit screen (`app.py`)
 both do this; the API also wraps the provider in `analysis_view.ProgressLLM` to
 publish the progress of the analysis (`progress`, with the requested `tools`;
-docs/API_CONTRACT.md).
+docs/API_CONTRACT.md), and reads the balance sheet of the PDF first (section 18).
 
 **Markdown report** (the only export format): `exporter_rapport` (synthese)
 always waits for a human decision. Once approved, build the report in memory
@@ -426,7 +428,8 @@ Durations are logged: `tool_call tool=… agent=… duration_ms=… ok=…` per 
 `analysis_done llm_calls=… tokens=… … duration_ms=…` per analysis.
 
 Measured on Together (docs/DECISIONS.md, D18): a full analysis takes about 100 to
-130 s, about 21 model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17.
+130 s, about 21 model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17. With
+`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`: 18 calls, 82 000 and 92 000 tokens, less than $0.04 (D36).
 
 `python backend/try_orchestrator.py` (live end-to-end check) still runs only on the
 alternative provider Groq (needs `GROQ_KEY`): `--document data/bilan.pdf`
@@ -529,18 +532,19 @@ whatever the model writes:
 
 | Brick | What to do | Do not |
 |---|---|---|
-| **Agent Bilan** | `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, CALCULATOR_TOOL]`, system prompt `prompts/balance_sheet.md`. Reads the parts with `lire_document`, cites its `source` (`"bilan.pdf, partie 1/1"`) and the item. Write the revenue growth formula as `(A-B)/B*100` with the raw amounts: the code reads the revenue N from it (section 15). Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
+| **Agent Bilan** | `specialists/bilan.py`: tools `[*DOCUMENT_TOOLS, CALCULATOR_TOOL]`, system prompt `prompts/balance_sheet.md`. Reads the parts with `lire_document`, cites its `source` (`"bilan.pdf, partie 1/1"`) and the item. Write the revenue growth formula as `(A-B)/B*100` with the raw amounts: the code reads the revenue N from it (section 15). With a normalized balance sheet (section 18): prompt `prompts/balance_sheet_indicators.md`, `calculer(indicator_id)`, and the code fills value, formula, amounts and source. No « action »: the Synthèse writes them. Test with a fake provider and `data/bilan.pdf` (see `test_uploaded_documents.py`). | Read a file from disk, keep fake figures |
 | **Calculator** | `calculer(formule)` (`calculator_tool.py` over `tools/calculator.py`) returns `{formule, resultat, source}`; numbers, `+ - * /` and parentheses only, 200 characters max. Add it to the agents that compute. | Let the model compute ratios by itself |
-| **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). The internal data describes Mirabel Équipements SAS, the company of `data/bilan.pdf` (MVP-21): keep both telling the same story. Keep `donnees_fictives: True`: the data is invented, it does not come from the analysed company. Model role `recherche`. | Paste documents in the system prompt |
-| **Benchmark / external source** | Done in MVP-14 (D17). `lire_activite` gives the « Activité : » sentence of the uploaded documents (300 characters, with its source; the balance sheet gives no APE or NAF code); the agent proposes a NAF rev. 2 code (46.69C for Mirabel). `lire_reference_secteur` (`tools/sector_benchmark.py`) validates it (`00.00A`), requires `chiffre_affaires_euros` (the revenue N given by the code), sends only its class (`4669`) to `externals_api/data_economie.py` (constant address, `urllib`, 5 s, one attempt, cache 24 h) and returns one row (four indicators in q25 / q50 / q75, 1 200 characters at most) with the source to copy as is. Source unavailable: `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no fictitious fallback. `donnees_fictives: False`. Tests: invented answers, `urlopen` blocked by `jarvis_tests/conftest.py`. | Read an address from `.env`, call the network in a test, put a value of the model in a query without validating it, present fictitious references as real |
+| **Internal data / RAG / Interne** | Your retrieval tools return a few short passages, each with its source (section 11, rule 5). The internal data describes Sorvenac Distribution SAS, the company of `data/bilan.pdf` (MVP-21, DAT-11): keep both telling the same story. Keep `donnees_fictives: True`: the data is invented, it does not come from the analysed company. Model role `recherche`. | Paste documents in the system prompt |
+| **Benchmark / external source** | Done in MVP-14 (D17). `lire_activite` gives the « Activité : » sentence of the uploaded documents (300 characters, with its source; the balance sheet gives no APE or NAF code); the agent proposes a NAF rev. 2 code (in the demo the code is typed by hand, 46.39B, D31 and D34). `lire_reference_secteur` (`tools/sector_benchmark.py`) validates it (`00.00A`), requires `chiffre_affaires_euros` (the revenue N given by the code), sends only its class (`4639` for 46.39B) to `externals_api/data_economie.py` (constant address, `urllib`, 5 s, one attempt, cache 24 h) and returns one row (four indicators in q25 / q50 / q75, 1 200 characters at most) with the source to copy as is. Source unavailable: `{"disponible": false, "motif", "consigne"}`, log `benchmark_unavailable reason=…`, no fictitious fallback. `donnees_fictives: False`. Tests: invented answers, `urlopen` blocked by `jarvis_tests/conftest.py`. | Read an address from `.env`, call the network in a test, put a value of the model in a query without validating it, present fictitious references as real |
 | **Screen** | `build_llm("orchestrateur")` and `RoleLLMs()` (once, after loading the `.env`), `run_analysis(request, llm, documents={name: bytes}, llm_for_role=roles)` with the uploaded files in memory, then show: `answer`, findings with `source`, `fictitious_agents` warning, `trace`, `pending` with Approuver / Refuser (`approve` / `reject`), the report after approval, `dumps_analysis` / `loads_analysis` for the « Analyse enregistrée » mode, `error_code` messages (incl. `DOCUMENT_REFUSE`). Check a file at once with `agents.documents.load_document` (raises a readable `DocumentError`). | Write uploads to disk (`services/temp_files.py`), wrap `run_analysis` in `services/retry.py` (the providers already retry), build a provider yourself |
 
 ## 15. Revenue N for Benchmark (`revenue.py`)
 
 Benchmark needs the revenue N (`chiffre_affaires_euros`, required by
 `lire_reference_secteur`) to pick the sector revenue band. The model never guesses
-it: for a SPEC with `"ca_n_requis": True`, `AgentTool` reads it from the **real**
-(non-fictitious) Bilan findings visible to the agent and appends to its task:
+it. With a normalized balance sheet (section 18), `AgentTool` reads it there, and the rules below do
+not apply. Without one, for a SPEC with `"ca_n_requis": True`, `AgentTool` reads it from the **real**
+(non-fictitious) Bilan findings visible to the agent. In both cases it appends to its task:
 
 ```
 <ca_n_bilan>
@@ -562,8 +566,8 @@ CA N en euros, extrait par le code du constat de croissance du Bilan : passe ce 
    aucune comparaison et dis-le dans ton résumé. ». `AgentTool.revenue_missing` is
    set, and the « Limites » section says « Comparaison sectorielle non réalisée … ».
 
-Tests: `test_revenue_for_benchmark.py`, `test_revenue_ratio_fallback.py`. Limit: the
-revenue is read only from the formulas the Bilan agent wrote; if it calls Benchmark
+Tests: `test_revenue_for_benchmark.py`, `test_revenue_ratio_fallback.py`. Limit without a balance sheet:
+the revenue is read only from the formulas the Bilan agent wrote; if the orchestrator calls Benchmark
 before Bilan (the order is asked only by the orchestrator prompt), there is none.
 
 ## 16. « Limites » section written by the code (`limits.py`)
@@ -580,6 +584,7 @@ condition is true, in this order:
 | « Agents appelés sans constat enregistré : … » | a called specialist recorded nothing (an agent already explained by a sentence below is not listed) |
 | « Comparaison sectorielle non réalisée : aucun chiffre d'affaires N… » | a `ca_n_requis` specialist ran without revenue N |
 | « Synthèse non réalisée : aucune donnée sur l'entreprise analysée. » | a `necessite_constats` specialist was called and no finding is non-fictitious at the end |
+| « Tableaux du bilan non exploités (…) : les indicateurs ne sont pas calculés par le code… » | the API could not read the balance sheet of the PDF; the cause is in parentheses (`balance_sheet_reason`, section 18) |
 | « Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel. » | Benchmark recorded a (real) finding |
 | « Ratios sectoriels de l'exercice AAAA (le plus récent retenu dans la source) : comparaison indicative. » | years read in the `exercice AAAA` of the Benchmark sources |
 | « Données fictives : les constats des agents … » (always last) | an agent with `donnees_fictives` was called |
@@ -587,6 +592,10 @@ condition is true, in this order:
 No condition true: no section at all. After an error, no section either (the answer
 is the error message). Tests: `test_limits.py`, `test_fictitious_guard.py`,
 `test_synthesis_without_findings.py`.
+
+**A new sentence needs its CTR-02 code**: add its template to `limits_v2.py` and, for a new code, to
+`LIMIT_CODES` and `docs/schemas/analysis_v2.schema.json`. A sentence without a code makes the API serve
+v1, and the screen loses the formulas and the inputs (`test_result_v2.py` checks every sentence).
 
 Before opening your PR: `pytest` and `ruff check .`, and one real analysis of
 `data/bilan.pdf` from the React screen (it uses Together credits).
@@ -603,3 +612,34 @@ Before opening your PR: `pytest` and `ruff check .`, and one real analysis of
   or stops at its maximum of turns; it keeps its first answer if the rewrite is not better.
 - A failed retry or rewrite keeps everything obtained before it. « Limites » name each specialist left
   partial and the specialists never called. Details: DECISIONS.md, D30.
+
+## 18. Analysis of the React screen: balance sheet, rules, readable texts (INT-01)
+
+The API gives `run_analysis` three more arguments, which Streamlit and the scripts do not give.
+Details: DECISIONS.md, D36.
+
+- **`balance_sheet`**: the normalized balance sheet (CTR-01) read in the PDF by
+  `services/balance_sheet_reader.py`, before any agent. The Bilan and the Benchmark then use their
+  `prompt_avec_bilan`: the code computes the figures, the model writes the sentences.
+- **`balance_sheet_reason`**: why there is none, a closed code (`REASONS`). The agents work from the document
+  and « Limites » say it (section 16).
+- **`rules`** (`finding_rules.py`, `SCREEN_RULES`), with a balance sheet:
+  - `required_indicators`: once the Bilan or the Benchmark has finished, the code records what it left
+    out, through `enregistrer_constats` (a second line of the trace, without model call). To require another
+    indicator, give its favourable direction in `FAVORABLE`: it must match the table of
+    `prompts/balance_sheet_indicators.md` (tested);
+  - the side of a sector comparison is the one of the median: a finding on the other side is refused,
+    and the model can send it again;
+  - `action_agents`: only the Synthèse is offered the type « action ». This one applies without a balance
+    sheet too.
+
+Whatever the rules:
+
+- with a balance sheet, an indicator already recorded as « bon » cannot be recorded as « mauvais », and
+  the reverse (`indicator_findings.py`);
+- in every analysis, `readable_text.py` rewrites the numbers and removes the names of technical files (`.md`, `.csv`, `.json`)
+  from the text of each finding and from the answer. Do not format numbers in a prompt or in a
+  tool for the screen: give the value, the code writes it.
+
+Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`,
+`test_end_to_end_integration.py`.

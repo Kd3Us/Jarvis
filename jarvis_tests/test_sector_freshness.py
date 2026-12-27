@@ -731,12 +731,14 @@ def run_benchmark(spec_, *constats):
 
 
 MODEL_SOURCE = "Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice 2021"
-CONSTAT = {"type": "mauvais", "texte": "Délai clients au-dessus de la médiane du secteur.", "source": MODEL_SOURCE}
+CONSTAT = {"type": "mauvais", "texte": "Marge brute sous la médiane du secteur.", "source": MODEL_SOURCE,
+           "indicateur_secteur": "marge_brute_pct"}
 
 
 @pytest.mark.integration
 def test_every_benchmark_finding_gets_the_end_of_source_from_the_code():
-    other = {**CONSTAT, "texte": "Marge brute sous la médiane.", "source": "secteur"}
+    other = {**CONSTAT, "texte": "Marge nette sous la médiane.", "source": "secteur",
+             "indicateur_secteur": "marge_nette_pct"}
     state, _llm = run_benchmark(sector_spec(FakeFetch(real_rows("4669"))), CONSTAT, other)
     assert [f.source for f in state.findings[1:]] == [MODEL_SOURCE + SOURCE_SUFFIX_2021, "secteur" + SOURCE_SUFFIX_2021]
     assert state.findings[0] == BILAN_FINDING                              # another agent: unchanged
@@ -771,12 +773,12 @@ def test_without_a_successful_reading_no_end_of_source_is_added():
 
 @pytest.mark.integration
 def test_the_typed_source_of_a_ratio_read_from_the_copy_keeps_the_day_of_the_copy():
-    # Invented row (ROW of test_agent_benchmark): its customer delay median is 50 days
+    # Invented row (ROW of test_agent_benchmark): its gross margin median is 25 %
     rows = [{**ROW, "classe_naf": "4669", "data_year": "2021", "retrieved_at": COPY_DAY}]
     spec_ = sector_spec(FakeFetch(error=NETWORK_ERROR), load_copy=FakeCopy(rows))
     llm = RoutedFakeLLM([spec_], orchestrator=[text("x")], benchmark=[
         several_calls(("lire_reference_secteur", {"code_naf": "46.69C", "chiffre_affaires_euros": MIRABEL_REVENUE})),
-        record({**CONSTAT, "texte": "Médiane du délai clients du secteur : 50 jours."}), text("fin")])
+        record({**CONSTAT, "texte": "Médiane de la marge brute du secteur : 25 %."}), text("fin")])
     state = RunState(findings=[BILAN_FINDING])
     AgentTool(spec_, llm, state).execute({"mission": "Compare"})
     [sector] = [s for s in state.findings[-1].sources if s["type"] == "external"]
@@ -788,7 +790,7 @@ def test_the_typed_source_of_a_ratio_read_from_the_copy_keeps_the_day_of_the_cop
 
 @pytest.mark.contract
 def test_the_two_codes_are_added_at_the_end_and_none_removed():
-    assert LIMIT_CODES == (*OLD_LIMIT_CODES, "sector_data_stale", "sector_local_copy")
+    assert LIMIT_CODES[:len(OLD_LIMIT_CODES) + 2] == (*OLD_LIMIT_CODES, "sector_data_stale", "sector_local_copy")
     schema = json.loads((ROOT / "docs" / "schemas" / "analysis_v2.schema.json").read_text(encoding="utf-8"))
     assert schema["$defs"]["limit"]["properties"]["code"]["enum"] == list(LIMIT_CODES)
 

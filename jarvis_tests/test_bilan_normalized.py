@@ -64,7 +64,7 @@ DEBT_TO_EQUITY = "solvency.financial_debt_to_equity"
 WORKING_CAPITAL = "liquidity.working_capital"
 
 V1_FINDING_KEYS = {"type", "texte", "source", "chiffre", "formule", "agent"}
-V1_JSON_KEYS = {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive"}
+V1_JSON_KEYS = {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive", "indicator_id"}
 
 
 # --- outils -----------------------------------------------------------------------------------

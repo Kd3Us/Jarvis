@@ -485,10 +485,20 @@ describe('no HTML injection from model or file content', () => {
 // --- keyboard ----------------------------------------------------------------------------------
 
 describe('keyboard', () => {
-  test('Tab reaches the panel of the first card', async () => {
+  // UX-10 (approved): the glossary terms of the first sentence are buttons, met before the label
+  test('Tab reaches the panel of the first card, only glossary buttons before it', async () => {
     const { container, user } = show(fixture(), 'bad')
-    await user.tab()
-    expect(document.activeElement).toBe(summaryOf(card(container, 'Les disponibilités')))
+    const label = summaryOf(card(container, 'Les disponibilités'))
+    const before: Element[] = []
+    for (let i = 0; i < 20 && document.activeElement !== label; i++) {
+      await user.tab()
+      if (document.activeElement !== label && document.activeElement) before.push(document.activeElement)
+    }
+    expect(document.activeElement).toBe(label)
+    for (const element of before) {
+      expect(element.tagName).toBe('BUTTON')
+      expect(element.classList.contains('glossary-term')).toBe(true)
+    }
   })
 
   // jsdom does not run the activation behaviour of <summary> for Enter and Space (checked: a bare
@@ -508,12 +518,22 @@ describe('keyboard', () => {
     }
   })
 
-  test('Tab goes from one panel label to the next one, nothing else between them', async () => {
+  // UX-10 (D2, approved): the glossary terms of the next card's sentence are buttons, met on the way
+  test('Tab goes from one panel label to the next one, only glossary buttons between them', async () => {
     const { container, user } = show(fixture(), 'bad')
-    await user.tab()
-    expect(document.activeElement).toBe(summaryOf(card(container, 'Les disponibilités')))
-    await user.tab()
-    expect(document.activeElement).toBe(summaryOf(card(container, 'Les concours bancaires')))
+    const first = summaryOf(card(container, 'Les disponibilités'))
+    const next = summaryOf(card(container, 'Les concours bancaires'))
+    first.focus()
+    const between: Element[] = []
+    for (let i = 0; i < 20 && document.activeElement !== next; i++) {
+      await user.tab()
+      if (document.activeElement !== next && document.activeElement) between.push(document.activeElement)
+    }
+    expect(document.activeElement).toBe(next)
+    for (const element of between) {
+      expect(element.tagName).toBe('BUTTON')
+      expect(element.classList.contains('glossary-term')).toBe(true)
+    }
   })
 
   test('opening and closing keeps the focus on the label; the formula appears once open', async () => {

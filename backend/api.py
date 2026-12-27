@@ -22,6 +22,10 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   name); ``POST /api/analysis`` accepts the
   optional ``X-Echo-Siren`` and ``X-Echo-Naf``, checked before the analysis starts. The server
   does the lookup itself, in the analysis thread. The identifier is never logged.
+- End to end (INT-01): with the real providers, the balance sheet of the PDF is read before the agents
+  (``services.balance_sheet_reader``, in the analysis thread). The routes that return the analysis take
+  ``?contract=2`` (the React screen): the CTR-02 format when the analysis has figures computed by the
+  code (``analysis_v2``), else v1, the default.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import unquote
 
 BACKEND = Path(__file__).resolve().parent
@@ -52,11 +56,12 @@ from agents.chat import (
 )
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
-from agents.findings import FICTITIOUS_SOURCE_PREFIX
+from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
 from agents.naf_choice import InvalidNafCode, validate_naf_code
 from agents.orchestrator import AnalysisResult
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
+from analysis_v2 import result_v2
 from analysis_view import (
     FICTITIOUS_LABEL,
     FINDING_GROUPS,
@@ -75,7 +80,14 @@ from analysis_view import (
     trace_problems,
     trace_rows,
 )
-from api_session import AnalysisFailed, AnalysisSession, Busy, ChatBusy, NoAnalysis
+from api_session import (
+    AnalysisFailed,
+    AnalysisSession,
+    Busy,
+    ChatBusy,
+    NoAnalysis,
+    SheetReader,
+)
 from config import tts_voice, voice_stub_enabled
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -83,6 +95,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
 from providers.errors import ProviderError
+from services.balance_sheet_reader import read_balance_sheet
 from services.company_lookup import (
     CompanyLookup,
     CompanyLookupError,
@@ -134,6 +147,7 @@ EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
 SAVED_FILE_NAME = "analyse_echo.json"
 ACCOUNT_ERROR_CODES = frozenset({ErrorCode.CREDIT_EXHAUSTED, ErrorCode.MODEL_ACCESS_DENIED, ErrorCode.MODEL_NOT_FOUND})
 DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
+Contract = Literal["1", "2"]   # query parameter of the routes that return the analysis (INT-01)
 
 
 class ApiError(Exception):
@@ -226,7 +240,8 @@ def voice_provider_error(exc: Exception) -> ApiError:
 # --- JSON views -------------------------------------------------------------------------------
 
 
-def _finding_json(row: dict) -> dict[str, Any]:
+def _finding_json(row: dict, finding: Finding) -> dict[str, Any]:
+    """One v1 finding. UX-10: ``indicator_id`` (id or null) lets the screen show its plain texts."""
     source = row["Source"]
     return {
         "texte": row["Constat"],
@@ -236,7 +251,14 @@ def _finding_json(row: dict) -> dict[str, Any]:
         "formule": row["Formule"] or None,
         "agent": row["Agent"],
         "fictive": row["Données"] == FICTITIOUS_LABEL,
+        "indicator_id": finding.indicator_id or None,
     }
+
+
+def _group_json(result: AnalysisResult, finding_type: str, rows: list[dict]) -> list[dict[str, Any]]:
+    """The rows of one group, with the findings they come from (same filter, same order)."""
+    findings = [f for f in result.findings if f.type == finding_type]
+    return [_finding_json(row, finding) for row, finding in zip(rows, findings, strict=True)]
 
 
 def _saved_notice(result: AnalysisResult) -> str | None:
@@ -246,7 +268,8 @@ def _saved_notice(result: AnalysisResult) -> str | None:
     return first.removeprefix(">").replace("**", "").strip()
 
 
-def result_json(result: AnalysisResult) -> dict[str, Any]:
+def _common_json(result: AnalysisResult) -> dict[str, Any]:
+    """The fields v1 and v2 share."""
     message = error_message(result)
     return {
         "saved": is_saved(result),
@@ -255,16 +278,6 @@ def result_json(result: AnalysisResult) -> dict[str, Any]:
         "incomplete": result.incomplete,
         "fictitious_agents": list(result.fictitious_agents),
         "fictitious_notice": fictitious_notice(result),
-        "answer": answer_text(result),
-        "groups": [
-            {"type": finding_type, "title": title, "findings": [_finding_json(row) for row in rows]}
-            for (finding_type, _), (title, rows) in zip(FINDING_GROUPS, grouped_findings(result), strict=True)
-        ],
-        "pending": [
-            {"index": row["N°"], "agent": row["Agent"], "tool": row["Outil"], "arguments": row["Arguments"],
-             "status": row["Statut"]}
-            for row in pending_rows(result)
-        ],
         "report_available": report_available(result),
         "can_save": not result.error_code and not result.incomplete,
         # QUA-01: each step also carries its journal (attempt, error code); arguments are a summary
@@ -280,7 +293,28 @@ def result_json(result: AnalysisResult) -> dict[str, Any]:
     }
 
 
-def view_json(session: AnalysisSession) -> dict[str, Any]:
+def result_json(result: AnalysisResult, contract: Contract = "1") -> dict[str, Any]:
+    """The result in v1, or in v2 when it is asked for and says as much (``analysis_v2``)."""
+    common = _common_json(result)
+    served = result_v2(result, common) if contract == "2" else None
+    if served is not None:
+        return served
+    return {
+        **common,
+        "answer": answer_text(result),
+        "groups": [
+            {"type": finding_type, "title": title, "findings": _group_json(result, finding_type, rows)}
+            for (finding_type, _), (title, rows) in zip(FINDING_GROUPS, grouped_findings(result), strict=True)
+        ],
+        "pending": [
+            {"index": row["N°"], "agent": row["Agent"], "tool": row["Outil"], "arguments": row["Arguments"],
+             "status": row["Statut"]}
+            for row in pending_rows(result)
+        ],
+    }
+
+
+def view_json(session: AnalysisSession, contract: Contract = "1") -> dict[str, Any]:
     snap = session.snapshot()
     result = snap["result"]
     return {
@@ -288,7 +322,7 @@ def view_json(session: AnalysisSession) -> dict[str, Any]:
         "elapsed_s": snap["elapsed_s"],
         "document": {"name": snap["document_name"]} if snap["document_name"] else None,
         "progress": snap["progress"],
-        "result": result_json(result) if result is not None else None,
+        "result": result_json(result, contract) if result is not None else None,
     }
 
 
@@ -363,13 +397,16 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                chat_llm_factory: Callable[[], LLMProvider] | None = None,
                preload_rag: bool = False,
                voice_provider_factory: Callable[[], VoiceProvider] | None = None,
-               company_lookup: CompanyLookup | None = None) -> FastAPI:
+               company_lookup: CompanyLookup | None = None,
+               sheet_reader: SheetReader | None = None) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
     the embeddings model when the server starts, without waiting for it.
     ``voice_provider_factory`` builds the voice provider of a call when ``VOICE_STUB`` is not
     ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501.
-    ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport)."""
+    ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport).
+    ``sheet_reader`` (INT-01): reads the balance sheet of the PDF before the agents. By default the real
+    extraction with the real providers; none with an injected ``llm_factory``."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -383,7 +420,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     session = AnalysisSession(llm_factory or (lambda: build_default_llm()),
                               chat_llm_factory or (lambda: build_default_chat_llm()),
                               None if llm_factory is not None else (lambda: build_default_role_llms()),
-                              company_lookup=company_lookup)
+                              company_lookup=company_lookup,
+                              sheet_reader=sheet_reader or (read_balance_sheet if llm_factory is None else None))
     app.state.session = session
 
     # The last one added runs first: Host, then Origin / X-Echo, then CORS
@@ -432,11 +470,11 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         return {"status": "ok"}
 
     @app.get("/api/analysis")
-    def current() -> dict[str, Any]:
-        return view_json(session)
+    def current(contract: Contract = "1") -> dict[str, Any]:
+        return view_json(session, contract)
 
     @app.post("/api/analysis", status_code=202)
-    async def start(request: Request) -> dict[str, Any]:
+    async def start(request: Request, contract: Contract = "1") -> dict[str, Any]:
         session.ensure_idle()   # analysis_running or chat_busy
         if _media_type(request) != "application/pdf":
             raise ApiError(415, "unsupported_media_type", "Envoyez un seul fichier PDF.")
@@ -456,11 +494,11 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             log.warning("llm_setup_failed error=%s", type(exc).__name__)
             raise ApiError(503, "setup_error", setup_error_message(exc)) from None
         session.start(name, documents[name], llm, siren=siren, code_naf=code_naf)
-        return view_json(session)
+        return view_json(session, contract)
 
-    def show_saved(result: AnalysisResult) -> dict[str, Any]:
+    def show_saved(result: AnalysisResult, contract: Contract) -> dict[str, Any]:
         session.load(result, result.documents[0].name if result.documents else None)
-        return view_json(session)
+        return view_json(session, contract)
 
     @app.post("/api/company")
     async def company(request: Request) -> dict[str, Any]:
@@ -487,17 +525,17 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         return {"company": profile.to_json()}
 
     @app.post("/api/analysis/example")
-    def example() -> dict[str, Any]:
+    def example(contract: Contract = "1") -> dict[str, Any]:
         session.ensure_idle()   # analysis_running or chat_busy
         try:
             result = loads_analysis(EXAMPLE_FILE.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             log.warning("example_unreadable error=%s", type(exc).__name__)
             raise ApiError(500, "internal_error", "Exemple fictif introuvable ou illisible.") from None
-        return show_saved(result)
+        return show_saved(result, contract)
 
     @app.post("/api/analysis/saved")
-    async def saved(request: Request) -> dict[str, Any]:
+    async def saved(request: Request, contract: Contract = "1") -> dict[str, Any]:
         session.ensure_idle()   # analysis_running or chat_busy
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", "Envoyez le fichier JSON d'une analyse enregistrée.")
@@ -510,9 +548,9 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         except ValueError as exc:
             message = str(exc)
             raise ApiError(400, "invalid_saved", message[:1].upper() + message[1:]) from None
-        return show_saved(result)
+        return show_saved(result, contract)
 
-    def decide(decision, index: int) -> dict[str, Any]:
+    def decide(decision, index: int, contract: Contract) -> dict[str, Any]:
         try:
             result = session.decide(decision, index)
         except ApprovalNotPendingError:
@@ -524,15 +562,15 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             raise ApiError(500, "decision_failed", DECISION_ERROR_MESSAGE) from None
         if result is None:
             raise ApiError(409, "no_analysis", "Aucune analyse à valider.")
-        return view_json(session)
+        return view_json(session, contract)
 
     @app.post("/api/analysis/pending/{index}/approve")
-    def approve_action(index: int) -> dict[str, Any]:
-        return decide(approve, index)
+    def approve_action(index: int, contract: Contract = "1") -> dict[str, Any]:
+        return decide(approve, index, contract)
 
     @app.post("/api/analysis/pending/{index}/reject")
-    def reject_action(index: int) -> dict[str, Any]:
-        return decide(reject, index)
+    def reject_action(index: int, contract: Contract = "1") -> dict[str, Any]:
+        return decide(reject, index, contract)
 
     @app.get("/api/analysis/report")
     def report() -> Response:

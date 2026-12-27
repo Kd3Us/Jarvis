@@ -13,6 +13,9 @@ export interface Finding {
   formule: string | null
   agent: string
   fictive: boolean
+  // UX-10: the DAT-04 indicator of the finding (an action: the one it targets), or null.
+  // Absent from an older API or saved file.
+  indicator_id?: string | null
 }
 
 export interface FindingGroup {
@@ -59,14 +62,14 @@ interface ResultCommon {
   documents: { name: string; pages: number }[]
 }
 
-// v1: what the API serves today
+// v1: what the API serves by default, and to this screen when a result has no computed figure (INT-01)
 export interface Result extends ResultCommon {
   groups: FindingGroup[]
   pending: PendingAction[]
 }
 
-// --- v2 (CTR-02, docs/API_CONTRACT.md « Analysis contract v2 »): read from the dev fixture only,
-// no route serves it yet ---------------------------------------------------------------------
+// --- v2 (CTR-02, docs/API_CONTRACT.md « Analysis contract v2 »): asked for by api.ts with
+// `?contract=2` (INT-01) -----------------------------------------------------------------------
 
 export type FindingKind = 'good' | 'bad' | 'action'
 
@@ -120,6 +123,8 @@ export interface FindingV2 {
   assumptions: string[]
   sources: SourceV2[]
   fictitious: boolean
+  // INT-01: only without `value`, the figure as a sentence in French (report/model.ts checks it)
+  figure_text?: string
   // Read as sent: report/model.ts checks each entry before using it as a TextNumberV2
   text_numbers?: unknown[]
 }
@@ -175,8 +180,9 @@ export interface View {
   status: Status
   elapsed_s: number
   document: { name: string } | null
-  // `tools`: the tools the model asked for in its answer; absent while the call runs
+  // `tools`: the tools the model asked for in its answer; absent while the call runs.
+  // `agent` is « extraction » (INT-01) while the tables of the document are read, before the agents
   progress: { agent: string; call_number: number; tools?: string[] }[]
-  // v1 from the API; v2 only from the development fixture (dev/fixture.ts)
+  // v2 or v1 from the API (api.ts); v2 from the development fixture (dev/fixture.ts)
   result: AnyResult | null
 }

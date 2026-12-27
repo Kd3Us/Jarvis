@@ -53,9 +53,9 @@ def test_search_can_filter_by_client(index):
 
 @pytest.mark.unit
 def test_client_filter_keeps_internal_notes_about_that_client(index):
-    results = index.search("validation remise Restauval", k=5, client="CL-001")
+    results = index.search("validation remise Quintevel", k=5, client="CL-001")
     sources = [result["source"] for result in results]
-    assert "emails/2025-02-27_validation_remise_restauval.md" in sources
+    assert "emails/2025-02-26_validation_remise_quintevel.md" in sources
 
 
 @pytest.mark.unit

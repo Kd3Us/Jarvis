@@ -19,6 +19,12 @@ very incomplete). The result gives ``data_year``, ``retrieved_at``, ``origine`` 
 ``donnees_anciennes`` (``is_stale``, day injected with ``today``). ``load_copy`` (only the real
 Benchmark agent gives one: the reader of ``tools.sector_copy``) is read when the source fails: real
 rows only, same checks, never cached; a class absent from the copy keeps the failure of the source.
+
+BEN-04 (D33): ``comparable_only`` (only the real Benchmark agent sets it, as ``load_copy``) keeps in
+``indicateurs`` the two margins only, the delays being defined differently at the INPI (TTC, 360 days);
+the default tool still returns the four indicators. A class absent from the source adds
+``classe_naf_absente`` to the failure. With a normalized balance sheet in the analysis, the result
+adds ``comparaisons``, the lines computed by the code (``agents.sector_comparison``).
 """
 
 from __future__ import annotations
@@ -55,6 +61,10 @@ GIVEN_CODE_ERROR = "code NAF imposé pour cette analyse : utilise exactement {co
 UNSPECIFIED_BAND = "tranche de CA non précisée (*)"  # meaning of "*" not verified: no interpretation
 MOST_REPRESENTED_NOTE = "tranche la plus représentée"
 DEFINITIONS = "marges en % du CA, délais en jours ; définitions INPI à vérifier (base HT ou TTC)"
+# BEN-04: definitions of the INPI read in its documentation (D33)
+COMPARABLE_DEFINITIONS = ("marges en % du CA ; délais clients et fournisseurs non comparés "
+                          "(INPI : bases TTC et 360 jours)")
+COMPARABLE_INDICATORS = ("marge_brute_pct", "marge_nette_pct")
 UNAVAILABLE_INSTRUCTION = (
     "Source sectorielle indisponible : n'enregistre aucune comparaison et dis-le dans ton résumé."
 )
@@ -192,9 +202,23 @@ def _choose(rows: list[dict], revenue: float | None) -> tuple[dict, str] | None:
     return best, f"{_band_text(best['band'])}, {MOST_REPRESENTED_NOTE}"
 
 
-def _unavailable(code: str, reason: str) -> dict:
+def _unavailable(code: str, reason: str, absent_class: str | None = None) -> dict:
     log.warning("benchmark_unavailable reason=%s", code)
-    return {"disponible": False, "motif": reason, "consigne": UNAVAILABLE_INSTRUCTION}
+    result = {"disponible": False, "motif": reason, "consigne": UNAVAILABLE_INSTRUCTION}
+    if absent_class is not None:   # BEN-04: read by the code for « Limites », never a source failure
+        result["classe_naf_absente"] = absent_class
+    return result
+
+
+def _comparisons(result: dict) -> list[dict] | None:
+    """BEN-04: lines computed by the code when the analysis has a normalized balance sheet."""
+    from agents.calculator_tool import current_balance_sheet, current_blocked
+    from agents.sector_comparison import compare, comparisons_for_model
+
+    balance_sheet = current_balance_sheet()
+    if balance_sheet is None:
+        return None
+    return comparisons_for_model(compare(result, balance_sheet, current_blocked()))
 
 
 # --- tools -------------------------------------------------------------------------------------
@@ -205,10 +229,11 @@ def make_lire_reference_secteur_tool(
     clock: Callable[[], float] = time.monotonic,
     today: Callable[[], date] = date.today,
     load_copy: Callable[[str], list[dict]] | None = None,
+    comparable_only: bool = False,
 ) -> Tool:
     """Build ``lire_reference_secteur``; ``fetch`` (the network), ``clock`` and ``today`` are replaced in
     the tests. ``load_copy`` (BEN-03): rows of the local copy of a class, read only when ``fetch`` fails;
-    None (default): no copy."""
+    None (default): no copy. ``comparable_only`` (BEN-04): the two margins only."""
     from agents.tools import Tool
 
     cache: dict[str, tuple[float, list[dict], str]] = {}
@@ -257,23 +282,30 @@ def make_lire_reference_secteur_tool(
         if chosen is None and failure is not None:
             return _unavailable(failure.code, failure.reason)
         if chosen is None:
-            return _unavailable("not_found", f"classe NAF {naf} absente des ratios INPI")
+            return _unavailable("not_found", f"classe NAF {naf} absente des ratios INPI", absent_class=naf)
         row, band = chosen
         if origin == ORIGIN_LOCAL_COPY:
             retrieved_at = row["retrieved_at"]
-        return {
+        indicators = row["indicators"]
+        if comparable_only:
+            indicators = {name: indicators[name] for name in COMPARABLE_INDICATORS}
+        result = {
             "disponible": True,
             "source": (f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, "
                        f"{band}, {row['cohort']} entreprises"),
             "code_naf_propose": code_naf,
             "mention_code": mention,
-            "definitions": DEFINITIONS,
-            "indicateurs": row["indicators"],
+            "definitions": COMPARABLE_DEFINITIONS if comparable_only else DEFINITIONS,
+            "indicateurs": indicators,
             "data_year": row["exercice"],
             "retrieved_at": retrieved_at,
             "origine": origin,
             "donnees_anciennes": is_stale(row["exercice"], today()),
         }
+        comparisons = _comparisons(result)
+        if comparisons is not None:
+            result["comparaisons"] = comparisons
+        return result
 
     return Tool(
         name="lire_reference_secteur",

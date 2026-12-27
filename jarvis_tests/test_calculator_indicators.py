@@ -421,7 +421,7 @@ def test_limit_for_an_unreported_unit_multiplier_says_so(partial, limit_validato
     limit = indicator_limit(compute(WORKING_CAPITAL, partial, "n"))
     assert_valid_limit(limit_validator, limit)
     assert limit["fields"] == list(REGISTRY[WORKING_CAPITAL].required_fields)
-    assert "unit_multiplier" in limit["text"]
+    assert "unité des montants" in limit["text"]
 
 
 @pytest.mark.unit

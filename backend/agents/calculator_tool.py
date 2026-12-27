@@ -66,6 +66,7 @@ from indicators.registry import (
 )
 from tools.calculator import Calculator
 
+from agents.limit_causes import INCONSISTENT, PERIOD_LABELS, plain_cause
 from agents.tools import Tool
 
 log = logging.getLogger(__name__)
@@ -77,7 +78,6 @@ ORIGIN_INDICATOR = "indicateur"
 ORIGIN_ADHOC = "adhoc"
 NOT_COMPUTABLE_STATUS = "non calculable"
 LIMIT_CODE = "indicator_not_computable"
-INCONSISTENT = "inconsistent"   # reason of an indicator that reads a line at fault (DAT-07)
 
 FREE_SOURCE = "outil calculer"
 INDICATOR_SOURCE = "outil calculer, bibliothèque d'indicateurs"
@@ -108,7 +108,6 @@ INDICATOR_PARAMETERS: dict = {
     "additionalProperties": False,   # exactly one of indicator_id and formule: checked by execute
 }
 
-_PERIOD_LABELS = {"n": "N", "n_minus_1": "N-1"}
 _CENT = Decimal("0.01")
 
 
@@ -257,9 +256,10 @@ def cash_effect_amount(indicator_id: str, balance_sheet: dict[str, Any], period:
     return cash_tied_up(revenue, days_before, days)
 
 
-def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str) -> dict[str, Any] | None:
+def cash_effect(indicator_id: str, balance_sheet: dict[str, Any], period: str,
+                blocked: Inputs | None = None) -> dict[str, Any] | None:
     """Block ``effet_tresorerie`` of ``calculer``; None when there is none or it is zero."""
-    amount = cash_effect_amount(indicator_id, balance_sheet, period)
+    amount = cash_effect_amount(indicator_id, balance_sheet, period, blocked)
     if amount is None or amount == 0:
         return None
     direction = CASH_TIED_UP if amount > 0 else CASH_RELEASED
@@ -356,41 +356,20 @@ def indicator_result(indicator_id: str, balance_sheet: dict[str, Any], period: s
 # --- limit indicator_not_computable (CTR-02 $defs/limit, rendered by DAT-09) ------------------
 
 
-def _cause_fr(reason: str) -> str:
-    """French cause of a ``not computable: …`` reason of indicators.base."""
-    cause = reason.removeprefix("not computable: ")
-    if cause.startswith("unit_multiplier not reported"):
-        status = cause.removeprefix("unit_multiplier not reported").strip()
-        return f"unité des montants (unit_multiplier) non lue dans le bilan {status}".strip()
-    if cause.endswith("document.currency"):
-        return "devise des montants (document.currency) non lue dans le bilan"
-    if cause.startswith("no previous year"):
-        return "pas d'exercice N-2 dans le bilan normalisé"
-    if cause.startswith("division by zero"):
-        return "division par zéro " + cause.removeprefix("division by zero").strip()
-    if cause.startswith("non-positive"):
-        return "capitaux propres négatifs : le ratio n'aurait pas de sens"
-    if cause.startswith(INCONSISTENT):
-        lines = cause.removeprefix(INCONSISTENT).strip()
-        return f"incohérence comptable du bilan normalisé sur {lines} (contrôles de cohérence)"
-    if cause.startswith("negative"):
-        return f"montant négatif non autorisé ({cause})"
-    return f"lignes du bilan manquantes ou ambiguës : {cause}"
-
-
 def indicator_limit(result: IndicatorResult) -> dict[str, Any]:
     """CTR-02 limit ``indicator_not_computable`` of a not computable indicator.
 
-    ``fields``: ``limit_fields`` (never empty, as the schema requires); ``text`` gives the real
-    cause. A computed indicator has no limit (ValueError).
+    ``fields``: ``limit_fields``, CTR-01 paths (never empty, as the schema requires); ``text`` gives
+    the real cause to the user, without any internal identifier (UX-10). A computed indicator has
+    no limit (ValueError).
     """
     if result.status == COMPUTED:
         raise ValueError(f"l'indicateur {result.indicator_id} est calculé : aucune limite")
     name = REGISTRY[result.indicator_id].name_fr
-    period = _PERIOD_LABELS[result.period]
+    period = PERIOD_LABELS[result.period]
     return {
         "code": LIMIT_CODE,
-        "text": f"{name} ({period}) non calculable : {_cause_fr(result.reason or '')}.",
+        "text": f"{name} ({period}) non calculable : {plain_cause(result.reason or '')}.",
         "indicator_id": result.indicator_id,
         "fields": limit_fields(result),
     }
