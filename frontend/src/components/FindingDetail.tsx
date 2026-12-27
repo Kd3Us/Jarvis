@@ -5,13 +5,18 @@
 //
 // Everything that comes from the backend is rendered as React text (escaped), in French (lang="fr");
 // the only markup not written by React is KaTeX's, built as DOM nodes (katexRender.ts).
+//
+// UX-10: after the origin badge, the detail of the DAT-04 indicator (interface text, current
+// language); the technical terms of the detail and of the assumptions open the glossary.
 
 import { useId, type ReactNode } from 'react'
+import { indicatorTexts } from '../i18n/indicators'
 import { useT } from '../i18n/useT'
 import { inputRow, hasFigure, unverifiedNumbers } from '../report/detail'
 import { sourceLine } from '../report/format'
 import type { ReportFinding } from '../report/model'
 import { Formula } from './Formula'
+import { GlossaryText } from './Glossary'
 
 function OriginBadge({ finding }: { finding: ReportFinding }) {
   const { t } = useT()
@@ -99,9 +104,16 @@ function Numbers({ finding }: { finding: ReportFinding }) {
 
 export function FindingDetail({ finding, open }: { finding: ReportFinding; open: boolean }) {
   const { t, lang } = useT()
+  const plain = indicatorTexts(finding.indicatorId, lang)
   return (
     <div className="finding-detail">
       <OriginBadge finding={finding} />
+
+      {plain && (
+        <p className="finding-detail__indicator">
+          <GlossaryText text={plain.detail} formsLang={lang} />
+        </p>
+      )}
 
       {finding.formula && (
         <dl className="finding__meta">
@@ -121,7 +133,9 @@ export function FindingDetail({ finding, open }: { finding: ReportFinding; open:
 
       {finding.assumptions.length > 0 && (
         <NamedList title={t.detail.assumptions}>
-          {finding.assumptions.map((assumption, i) => <li key={i} lang="fr">{assumption}</li>)}
+          {finding.assumptions.map((assumption, i) => (
+            <li key={i} lang="fr"><GlossaryText text={assumption} /></li>
+          ))}
         </NamedList>
       )}
 

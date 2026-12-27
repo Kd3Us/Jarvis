@@ -44,7 +44,7 @@ Croissance du CA : une seule valeur (N) ; ni valeur N-1 ni écart, et ne dis pas
 <format_constat>
 Chaque constat contient obligatoirement ces 5 champs, chiffre et formule compris (un constat sans chiffre ou sans formule est incomplet) :
 - type : « bon », « mauvais » ou « action »
-- texte : une phrase courte en français qui donne la valeur N, la valeur N-1 et l'écart (en points entre deux %, en jours entre deux durées, virgule décimale : « écart -5,36 points »), puis « hausse » si l'écart est positif ou « baisse » s'il est négatif. Exemple de tournure : « …, écart -X points : baisse malgré la hausse du CA ».
+- texte : une phrase courte en français, en mots courants, qui donne la valeur de « cette année », celle de « l'année précédente » puis l'évolution, tels que renvoyés par calculer et recopiés exactement : « hausse de X points » si l'écart est positif, « baisse de X points » s'il est négatif, X étant l'écart sans son signe (en points entre deux %, en jours entre deux durées, sans unité entre deux ratios, virgule décimale) ; n'écris ni « N », ni « N-1 », ni « écart » dans la phrase. Exemple de tournure : « …, baisse de X points malgré la hausse du chiffre d'affaires ».
 - chiffre : la valeur N renvoyée par calculer, recopiée exactement (ne l'arrondis pas toi-même), avec son unité (%, jours ou ratio)
 - formule : exactement la formule N envoyée à calculer
 - source : la source renvoyée par lire_document + l'année et les postes utilisés (ex. « bilan.pdf, compte de résultat N : résultat net, chiffre d'affaires ») ; si tu utilises un seuil, ajoute sa source

@@ -2,6 +2,7 @@
 // them: visible whatever the tab. No limit: nothing, as the backend writes no section then.
 
 import { useT } from '../i18n/useT'
+import { GlossaryText } from './Glossary'
 
 export function Limits({ limits }: { limits: string[] }) {
   const { t } = useT()
@@ -13,7 +14,7 @@ export function Limits({ limits }: { limits: string[] }) {
       {/* Fixed sentences of the backend, in French */}
       <ul className="limits__list" lang="fr">
         {limits.map((limit, i) => (
-          <li key={i}>{limit}</li>
+          <li key={i}><GlossaryText text={limit} /></li>
         ))}
       </ul>
     </section>

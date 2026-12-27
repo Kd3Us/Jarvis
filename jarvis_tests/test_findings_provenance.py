@@ -335,7 +335,7 @@ def test_the_screen_and_the_report_keep_the_v1_format(sheet):
     view = result_json(result)
     assert "findings" not in view and "contract_version" not in view
     [row] = [row for group in view["groups"] for row in group["findings"]]
-    assert set(row) == {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive"}
+    assert set(row) == {"texte", "source", "source_affichee", "chiffre", "formule", "agent", "fictive", "indicator_id"}
     assert "origin" not in build_report_markdown(result)
 
 

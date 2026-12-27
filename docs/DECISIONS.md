@@ -37,6 +37,7 @@ French, as in the code.
 | D31 | NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document |
 | D32 | Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside |
 | D34 | Demo company aligned with the persona: Sorvenac Distribution, NAF 46.39B typed, tests adapted to the new data |
+| D35 | Plain language: indicator texts and glossary in the screen dictionary, optional `indicator_id` in v1, plain assumptions, finding sentences and limits |
 
 ---
 
@@ -700,7 +701,7 @@ French, as in the code.
     `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
     no route serves CTR-02 (the v1 screen, report and saved `findings` entries are unchanged);
   - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
-    anomaly of `extraction.validation`, text = the « Incohérence du bilan normalisé : … »
+    anomaly of `extraction.validation`, text = the « Incohérence du bilan : … »
     sentence, `fields` = the CTR-01 line of the check, no cap of 5. Kept in
     `AnalysisResult.limits` before the `indicator_not_computable` limits;
   - **saved file**: a `ctr02` block (`findings` aligned by position, `limits`), format version 1
@@ -1353,3 +1354,65 @@ French, as in the code.
   fixture path only: `test_balance_sheet_schema.py`, `test_balance_extraction.py`, `extraction_fakes.py`.
 - **Limit**: the figures are invented and only plausible; the agent may propose another code than 46.39B
   when nothing is typed (46.39A, 46.3x); the backup analysis of `docs/DEMO.md` must be redone.
+
+## D35. Plain language: indicator texts and glossary in the screen dictionary, optional `indicator_id` in v1, plain assumptions, finding sentences and limits
+
+- **Context**: UX-10 (P0). The report must be readable by a manager with a financial literacy of 2 out
+  of 5. The cards opened on the model's sentence (« valeur N, valeur N-1, écart -X points »), the
+  assumptions cited « CTR-01 » and « unit_multiplier », the limits showed raw paths, and no technical
+  term was explained.
+- **Where the texts live**: in the French / English dictionary of the screen, by `indicator_id`
+  (`frontend/src/i18n/indicators.ts`): `label` and `explanation` on the card (everyday words, no
+  glossary term, one sentence, no threshold nor judgment), `detail` in the UX-03 panel (accounting
+  terms, TTC / HT). They say nothing the registry formulas and assumptions do not say; receivables
+  and payables are never a payment delay. The backend keeps writing French only.
+- **v1 contract**: the screen served by the API (v1) did not know the indicator of a finding. Choice
+  (with the user): an optional `indicator_id` (id or `null`) added after the seven v1 fields, which
+  do not change (`backend/api.py`, `docs/API_CONTRACT.md`). The rows of `analysis_view` (Streamlit,
+  chat) are not touched. An older API or saved file without it gives `null`: no plain text, the card
+  as before.
+- **Registry guard**: `tests/unit/indicator-texts.test.ts` reads `backend/indicators/registry.py` as
+  text and requires the three texts in both languages for each `indicator_id="…"`;
+  `test_indicator_ids_readable.py` checks that this reading finds exactly `REGISTRY`.
+- **Glossary**: 27 terms (`src/report/glossary.ts` finds them, `src/i18n/glossary.ts` defines them).
+  A term is a `<button aria-expanded aria-controls>` whose text is the term alone; click, tap, Enter or
+  Space shows the definition right after it, Escape or a second activation hides it, the focus stays.
+  Not the `popover` API (jsdom does not run it). Found in the finding sentence (with the DAT-08 marks),
+  the detail, the assumptions, « Limites » and the summary (not its titles); first occurrence per text
+  only. The 44 px touch target is an absolute `::after`: the spacing of the lines does not change. On a
+  phone these targets cover a part of the lines above and below: a `::before` over the text of a term
+  keeps a tap on it for that term (at 390 px, 76 of 840 taps opened a neighbour without it, none with
+  it). A button is one box: a term is never cut at the end of a line, so a sentence can take one more
+  line. Two keyboard tests of UX-03 now accept glossary buttons between the panel labels (with the
+  user's agreement).
+- **Assumptions**: « CTR-01 » becomes « les données lues dans le bilan », « unit_multiplier » becomes
+  « l'unité des montants indiquée dans le bilan », same meaning (`test_assumptions_plain_words.py`).
+  The receivables assumptions had no internal id: `analysis_v2.json` stays unchanged.
+- **Finding sentence**: in both Bilan prompts, only the « texte : » instruction changes: « cette
+  année », « l'année précédente », « hausse de X points » / « baisse de X points », X being the gap of
+  calculer without its sign; same numbers, same classification rules. DAT-08 compares numbers in
+  absolute value and reads « points » as a gap between two percentages: these sentences stay sourced
+  (checked on the complete fixture). The two tests that expected the former example follow the new one
+  (`test_report_quality.py`, `test_last_turn_and_language.py`, with the user's agreement).
+- **« Limites »**: the text of a limit cites no internal identifier: neither `unit_multiplier`,
+  `document.currency`, « CTR-01 » nor a path such as `balance_sheet.assets.inventories`. Each of the 37
+  lines has an everyday French name (`LINE_NAMES_FR` in `backend/indicators/balance_sheet.py`;
+  `LINE_ITEMS` is read from that table, so a line cannot exist without a name), made of the words
+  printed on a balance sheet so that the manager finds the line. Not the `FIELD_HINTS` of the
+  extraction, which are part of a prompt. Rewritten: the cause of « non calculable », the messages
+  `NEGATIVE_AMOUNT`, `NON_FINITE_AMOUNT` and the net income note of `extraction/validation.py`,
+  `BALANCE_SHEET_INVALID_LINE`. « bilan normalisé » becomes « bilan » in the four fixed sentences
+  that had it (`INCONSISTENCY_PREFIX`, `CHECK_WARNING_PREFIX`, `INDICATORS_UNIT_LINE`,
+  `more_inconsistencies_line`).
+- **Limits, what does not change**: `fields` keeps the CTR-01 paths; the `motif` of
+  `calculer` and the refusal of `enregistrer_constats` keep their wording. That refusal was cut out of
+  the text of the limit: the two wordings are now separate (`plain_cause` and `technical_cause`,
+  `backend/agents/limit_causes.py`) and compared case by case in `test_limits_plain_words.py`, which
+  also checks the 37 lines and every field of `document`. A reason without a plain wording is logged
+  and shown as « donnée du bilan non utilisable ». `test_limit_for_an_unreported_unit_multiplier_says_so`
+  now expects « unité des montants » (with the user's agreement).
+- **Limit**: the finding sentence is still written by the model (the prompt asks, nothing forces it);
+  the source of a computed finding still says « bilan.pdf, bilan normalisé : … »; the messages of
+  `validate` that no screen shows (`SCHEMA_INVALID`, `IDENTITY_UNVERIFIABLE`,
+  `UNIT_MULTIPLIER_NOT_REPORTED`) keep the technical names; an analysis saved before this change
+  keeps its former limits; the Markdown export and the chat are not covered by the glossary.

@@ -39,9 +39,12 @@ SHORT_TERM_LATEX = (r"\text{Découverts}_{N} + \text{Dettes fournisseurs}_{N}"
                     r" + \text{Dettes fiscales et sociales}_{N} + \text{Autres dettes}_{N}")
 
 # Hypothèses partagées
-CONSUMED_PURCHASES = ("Achats consommés de marchandises : ils intègrent la variation de stock, que "
-                      "CTR-01 ne donne pas séparément ; ce ne sont donc pas les achats facturés.")
-LOANS_LONG_TERM = "Emprunts bancaires supposés à plus d'un an : CTR-01 ne donne pas les échéances."
+# UX-10 : les hypothèses sont lues par le dirigeant (panneau UX-03) : aucun identifiant interne
+CONSUMED_PURCHASES = ("Achats consommés de marchandises : ils intègrent la variation de stock, que les "
+                      "données lues dans le bilan ne donnent pas séparément ; ce ne sont donc pas les "
+                      "achats facturés.")
+LOANS_LONG_TERM = ("Emprunts bancaires supposés à plus d'un an : les données lues dans le bilan ne "
+                   "donnent pas leurs échéances.")
 SHORT_TERM_DEBTS = ("Dettes à court terme : découverts, dettes fournisseurs, dettes fiscales et "
                     "sociales et autres dettes, supposées à moins d'un an.")
 # DAT-06 : l'indicateur des créances est un agrégat ; son explication vient en tête des hypothèses
@@ -161,7 +164,8 @@ INDICATORS = (
         assumptions=(("Fonds de roulement par le haut du bilan : capitaux propres et emprunts "
                      "bancaires, moins l'actif immobilisé net."),
                      LOANS_LONG_TERM,
-                     "Montant en unités monétaires : valeur imprimée multipliée par unit_multiplier."),
+                     ("Montant en unités monétaires : valeur imprimée multipliée par l'unité des "
+                      "montants indiquée dans le bilan.")),
         formula=_working_capital),
     Indicator(
         indicator_id="solvency.financial_debt_to_equity",
@@ -206,8 +210,9 @@ INDICATORS = (
                      "pas la même base."),
                      "Dettes fournisseurs au solde de clôture, non moyennées sur l'exercice.",
                      ("Achats = achats consommés de marchandises plus autres achats et charges "
-                     "externes ; les achats consommés intègrent la variation de stock, que CTR-01 "
-                     "ne donne pas séparément : ce ne sont donc pas les achats facturés.")),
+                     "externes ; les achats consommés intègrent la variation de stock, que les données "
+                     "lues dans le bilan ne donnent pas séparément : ce ne sont donc pas les achats "
+                     "facturés.")),
         formula=_payables_days),
     Indicator(
         indicator_id="efficiency.inventory_days",

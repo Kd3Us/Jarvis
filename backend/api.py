@@ -52,7 +52,7 @@ from agents.chat import (
 )
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
-from agents.findings import FICTITIOUS_SOURCE_PREFIX
+from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
 from agents.naf_choice import InvalidNafCode, validate_naf_code
 from agents.orchestrator import AnalysisResult
 from agents.report import REPORT_FILE_NAME, build_report_markdown
@@ -226,7 +226,8 @@ def voice_provider_error(exc: Exception) -> ApiError:
 # --- JSON views -------------------------------------------------------------------------------
 
 
-def _finding_json(row: dict) -> dict[str, Any]:
+def _finding_json(row: dict, finding: Finding) -> dict[str, Any]:
+    """One v1 finding. UX-10: ``indicator_id`` (id or null) lets the screen show its plain texts."""
     source = row["Source"]
     return {
         "texte": row["Constat"],
@@ -236,7 +237,14 @@ def _finding_json(row: dict) -> dict[str, Any]:
         "formule": row["Formule"] or None,
         "agent": row["Agent"],
         "fictive": row["Données"] == FICTITIOUS_LABEL,
+        "indicator_id": finding.indicator_id or None,
     }
+
+
+def _group_json(result: AnalysisResult, finding_type: str, rows: list[dict]) -> list[dict[str, Any]]:
+    """The rows of one group, with the findings they come from (same filter, same order)."""
+    findings = [f for f in result.findings if f.type == finding_type]
+    return [_finding_json(row, finding) for row, finding in zip(rows, findings, strict=True)]
 
 
 def _saved_notice(result: AnalysisResult) -> str | None:
@@ -257,7 +265,7 @@ def result_json(result: AnalysisResult) -> dict[str, Any]:
         "fictitious_notice": fictitious_notice(result),
         "answer": answer_text(result),
         "groups": [
-            {"type": finding_type, "title": title, "findings": [_finding_json(row) for row in rows]}
+            {"type": finding_type, "title": title, "findings": _group_json(result, finding_type, rows)}
             for (finding_type, _), (title, rows) in zip(FINDING_GROUPS, grouped_findings(result), strict=True)
         ],
         "pending": [

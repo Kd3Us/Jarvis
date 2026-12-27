@@ -40,7 +40,7 @@
 <format_constat>
 Chaque constat contient uniquement :
 - type : « bon », « mauvais » ou « action »
-- texte : une phrase courte en français qui donne la valeur N, la valeur N-1 et l'écart tels que renvoyés par calculer (en points entre deux %, en jours entre deux durées, virgule décimale), puis « hausse » si l'écart est positif ou « baisse » s'il est négatif
+- texte : une phrase courte en français, en mots courants, qui donne la valeur de « cette année », celle de « l'année précédente » puis l'évolution, tels que renvoyés par calculer et recopiés exactement : « hausse de X points » si l'écart est positif, « baisse de X points » s'il est négatif, X étant l'écart sans son signe (en points entre deux %, en jours entre deux durées, sans unité entre deux ratios, virgule décimale) ; n'écris ni « N », ni « N-1 », ni « écart » dans la phrase
 - indicator_id : l'indicateur du constat (obligatoire pour « bon » et « mauvais » ; pour « action », celui du constat mauvais auquel elle répond)
 - period : n (par défaut) ou n_minus_1
 Le code ajoute la valeur, la formule, les entrées, les hypothèses et la source.
