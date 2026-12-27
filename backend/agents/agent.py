@@ -55,6 +55,7 @@ __all__ = [
     "Agent",
     "RunState",
     "approve",
+    "evidence_tool",
     "reject",
     "set_outcome",
 ]
@@ -76,6 +77,9 @@ class RunState:
     every run of every agent (codes and numbers only, ``agents.completion.AgentRun``).
     ``sector_readings`` (BEN-03): agent name -> its last successful ``lire_reference_secteur``
     reading (``agents.sector_date``): the end of source of its findings and the « Limites ».
+    ``sector_outputs`` (BEN-04): agent name -> that successful result as returned (the comparison lines of
+    the code are computed from it); ``sector_missing``: agent name -> NAF class absent from the ratios,
+    when its last reading said so (cleared by a later successful reading).
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -91,6 +95,8 @@ class RunState:
     retries: dict[str, int] = field(default_factory=dict)
     agent_runs: list[AgentRun] = field(default_factory=list)
     sector_readings: dict[str, SectorReading] = field(default_factory=dict)
+    sector_outputs: dict[str, dict] = field(default_factory=dict)
+    sector_missing: dict[str, str] = field(default_factory=dict)
 
 
 FICTITIOUS_REFUSAL = (
@@ -179,13 +185,16 @@ class _EvidenceTool(Tool):
     """
 
     def __init__(self, inner: Tool, register: list[Evidence],
-                 readings: dict[str, SectorReading] | None = None, agent: str = "") -> None:
+                 readings: dict[str, SectorReading] | None = None, agent: str = "",
+                 outputs: dict[str, dict] | None = None, missing: dict[str, str] | None = None) -> None:
         super().__init__(name=inner.name, description=inner.description, parameters=inner.parameters,
                          requires_confirmation=inner.requires_confirmation)
         self.inner = inner
         self.register = register
         self.readings = readings
         self.agent = agent
+        self.outputs = outputs
+        self.missing = missing
 
     def schema(self) -> dict:
         return self.inner.schema()
@@ -197,7 +206,27 @@ class _EvidenceTool(Tool):
             reading = reading_from_result(output)        # BEN-03: a failure keeps the previous reading
             if reading is not None:
                 self.readings[self.agent] = reading
+            self._remember_sector(output, reading is not None)
         return output
+
+    def _remember_sector(self, output: Any, succeeded: bool) -> None:
+        """BEN-04: the successful result itself, or the NAF class absent from the ratios."""
+        if succeeded:
+            if self.outputs is not None:
+                self.outputs[self.agent] = output
+            if self.missing is not None:
+                self.missing.pop(self.agent, None)
+            return
+        absent = output.get("classe_naf_absente") if isinstance(output, dict) else None
+        if self.missing is not None and isinstance(absent, str):
+            self.missing[self.agent] = absent
+
+
+def evidence_tool(tool: Tool, state: RunState, agent: str) -> Tool:
+    """``tool`` feeding the evidence register and the sector state of ``agent``, as in a run (BEN-04:
+    the sector reading done by the code before the model)."""
+    return _EvidenceTool(tool, state.evidence.setdefault(agent, []), state.sector_readings, agent,
+                         state.sector_outputs, state.sector_missing)
 
 
 class Agent:
@@ -271,7 +300,8 @@ class Agent:
             tool = self.registry.get(tool_name)
             # only tools that read numbers, never one awaiting a human decision
             if tool_name in EVIDENCE_TOOLS and not tool.requires_confirmation:
-                tool = _EvidenceTool(tool, register, state.sector_readings, self.name)
+                tool = _EvidenceTool(tool, register, state.sector_readings, self.name,
+                                     state.sector_outputs, state.sector_missing)
             registry.register(tool)
         if self.record_findings:
             registry.register(_findings_tool(state, self.name, self.fictitious_data,

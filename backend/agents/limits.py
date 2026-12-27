@@ -20,6 +20,9 @@ DAT-09: every ``error`` inconsistency is also a CTR-02 limit ``balance_sheet_inc
 BEN-03 (D32): from the sector reading kept by the code (``sector_reading``, never the source written
 by the model), when the Benchmark recorded a finding: the local copy used, then data more than
 2 years before the year of the analysis. Each sentence is also a CTR-02 limit (``sector_limits``).
+
+BEN-04 (D33): a NAF class absent from the INPI ratios (``RunState.sector_missing``, never a source
+failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``.
 """
 
 from __future__ import annotations
@@ -61,6 +64,9 @@ SECTOR_COPY_LINE = ("Source sectorielle indisponible : ratios lus dans la copie 
                     "(données réelles de data.economie.gouv.fr).")
 SECTOR_STALE_CODE = "sector_data_stale"
 SECTOR_COPY_CODE = "sector_local_copy"
+# BEN-04
+SECTOR_CLASS_MISSING_LINE = "Comparaison sectorielle non réalisée : classe NAF {naf} absente des ratios INPI."
+SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
 
 BALANCE_SHEET_INVALID_LINE = ("Bilan normalisé non conforme au schéma CTR-01 : il n'a pas été utilisé, "
                               "aucun indicateur n'a été calculé par le code.")
@@ -78,6 +84,7 @@ LIMIT_CODES: tuple[str, ...] = (
     "sector_year", "fictitious_data", NOT_COMPUTABLE_CODE, INCONSISTENCY_CODE,
     *NAF_LIMIT_CODES,   # BEN-01, added at the end
     SECTOR_STALE_CODE, SECTOR_COPY_CODE,   # BEN-03, added at the end
+    SECTOR_CLASS_MISSING_CODE,             # BEN-04, added at the end
 )
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
@@ -142,6 +149,8 @@ class AnalysisLimits:
     naf_lines: list[str] = field(default_factory=list)
     # BEN-03: last successful sector reading of the Benchmark (RunState.sector_readings)
     sector_reading: SectorReading | None = None
+    # BEN-04: NAF class of the Benchmark absent from the INPI ratios (RunState.sector_missing)
+    sector_class_missing: str | None = None
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -163,6 +172,14 @@ def sector_limits(reading: SectorReading | None) -> list[dict[str, str]]:
     if reading.stale:
         found.append({"code": SECTOR_STALE_CODE, "text": SECTOR_STALE_LINE.format(year=reading.data_year)})
     return found
+
+
+def class_missing_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
+    """CTR-02 limit of a NAF class absent from the INPI ratios (BEN-04)."""
+    if not limits.sector_class_missing:
+        return []
+    return [{"code": SECTOR_CLASS_MISSING_CODE,
+             "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)}]
 
 
 def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
@@ -190,6 +207,7 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
     sentences.extend(limits.naf_lines)
     if benchmark and limits.naf_origin == ORIGIN_AGENT:
         sentences.append(NAF_LINE)
+    sentences += [limit["text"] for limit in class_missing_limits(limits)]
     years = _sector_years(benchmark)
     if years:
         sentences.append(SECTOR_YEAR_LINE.format(years=", ".join(years)))
@@ -249,6 +267,8 @@ __all__ = [
     "NOT_COMPUTABLE_CODE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
+    "SECTOR_CLASS_MISSING_CODE",
+    "SECTOR_CLASS_MISSING_LINE",
     "SECTOR_COPY_CODE",
     "SECTOR_COPY_LINE",
     "SECTOR_STALE_CODE",
@@ -258,6 +278,7 @@ __all__ = [
     "AnalysisLimits",
     "add_limits",
     "analysis_sector_limits",
+    "class_missing_limits",
     "drop_model_limits",
     "fictitious_line",
     "inconsistency_limit",
