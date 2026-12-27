@@ -33,6 +33,7 @@ French, as in the code.
 | D26 | Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency |
 | D27 | Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom) |
 | D28 | Execution journal: summarized arguments, attempt and error code |
+| D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
 
 ---
 
@@ -972,3 +973,42 @@ French, as in the code.
   default); an extra `arguments_summary` field next to the raw arguments (the raw text would still be
   served and saved); keeping the document name when it matches an uploaded document (a summary that
   needs context).
+
+## D29. Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub
+
+- **Context** (CTR-04): the voice backend (VOI-01, VOI-03) and the voice screen (VOI-02, VOI-05,
+  VOI-06) must be built separately. The v0.1 draft planned a multipart `/api/transcribe` and a
+  reserved `/api/speech`; neither was implemented. The models are chosen (D18: Whisper for
+  dictation, Kokoro voice `ff_siwis` for speech), no provider is plugged in.
+- **Choice**:
+  - `POST /api/voice/transcribe` takes the **raw audio body**, like the PDF (D7, D11): multipart
+    would spool it to disk and needs `python-multipart`, not in `requirements.txt`. Types `audio/wav`,
+    `audio/webm`, `audio/ogg`, `audio/mp4`, compared without their parameters (`;codecs=opus`);
+    first bytes checked against the declared type; 10 MB and 60 s at most; language `fr` only
+    (VOI-01 forces French).
+  - The WAV duration is computed from the bytes really received after the `data` chunk header,
+    never from the size the header announces: a header announcing 1 s for 61 s of data is refused,
+    a header announcing 61 s for 1 s of data is measured at 1 s.
+  - `POST /api/voice/speak` answers JSON with the audio in base64, so the screen gets the audio and
+    the per-sentence `timings` in one answer. Text 1 to 5 000 characters, body 32 KB at most
+    (5 000 accented characters or emojis exceed 16 KB in UTF-8). Voice and format restricted to the
+    configured voice and `wav`.
+  - `VOICE_STUB=1` (exactly) serves a fixed transcription and a 0.6 s WAV generated in memory,
+    with `stub: true` in the body. Otherwise the injected `voice_provider_factory`; without one,
+    `501 not_implemented` before the body is read: never a fake transcription.
+  - Provider errors use the chat mapping (`translate()`): 429 `rate_limited`, 504 `timeout`,
+    503 `provider_unavailable`, 502 `provider_error`; plus `422 audio_too_long`.
+  - `spoken` (boolean) on `POST /api/analysis/chat`, only returned; the prompt variant is VOI-04.
+- **Guaranteed by the code (tested, `test_api_voice.py`)**: 501 without stub, even for an audio
+  over 10 MB; stub never bypassed by an injected provider; lying types refused before any provider
+  call; both lying WAV headers; no audio, transcription, text or base64 in the logs, even when the
+  provider error message echoes the text; one log line per call with its status, refused calls
+  (413, 415, 422, 501) included, without any value sent by the client; nothing written in the
+  temporary folder.
+- **Limit**: the duration of WebM, Ogg and MP4 is not measured by the stub (no parser without a new
+  dependency): VOI-01 checks it from the provider. One `speak` call takes 5 000 characters: the
+  screen splits longer answers (VOI-05). VOI-06 needs a streamed chat, which does not exist yet.
+  Timings per word depend on the provider (not verified for Kokoro on Together).
+- **Alternatives rejected**: multipart (disk, new dependency); binary speech answer with metadata
+  in headers (timings in a header, two reads for the screen); trusting the WAV header (it can lie);
+  a fake transcription when the stub is off (the screen could send it to the chat as real).
