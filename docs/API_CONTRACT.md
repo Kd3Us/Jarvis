@@ -293,7 +293,8 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   "report_available": false,
   "can_save": true,
   "trace": [{"number": 1, "agent": "bilan", "event": "ok", "tool": "lire_document",
-             "arguments": "{\"nom\": \"bilan.pdf\", \"partie\": 1}", "duration_ms": 1}],
+             "arguments": "{\"nom\": \"masqué (9 caractères)\", \"partie\": 1}", "duration_ms": 1,
+             "attempt": 1, "error_code": null}],
   "trace_problems": [],
   "llm_calls": 21,
   "total_tokens": 82000,
@@ -339,6 +340,25 @@ Example (values shortened; field names and types are those of `backend/api.py`):
 - `saved_notice`: the « Analyse enregistrée le … » line, shown as a banner; `answer`
   never contains it.
 - `pending[].arguments` and `trace[].arguments` are JSON text cut at 300 characters.
+  `pending[].arguments` are the raw arguments (the action runs with them once approved).
+- Execution journal (QUA-01, `backend/agents/journal.py`): `trace[].arguments` is a summary, never
+  the raw arguments, also in the saved file and in Streamlit. Allowlist per tool: values of a closed
+  list (`table`, `indicator_id`, `period`, `format`), bounded integers (`partie`, `nombre`), the NAF
+  code; free text as « masqué (N caractères) » (`mission`, `formule`, `requete`, `client`, `cle`,
+  `titre`, `nom`), « masqué » for another value (`chiffre_affaires_euros`), « N éléments » for
+  `colonnes`; `constats` as `{"nombre", "types", "indicateurs"}`, never their text, source, figure
+  or formula. A tool absent from the table shows no argument; an argument absent from the table only
+  counts in `arguments_non_prevus`. A tool unknown to the registry is written `inconnu` (also in the
+  logs). An analysis saved before QUA-01 is summarized again at load, and its failed steps on a tool
+  absent from the table are written `inconnu`.
+- `trace[].attempt` (integer ≥ 1): rank of the call of this tool by this agent since its last
+  success. A decision (`approuvée`, `rejetée`, or an `erreur` after approval) has the attempt of its
+  `en attente` step; after `approuvée` or `rejetée` the next call starts again at 1.
+- `trace[].error_code`: `null` without error, else `TOOL_UNKNOWN`, `ARGUMENTS_UNREADABLE`,
+  `ARGUMENTS_INVALID`, `FINAL_MODE_BLOCKED`, `CALL_LIMIT`, `REPEATED_CALL`, `TOOL_EXCEPTION`, the
+  `ErrorCode` of a specialist whose provider failed (`RATE_LIMIT`, `PROVIDER_TIMEOUT`, …), or
+  `NOT_RECORDED` for an `erreur` / `bloqué` step of an analysis saved before QUA-01. Never the
+  exception message. Tested in `jarvis_tests/test_execution_journal.py`.
 - `pending[].status`: `en attente`, `approuvée`, `rejetée`. `trace[].event`: `ok`,
   `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
 

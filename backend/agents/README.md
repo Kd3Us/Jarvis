@@ -9,6 +9,7 @@ the results back until the model answers without calling a tool.
 | `findings.py` | `Finding` (one finding) and `FINDINGS_SCHEMA` (`{"constats": [...]}`) |
 | `tools.py` | `Tool`, `ToolRegistry`, minimal JSON Schema validation of arguments |
 | `loop.py` | `AgentLoop` (the engine), `AgentResult`, `TraceStep`, `PendingAction`, final mode |
+| `journal.py` | Execution journal (QUA-01): allowlist summary of the trace arguments, `inconnu` for an unknown tool, error codes, `attempts` |
 | `request_budget.py` | Request forecast (prompt + `max_tokens`), truncation of old tool results |
 | `agent.py` | `Agent`, `RunState`, `approve`, `reject`, reserved tool `enregistrer_constats` |
 | `orchestrator.py` | `AgentTool` (agent seen as a tool), orchestrator, `run_analysis` (entry point) |
@@ -119,7 +120,8 @@ state = RunState()                      # shared by all agents of one analysis
 answer = agent.run("Analyse le bilan déposé.", state)
 
 state.findings   # list[Finding], each with .agent == "bilan"
-state.trace      # list[TraceStep]: agent, event, tool, arguments, duration_ms
+state.trace      # list[TraceStep]: agent, event, tool, arguments (journal summary, never raw:
+                 # agents/journal.py), duration_ms, error_code (QUA-01)
 state.pending    # list[PendingAction] waiting for a human decision
 state.usage      # Usage: tokens of every model call (prompt + completion)
 state.llm_calls  # number of model calls

@@ -12,6 +12,11 @@ is never saved: it is deduced again from the fields when the file is loaded. A f
 block (saved before DAT-09) loads with every finding ``ai`` and no structured limit; a block
 that does not hold together is refused like any invalid file.
 
+QUA-01: the trace steps keep their ``error_code``. At load, every step is summarized again
+(``agents.journal.loaded_step``): an old file loses the raw arguments it kept, and a failed step
+on a tool absent from the journal table is written « inconnu ». Saved after QUA-01, a file has an
+``error_code`` key that an older version of the code refuses (accepted, QUA-01).
+
 DAT-08: each finding of the block also keeps ``sources`` and ``text_numbers`` (the register of
 evidence does not exist any more at load time, they are never recomputed). A block saved before
 DAT-08 (without these two keys) still loads: ``agents.findings_v2`` derives them.
@@ -29,6 +34,7 @@ from providers.base import Usage
 from agents.agent import RunState
 from agents.documents import DocumentInfo
 from agents.findings import V1_FIELDS, Finding
+from agents.journal import loaded_step
 from agents.limits import LIMIT_CODES, NOT_COMPUTABLE_CODE
 from agents.loop import STATUS_PENDING, PendingAction, TraceStep
 from agents.orchestrator import AnalysisResult
@@ -206,7 +212,8 @@ def loads_analysis(text: str, specialists: list[dict] | None = None) -> Analysis
         findings, limits = _findings_and_limits(data)
         state = RunState(
             findings=findings,
-            trace=[TraceStep(**item) for item in data["trace"]],
+            # QUA-01: summarized again (files saved before it kept the raw arguments)
+            trace=[loaded_step(TraceStep(**item)) for item in data["trace"]],
             # A human decision is never loaded: approved or rejected, the action is pending again
             # (the file is plain JSON, anyone can write « approuvée » in it)
             pending=[

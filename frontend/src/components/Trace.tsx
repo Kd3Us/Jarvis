@@ -5,6 +5,8 @@ import type { AnyResult } from '../types'
 // Event values sent by the API (French): used as keys, and shown as they are with lang="fr"
 const PROBLEM_EVENTS = new Set(['erreur', 'bloqué'])
 const WAITING_EVENTS = new Set(['en attente'])
+// QUA-01: a step without attempt or error code (v2 fixture, older API, no error)
+const NONE = '—'
 
 function eventClass(event: string): string {
   if (PROBLEM_EVENTS.has(event)) return 'event event--bad'
@@ -14,7 +16,8 @@ function eventClass(event: string): string {
 
 // « Technical details », shown only with ?debug=1 (Results.tsx), closed by default (a native
 // <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
-// even those the agents got past.
+// even those the agents got past. QUA-01: each step also shows its attempt (rank since the last
+// success of its tool) and its error code; the parameters are the journal summary sent by the API.
 // Only the trace fields, the same in a v1 and a v2 result
 export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_problems' | 'llm_calls' | 'total_tokens'> }) {
   const { t } = useT()
@@ -61,6 +64,8 @@ export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_pro
                   <th scope="col">{columns.tool}</th>
                   <th scope="col">{columns.event}</th>
                   <th scope="col">{columns.parameters}</th>
+                  <th scope="col" className="num">{columns.attempt}</th>
+                  <th scope="col">{columns.errorCode}</th>
                   <th scope="col" className="num">{columns.duration}</th>
                 </tr>
               </thead>
@@ -74,6 +79,8 @@ export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_pro
                       <td className="mono">{step.tool}</td>
                       <td><span className={eventClass(step.event)} lang="fr">{step.event}</span></td>
                       <td className="trace__args" lang={args.fromServer ? 'fr' : undefined}>{args.text}</td>
+                      <td className="num">{step.attempt === undefined ? NONE : numbers.format(step.attempt)}</td>
+                      <td className="mono">{step.error_code ?? NONE}</td>
                       <td className="num">{numbers.format(step.duration_ms)} ms</td>
                     </tr>
                   )

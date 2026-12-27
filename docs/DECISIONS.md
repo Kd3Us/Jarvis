@@ -32,6 +32,7 @@ French, as in the code.
 | D25 | Receivables days named as an aggregate, cash effect computed by the code |
 | D26 | Report in tabs over one display model (v1 and v2), v2 fixture in development only, frontend tests without dependency |
 | D27 | Detail panel of a finding: KaTeX on demand, numbers without source marked, component tests (Vitest, jsdom) |
+| D28 | Execution journal: summarized arguments, attempt and error code |
 | D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
 
 ---
@@ -928,6 +929,50 @@ French, as in the code.
 - **Alternatives rejected**: a side panel or a dialog (focus management to write, harder at 360 px);
   `react-dom/server` without test dependency (no keyboard nor focus test); `katex.renderToString` with
   `dangerouslySetInnerHTML` (an HTML string injected); `output: 'mathml'` (lighter, less faithful).
+
+## D28. Execution journal: summarized arguments, attempt and error code
+
+- **Context**: ticket QUA-01 (P0), make every execution explainable without raw document content.
+  The trace kept a copy of the arguments written by the model: finding texts (client names, figures),
+  missions, RAG queries, the `cle` of `lire_table`, formulas with the amounts of the balance sheet,
+  even for an unknown tool or invalid arguments. They were served by the API (300 characters) and
+  saved whole in the analysis file. No error code, no attempt count.
+- **Choice** ([journal.py](../backend/agents/journal.py)):
+  - **summary by allowlist, when the step is written** (`agents/loop.py`, `agents/agent.py`):
+    `TraceStep.arguments` holds the summary, so no raw value reaches the API, the saved file nor
+    Streamlit. A table names, per real tool, the arguments that may be shown and how; anything else is
+    masked; an unknown argument shows only the count `arguments_non_prevus`, not its name. The summary
+    is idempotent: it is applied again when a saved analysis is loaded (old files). The arguments of
+    the pending actions stay raw: they are executed once approved;
+  - **unknown tool**: written `inconnu` in the trace and in the logs (`tool_call tool=inconnu`); the
+    message sent back to the model keeps the name it wrote. At load, a failed step on a tool absent from
+    the table is written `inconnu`; a success keeps its name, even of a removed tool;
+  - **`error_code`**: written with the step (the cause is lost afterwards), closed list, never the
+    exception message; `NOT_RECORDED` in the API for a failed step saved before QUA-01;
+  - **`attempt`**: rank of the call of one tool by one agent since its last success, computed from the
+    ordered trace (old files included); a human decision belongs to the attempt of its « en attente »
+    step;
+  - served in the existing `trace` of the API (`attempt`, `error_code`), shown in « Détails
+    techniques » (`?debug=1`, columns « Tentative », « Code erreur »).
+- **Accepted consequence**: a file saved after QUA-01 has an `error_code` key per step, refused by an
+  older version of the code (the format stays version 1).
+- **What QUA-02 (success criteria, resume) can read**: `error_code` to tell a retryable failure
+  (`RATE_LIMIT`, `PROVIDER_TIMEOUT`) from one the model must correct (`ARGUMENTS_INVALID`); `attempt`
+  to bound the retries; `number`, `agent`, `tool` to find where to resume. Not in the journal yet: the
+  end of each agent run (`stop_reason`, `complete`), an id per agent run, the number of findings of a
+  step. The fields are additive: QUA-02 can add them without breaking the contract.
+- **Guaranteed by the code (tested, written first: `jarvis_tests/test_execution_journal.py`,
+  `frontend/tests/components/trace-journal.test.tsx`)**: each rule and its idempotence; every real
+  tool has rules naming only declared arguments; a witness phrase put in every argument of every real
+  tool, in an unknown argument and in an unknown tool name never reaches the trace, the API, the saved
+  file, Streamlit nor the logs; each error code; the attempt rules; old files.
+- **Tests changed (validated)**: `test_agents_loop.py` (the summary and `inconnu` expected),
+  `test_api.py` and `test_app.py` (`enregistrer_constats` instead of the tool `lire_poste_bilan`, which
+  no longer exists in the Bilan agent and is now written `inconnu`).
+- **Alternatives rejected**: a blocklist of sensitive arguments (a new tool or argument would leak by
+  default); an extra `arguments_summary` field next to the raw arguments (the raw text would still be
+  served and saved); keeping the document name when it matches an uploaded document (a summary that
+  needs context).
 
 ## D29. Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub
 

@@ -36,6 +36,9 @@ export interface TraceStep {
   tool: string
   arguments: string
   duration_ms: number
+  // QUA-01 journal: absent from the v2 fixture and from an older API
+  attempt?: number
+  error_code?: string | null
 }
 
 // Fields shared by the v1 result and the v2 result (CTR-02: « unchanged from v1 »)
