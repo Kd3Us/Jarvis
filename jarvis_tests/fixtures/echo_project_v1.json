@@ -1,0 +1,1832 @@
+{
+  "format": "echo-project",
+  "version": 1,
+  "created_at": "2026-12-27T21:30:00Z",
+  "expires_at": "2026-12-28T20:45:00Z",
+  "not_exported": [
+    "original_pdf",
+    "document_text",
+    "human_decisions"
+  ],
+  "balance_sheet": {
+    "schema_version": "1.0.0",
+    "document": {
+      "source_file": "bilan.pdf",
+      "company_name": {
+        "status": "reported",
+        "value": "Sorvenac Distribution SAS",
+        "source": {
+          "page": 1,
+          "label": "Sorvenac Distribution SAS"
+        }
+      },
+      "siren": {
+        "status": "missing",
+        "value": null,
+        "source": null,
+        "reason": "Not present in the source document (fictitious company)."
+      },
+      "currency": {
+        "status": "reported",
+        "value": "EUR",
+        "source": {
+          "page": 1,
+          "label": "Montants en euros"
+        }
+      },
+      "unit_multiplier": {
+        "status": "reported",
+        "value": 1,
+        "source": {
+          "page": 1,
+          "label": "Montants en euros"
+        }
+      },
+      "fiscal_years": {
+        "n": {
+          "status": "reported",
+          "value": "2025-12-31",
+          "source": {
+            "page": 1,
+            "label": "exercices clos le 31/12/2025 (N)"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": "2024-12-31",
+          "source": {
+            "page": 1,
+            "label": "le 31/12/2024 (N-1)"
+          }
+        }
+      }
+    },
+    "balance_sheet": {
+      "assets": {
+        "intangible_assets": {
+          "n": {
+            "status": "reported",
+            "value": 20000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations incorporelles"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 20000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations incorporelles"
+            }
+          }
+        },
+        "tangible_assets_net": {
+          "n": {
+            "status": "reported",
+            "value": 310000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations corporelles (nettes)"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 330000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations corporelles (nettes)"
+            }
+          }
+        },
+        "financial_assets": {
+          "n": {
+            "status": "reported",
+            "value": 15000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations financières"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 15000,
+            "source": {
+              "page": 1,
+              "label": "Immobilisations financières"
+            }
+          }
+        },
+        "total_fixed_assets": {
+          "n": {
+            "status": "reported",
+            "value": 345000,
+            "source": {
+              "page": 1,
+              "label": "Total actif immobilisé"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 365000,
+            "source": {
+              "page": 1,
+              "label": "Total actif immobilisé"
+            }
+          }
+        },
+        "inventories": {
+          "n": {
+            "status": "reported",
+            "value": 300000,
+            "source": {
+              "page": 1,
+              "label": "Stocks de marchandises"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 260000,
+            "source": {
+              "page": 1,
+              "label": "Stocks de marchandises"
+            }
+          }
+        },
+        "trade_receivables": {
+          "n": {
+            "status": "reported",
+            "value": 1588800,
+            "source": {
+              "page": 1,
+              "label": "Créances clients"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 669800,
+            "source": {
+              "page": 1,
+              "label": "Créances clients"
+            }
+          }
+        },
+        "other_receivables": {
+          "n": {
+            "status": "reported",
+            "value": 45000,
+            "source": {
+              "page": 1,
+              "label": "Autres créances"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 40000,
+            "source": {
+              "page": 1,
+              "label": "Autres créances"
+            }
+          }
+        },
+        "cash": {
+          "n": {
+            "status": "reported",
+            "value": 12000,
+            "source": {
+              "page": 1,
+              "label": "Disponibilités"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 180000,
+            "source": {
+              "page": 1,
+              "label": "Disponibilités"
+            }
+          }
+        },
+        "total_current_assets": {
+          "n": {
+            "status": "reported",
+            "value": 1945800,
+            "source": {
+              "page": 1,
+              "label": "Total actif circulant"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 1149800,
+            "source": {
+              "page": 1,
+              "label": "Total actif circulant"
+            }
+          }
+        },
+        "total_assets": {
+          "n": {
+            "status": "reported",
+            "value": 2290800,
+            "source": {
+              "page": 1,
+              "label": "TOTAL ACTIF"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 1514800,
+            "source": {
+              "page": 1,
+              "label": "TOTAL ACTIF"
+            }
+          }
+        }
+      },
+      "equity": {
+        "share_capital": {
+          "n": {
+            "status": "reported",
+            "value": 200000,
+            "source": {
+              "page": 1,
+              "label": "Capital social"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 200000,
+            "source": {
+              "page": 1,
+              "label": "Capital social"
+            }
+          }
+        },
+        "reserves": {
+          "n": {
+            "status": "reported",
+            "value": 359000,
+            "source": {
+              "page": 1,
+              "label": "Réserves"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 230000,
+            "source": {
+              "page": 1,
+              "label": "Réserves"
+            }
+          }
+        },
+        "net_income_for_year": {
+          "n": {
+            "status": "reported",
+            "value": 31500,
+            "source": {
+              "page": 1,
+              "label": "Résultat de l'exercice"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 189000,
+            "source": {
+              "page": 1,
+              "label": "Résultat de l'exercice"
+            }
+          }
+        },
+        "total_equity": {
+          "n": {
+            "status": "reported",
+            "value": 590500,
+            "source": {
+              "page": 1,
+              "label": "Total capitaux propres"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 619000,
+            "source": {
+              "page": 1,
+              "label": "Total capitaux propres"
+            }
+          }
+        }
+      },
+      "liabilities": {
+        "bank_loans": {
+          "n": {
+            "status": "reported",
+            "value": 150000,
+            "source": {
+              "page": 1,
+              "label": "Emprunts bancaires"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 200000,
+            "source": {
+              "page": 1,
+              "label": "Emprunts bancaires"
+            }
+          }
+        },
+        "bank_overdrafts": {
+          "n": {
+            "status": "reported",
+            "value": 635900,
+            "source": {
+              "page": 1,
+              "label": "Concours bancaires courants (découvert)"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 0,
+            "source": {
+              "page": 1,
+              "label": "Concours bancaires courants (découvert)"
+            }
+          }
+        },
+        "trade_payables": {
+          "n": {
+            "status": "reported",
+            "value": 694400,
+            "source": {
+              "page": 1,
+              "label": "Dettes fournisseurs"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 495800,
+            "source": {
+              "page": 1,
+              "label": "Dettes fournisseurs"
+            }
+          }
+        },
+        "tax_and_social_liabilities": {
+          "n": {
+            "status": "reported",
+            "value": 190000,
+            "source": {
+              "page": 1,
+              "label": "Dettes fiscales et sociales"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 175000,
+            "source": {
+              "page": 1,
+              "label": "Dettes fiscales et sociales"
+            }
+          }
+        },
+        "other_liabilities": {
+          "n": {
+            "status": "reported",
+            "value": 30000,
+            "source": {
+              "page": 1,
+              "label": "Autres dettes"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 25000,
+            "source": {
+              "page": 1,
+              "label": "Autres dettes"
+            }
+          }
+        },
+        "total_liabilities": {
+          "n": {
+            "status": "reported",
+            "value": 1700300,
+            "source": {
+              "page": 1,
+              "label": "Total dettes"
+            }
+          },
+          "n_minus_1": {
+            "status": "reported",
+            "value": 895800,
+            "source": {
+              "page": 1,
+              "label": "Total dettes"
+            }
+          }
+        }
+      },
+      "total_equity_and_liabilities": {
+        "n": {
+          "status": "reported",
+          "value": 2290800,
+          "source": {
+            "page": 1,
+            "label": "TOTAL PASSIF"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 1514800,
+          "source": {
+            "page": 1,
+            "label": "TOTAL PASSIF"
+          }
+        }
+      }
+    },
+    "income_statement": {
+      "revenue": {
+        "n": {
+          "status": "reported",
+          "value": 7200000,
+          "source": {
+            "page": 2,
+            "label": "Chiffre d'affaires net"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 6000000,
+          "source": {
+            "page": 2,
+            "label": "Chiffre d'affaires net"
+          }
+        }
+      },
+      "other_operating_income": {
+        "n": {
+          "status": "reported",
+          "value": 20000,
+          "source": {
+            "page": 2,
+            "label": "Autres produits d'exploitation"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 15000,
+          "source": {
+            "page": 2,
+            "label": "Autres produits d'exploitation"
+          }
+        }
+      },
+      "total_operating_income": {
+        "n": {
+          "status": "reported",
+          "value": 7220000,
+          "source": {
+            "page": 2,
+            "label": "Total produits d'exploitation"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 6015000,
+          "source": {
+            "page": 2,
+            "label": "Total produits d'exploitation"
+          }
+        }
+      },
+      "cost_of_goods_sold": {
+        "n": {
+          "status": "reported",
+          "value": 5760000,
+          "source": {
+            "page": 2,
+            "label": "Achats consommés de marchandises"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 4500000,
+          "source": {
+            "page": 2,
+            "label": "Achats consommés de marchandises"
+          }
+        }
+      },
+      "external_charges": {
+        "n": {
+          "status": "reported",
+          "value": 400000,
+          "source": {
+            "page": 2,
+            "label": "Autres achats et charges externes"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 330000,
+          "source": {
+            "page": 2,
+            "label": "Autres achats et charges externes"
+          }
+        }
+      },
+      "taxes_other_than_income": {
+        "n": {
+          "status": "reported",
+          "value": 50000,
+          "source": {
+            "page": 2,
+            "label": "Impôts et taxes"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 45000,
+          "source": {
+            "page": 2,
+            "label": "Impôts et taxes"
+          }
+        }
+      },
+      "personnel_costs": {
+        "n": {
+          "status": "reported",
+          "value": 880000,
+          "source": {
+            "page": 2,
+            "label": "Salaires et charges sociales"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 820000,
+          "source": {
+            "page": 2,
+            "label": "Salaires et charges sociales"
+          }
+        }
+      },
+      "depreciation": {
+        "n": {
+          "status": "reported",
+          "value": 65000,
+          "source": {
+            "page": 2,
+            "label": "Dotations aux amortissements"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 60000,
+          "source": {
+            "page": 2,
+            "label": "Dotations aux amortissements"
+          }
+        }
+      },
+      "total_operating_expenses": {
+        "n": {
+          "status": "reported",
+          "value": 7155000,
+          "source": {
+            "page": 2,
+            "label": "Total charges d'exploitation"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 5755000,
+          "source": {
+            "page": 2,
+            "label": "Total charges d'exploitation"
+          }
+        }
+      },
+      "operating_income": {
+        "n": {
+          "status": "reported",
+          "value": 65000,
+          "source": {
+            "page": 2,
+            "label": "Résultat d'exploitation"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 260000,
+          "source": {
+            "page": 2,
+            "label": "Résultat d'exploitation"
+          }
+        }
+      },
+      "financial_income": {
+        "n": {
+          "status": "reported",
+          "value": 1000,
+          "source": {
+            "page": 2,
+            "label": "Produits financiers"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 1000,
+          "source": {
+            "page": 2,
+            "label": "Produits financiers"
+          }
+        }
+      },
+      "financial_expenses": {
+        "n": {
+          "status": "reported",
+          "value": 24000,
+          "source": {
+            "page": 2,
+            "label": "Charges financières (intérêts)"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 9000,
+          "source": {
+            "page": 2,
+            "label": "Charges financières (intérêts)"
+          }
+        }
+      },
+      "financial_result": {
+        "n": {
+          "status": "reported",
+          "value": -23000,
+          "source": {
+            "page": 2,
+            "label": "Résultat financier"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": -8000,
+          "source": {
+            "page": 2,
+            "label": "Résultat financier"
+          }
+        }
+      },
+      "income_before_tax": {
+        "n": {
+          "status": "reported",
+          "value": 42000,
+          "source": {
+            "page": 2,
+            "label": "Résultat courant avant impôt"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 252000,
+          "source": {
+            "page": 2,
+            "label": "Résultat courant avant impôt"
+          }
+        }
+      },
+      "income_tax": {
+        "n": {
+          "status": "reported",
+          "value": 10500,
+          "source": {
+            "page": 2,
+            "label": "Impôt sur les bénéfices (25 %)"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 63000,
+          "source": {
+            "page": 2,
+            "label": "Impôt sur les bénéfices (25 %)"
+          }
+        }
+      },
+      "net_income": {
+        "n": {
+          "status": "reported",
+          "value": 31500,
+          "source": {
+            "page": 2,
+            "label": "RÉSULTAT NET"
+          }
+        },
+        "n_minus_1": {
+          "status": "reported",
+          "value": 189000,
+          "source": {
+            "page": 2,
+            "label": "RÉSULTAT NET"
+          }
+        }
+      }
+    }
+  },
+  "balance_sheet_reason": null,
+  "analysis": {
+    "format": "echo-analyse-enregistree",
+    "version": 1,
+    "saved_at": "27/12/2026 22:30",
+    "answer": "## Ce qui va bien\nLe chiffre d'affaires progresse de 20,00 % (bilan.pdf).\n## Ce qui va mal\nLe taux de marge brute passe de 25,00 % à 20,00 % (bilan.pdf).\n## Quoi faire\nRevoir les remises.\n\n## Limites\n\nCode NAF 46.39B saisi par l'utilisateur : non vérifié auprès du répertoire Sirene.\n\nRatios sectoriels de l'exercice 2021 (le plus récent retenu dans la source) : comparaison indicative.\n\nSource sectorielle indisponible : ratios lus dans la copie locale du 27/12/2026 (données réelles de data.economie.gouv.fr).\n\nRatios sectoriels de l'exercice 2021, antérieurs de plus de 2 ans à l'année de l'analyse : comparaison à interpréter avec prudence.\n\nDonnées fictives : les constats des agents interne viennent de données de démonstration, pas de l'entreprise analysée.",
+    "findings": [
+      {
+        "type": "bon",
+        "texte": "Le chiffre d'affaires progresse de 20,00 %.",
+        "source": "bilan.pdf, bilan normalisé : Chiffre d'affaires net (N, p. 2), Chiffre d'affaires net (N-1, p. 2)",
+        "chiffre": "20,00 %",
+        "formule": "(7200000-6000000)/6000000*100",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "Le ratio de liquidité générale passe de 1,65 à 1,26.",
+        "source": "bilan.pdf, bilan normalisé : Total actif circulant (N, p. 1), Concours bancaires courants (découvert) (N, p. 1), Dettes fournisseurs (N, p. 1), Dettes fiscales et sociales (N, p. 1), Autres dettes (N, p. 1)",
+        "chiffre": "1,26",
+        "formule": "1945800/(635900+694400+190000+30000)",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "Le taux de marge brute est de 20,00 % cette année, contre 25,00 % l'année précédente : baisse de 5,00 points.",
+        "source": "bilan.pdf, bilan normalisé : Chiffre d'affaires net (N, p. 2), Achats consommés de marchandises (N, p. 2)",
+        "chiffre": "20,00 %",
+        "formule": "(7200000-5760000)/7200000*100",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "La marge d'exploitation est de 0,90 % cette année, contre 4,33 % l'année précédente : baisse de 3,43 points.",
+        "source": "bilan.pdf, bilan normalisé : Résultat d'exploitation (N, p. 2), Chiffre d'affaires net (N, p. 2)",
+        "chiffre": "0,90 %",
+        "formule": "65000/7200000*100",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "La marge nette est de 0,44 % cette année, contre 3,15 % l'année précédente : baisse de 2,71 points.",
+        "source": "bilan.pdf, bilan normalisé : RÉSULTAT NET (N, p. 2), Chiffre d'affaires net (N, p. 2)",
+        "chiffre": "0,44 %",
+        "formule": "31500/7200000*100",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "Les créances clients représentent 80,54 jours de chiffre d'affaires cette année, contre 40,75 jours l'année précédente : hausse de 39,79 jours, soit 785 040 € de trésorerie immobilisée à chiffre d'affaires constant.",
+        "source": "bilan.pdf, bilan normalisé : Créances clients (N, p. 1), Chiffre d'affaires net (N, p. 2)",
+        "chiffre": "80,54 jours",
+        "formule": "1588800/7200000*365",
+        "agent": "bilan"
+      },
+      {
+        "type": "mauvais",
+        "texte": "Un client pèse 38 % des ventes.",
+        "source": "DONNÉES FICTIVES (démo, pas l'entreprise analysée) — crm_clients.csv",
+        "chiffre": "",
+        "formule": "",
+        "agent": "interne"
+      },
+      {
+        "type": "mauvais",
+        "texte": "Le taux de marge brute est sous la médiane du secteur. Réserve : l'INPI retire aussi de la marge brute les matières premières consommées, que notre calcul ne déduit pas ; formule sectorielle déduite de celle du jeu INPI par entreprise.",
+        "source": "Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises ; code NAF saisi par l'utilisateur (non vérifié auprès de Sirene) — données de l'exercice 2021, copie locale du 27/12/2026 (source data.economie.gouv.fr indisponible)",
+        "chiffre": "20,00 % contre une médiane de 20,44 % (exercice 2021), écart -0,44 points, entre le 1er quartile et la médiane",
+        "formule": "",
+        "agent": "benchmark"
+      },
+      {
+        "type": "mauvais",
+        "texte": "La marge nette (0,44 %) est sous la médiane du secteur (3,13 %), sous le 1er quartile. Réserve : le dénominateur du ratio sectoriel n'est pas publié par l'INPI (chiffre d'affaires supposé) ; formule sectorielle déduite de celle du jeu INPI par entreprise.",
+        "source": "Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises ; code NAF saisi par l'utilisateur (non vérifié auprès de Sirene) — données de l'exercice 2021, copie locale du 27/12/2026 (source data.economie.gouv.fr indisponible)",
+        "chiffre": "0,44 % contre une médiane de 3,13 % (exercice 2021), écart -2,69 points, sous le 1er quartile",
+        "formule": "",
+        "agent": "benchmark"
+      },
+      {
+        "type": "action",
+        "texte": "Revoir les remises.",
+        "source": "constat du Bilan",
+        "chiffre": "",
+        "formule": "",
+        "agent": "synthese"
+      }
+    ],
+    "trace": [
+      {
+        "agent": "bilan",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 2,
+            "types": {
+              "bon": 1,
+              "mauvais": 1
+            },
+            "indicateurs": [
+              "growth.revenue_yoy_pct",
+              "liquidity.current_ratio"
+            ]
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "bilan",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 4,
+            "types": {
+              "mauvais": 4
+            },
+            "indicateurs": [
+              "efficiency.receivables_days",
+              "profitability.gross_margin_pct",
+              "profitability.net_margin_pct",
+              "profitability.operating_margin_pct"
+            ]
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "orchestrateur",
+        "event": "ok",
+        "tool": "agent_bilan",
+        "arguments": {
+          "mission": "masqué (1 caractère)"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "interne",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 1,
+            "types": {
+              "mauvais": 1
+            },
+            "indicateurs": []
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "orchestrateur",
+        "event": "ok",
+        "tool": "agent_interne",
+        "arguments": {
+          "mission": "masqué (1 caractère)"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "benchmark",
+        "event": "ok",
+        "tool": "lire_reference_secteur",
+        "arguments": {
+          "code_naf": "46.39B",
+          "chiffre_affaires_euros": "masqué"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "benchmark",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 1,
+            "types": {
+              "mauvais": 1
+            },
+            "indicateurs": []
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "benchmark",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 1,
+            "types": {
+              "mauvais": 1
+            },
+            "indicateurs": []
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "orchestrateur",
+        "event": "ok",
+        "tool": "agent_benchmark",
+        "arguments": {
+          "mission": "masqué (1 caractère)"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "synthese",
+        "event": "ok",
+        "tool": "enregistrer_constats",
+        "arguments": {
+          "constats": {
+            "nombre": 1,
+            "types": {
+              "action": 1
+            },
+            "indicateurs": []
+          }
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "synthese",
+        "event": "en attente",
+        "tool": "exporter_rapport",
+        "arguments": {
+          "format": "markdown"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      },
+      {
+        "agent": "orchestrateur",
+        "event": "ok",
+        "tool": "agent_synthese",
+        "arguments": {
+          "mission": "masqué (1 caractère)"
+        },
+        "duration_ms": 1,
+        "error_code": ""
+      }
+    ],
+    "pending": [
+      {
+        "agent": "synthese",
+        "tool": "exporter_rapport",
+        "arguments": {
+          "format": "markdown"
+        },
+        "tool_call_id": "c1",
+        "status": "en attente",
+        "result": null
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1110,
+      "completion_tokens": 115
+    },
+    "llm_calls": 12,
+    "usage_by_agent": {
+      "bilan": {
+        "prompt_tokens": 100,
+        "completion_tokens": 10
+      },
+      "interne": {
+        "prompt_tokens": 100,
+        "completion_tokens": 10
+      },
+      "benchmark": {
+        "prompt_tokens": 100,
+        "completion_tokens": 10
+      },
+      "synthese": {
+        "prompt_tokens": 300,
+        "completion_tokens": 30
+      },
+      "orchestrateur": {
+        "prompt_tokens": 500,
+        "completion_tokens": 50
+      },
+      "extraction": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5
+      }
+    },
+    "calls_by_agent": {
+      "bilan": 1,
+      "interne": 1,
+      "benchmark": 1,
+      "synthese": 3,
+      "orchestrateur": 5,
+      "extraction": 1
+    },
+    "documents": [
+      {
+        "name": "bilan.pdf",
+        "pages": 2,
+        "parts": 1,
+        "size_bytes": 8050
+      }
+    ],
+    "fictitious_agents": [
+      "interne"
+    ],
+    "ctr02": {
+      "findings": [
+        {
+          "indicator_id": "growth.revenue_yoy_pct",
+          "period": "n",
+          "value": {
+            "number": 20.0,
+            "unit": "percent"
+          },
+          "formula_latex": "\\frac{\\text{CA}_{N} - \\text{CA}_{N-1}}{\\text{CA}_{N-1}} \\times 100",
+          "inputs": [
+            {
+              "field": "income_statement.revenue",
+              "period": "n",
+              "value": 7200000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "income_statement.revenue",
+              "period": "n_minus_1",
+              "value": 6000000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "20,00 %",
+              "start": 35,
+              "end": 42,
+              "value": 20.0,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "liquidity.current_ratio",
+          "period": "n",
+          "value": {
+            "number": 1.26,
+            "unit": "ratio"
+          },
+          "formula_latex": "\\frac{\\text{Actif circulant}_{N}}{\\text{Découverts}_{N} + \\text{Dettes fournisseurs}_{N} + \\text{Dettes fiscales et sociales}_{N} + \\text{Autres dettes}_{N}}",
+          "inputs": [
+            {
+              "field": "balance_sheet.assets.total_current_assets",
+              "period": "n",
+              "value": 1945800,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Total actif circulant",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "balance_sheet.liabilities.bank_overdrafts",
+              "period": "n",
+              "value": 635900,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Concours bancaires courants (découvert)",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "balance_sheet.liabilities.trade_payables",
+              "period": "n",
+              "value": 694400,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Dettes fournisseurs",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "balance_sheet.liabilities.tax_and_social_liabilities",
+              "period": "n",
+              "value": 190000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Dettes fiscales et sociales",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "balance_sheet.liabilities.other_liabilities",
+              "period": "n",
+              "value": 30000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Autres dettes",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [
+            "Emprunts bancaires supposés à plus d'un an : les données lues dans le bilan ne donnent pas leurs échéances.",
+            "Dettes à court terme : découverts, dettes fournisseurs, dettes fiscales et sociales et autres dettes, supposées à moins d'un an."
+          ],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Total actif circulant",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Concours bancaires courants (découvert)",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Dettes fournisseurs",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Dettes fiscales et sociales",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Autres dettes",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "1,65",
+              "start": 40,
+              "end": 44,
+              "value": 1.65,
+              "unit": null,
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "reason": null
+            },
+            {
+              "text": "1,26",
+              "start": 47,
+              "end": 51,
+              "value": 1.26,
+              "unit": null,
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "profitability.gross_margin_pct",
+          "period": "n",
+          "value": {
+            "number": 20.0,
+            "unit": "percent"
+          },
+          "formula_latex": "\\frac{\\text{CA}_{N} - \\text{Achats consommés}_{N}}{\\text{CA}_{N}} \\times 100",
+          "inputs": [
+            {
+              "field": "income_statement.revenue",
+              "period": "n",
+              "value": 7200000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "income_statement.cost_of_goods_sold",
+              "period": "n",
+              "value": 5760000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Achats consommés de marchandises",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [
+            "Achats consommés de marchandises : ils intègrent la variation de stock, que les données lues dans le bilan ne donnent pas séparément ; ce ne sont donc pas les achats facturés.",
+            "Le chiffre d'affaires peut inclure des prestations de services, sans achat de marchandises en face."
+          ],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Achats consommés de marchandises",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "20,00 %",
+              "start": 30,
+              "end": 37,
+              "value": 20.0,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "25,00 %",
+              "start": 58,
+              "end": 65,
+              "value": 25.0,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "5,00 points",
+              "start": 97,
+              "end": 108,
+              "value": 5.0,
+              "unit": "points",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "profitability.operating_margin_pct",
+          "period": "n",
+          "value": {
+            "number": 0.9,
+            "unit": "percent"
+          },
+          "formula_latex": "\\frac{\\text{Résultat d'exploitation}_{N}}{\\text{CA}_{N}} \\times 100",
+          "inputs": [
+            {
+              "field": "income_statement.operating_income",
+              "period": "n",
+              "value": 65000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Résultat d'exploitation",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "income_statement.revenue",
+              "period": "n",
+              "value": 7200000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Résultat d'exploitation",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "0,90 %",
+              "start": 31,
+              "end": 37,
+              "value": 0.9,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "4,33 %",
+              "start": 58,
+              "end": 64,
+              "value": 4.33,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "3,43 points",
+              "start": 96,
+              "end": 107,
+              "value": 3.43,
+              "unit": "points",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "profitability.net_margin_pct",
+          "period": "n",
+          "value": {
+            "number": 0.44,
+            "unit": "percent"
+          },
+          "formula_latex": "\\frac{\\text{Résultat net}_{N}}{\\text{CA}_{N}} \\times 100",
+          "inputs": [
+            {
+              "field": "income_statement.net_income",
+              "period": "n",
+              "value": 31500,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "RÉSULTAT NET",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "income_statement.revenue",
+              "period": "n",
+              "value": 7200000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "RÉSULTAT NET",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "0,44 %",
+              "start": 22,
+              "end": 28,
+              "value": 0.44,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "3,15 %",
+              "start": 49,
+              "end": 55,
+              "value": 3.15,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "2,71 points",
+              "start": 87,
+              "end": 98,
+              "value": 2.71,
+              "unit": "points",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "efficiency.receivables_days",
+          "period": "n",
+          "value": {
+            "number": 80.54,
+            "unit": "days"
+          },
+          "formula_latex": "\\frac{\\text{Créances clients}_{N}}{\\text{CA}_{N}} \\times 365",
+          "inputs": [
+            {
+              "field": "balance_sheet.assets.trade_receivables",
+              "period": "n",
+              "value": 1588800,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 1,
+                "label": "Créances clients",
+                "fictitious": false
+              }
+            },
+            {
+              "field": "income_statement.revenue",
+              "period": "n",
+              "value": 7200000,
+              "source": {
+                "type": "balance_sheet",
+                "document": "bilan.pdf",
+                "page": 2,
+                "label": "Chiffre d'affaires net",
+                "fictitious": false
+              }
+            }
+          ],
+          "assumptions": [
+            "Indicateur agrégé : rapport entre le solde des créances clients à la clôture et le chiffre d'affaires de l'exercice, un agrégat et non une mesure client par client. L'analyse par client exige les données facture par facture (feuille de route).",
+            "Base de 365 jours.",
+            "Créances clients TTC rapportées à un chiffre d'affaires HT : les deux bases ne sont pas homogènes.",
+            "Solde de clôture des créances, pas une moyenne de l'exercice.",
+            "Effet sur la trésorerie entre N-1 et N : CA N / 365 × écart de jours, à chiffre d'affaires constant. CA HT et créances TTC : le montant est la variation des créances TTC ; il ne se compare pas à un délai contractuel sans correction de TVA, dont le taux est inconnu."
+          ],
+          "sources": [
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 1,
+              "label": "Créances clients",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "80,54 jours",
+              "start": 34,
+              "end": 45,
+              "value": 80.54,
+              "unit": "days",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "40,75 jours",
+              "start": 88,
+              "end": 99,
+              "value": 40.75,
+              "unit": "days",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "39,79 jours",
+              "start": 131,
+              "end": 142,
+              "value": 39.79,
+              "unit": "days",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            },
+            {
+              "text": "785 040 €",
+              "start": 149,
+              "end": 158,
+              "value": 785040.0,
+              "unit": "EUR",
+              "status": "sourced",
+              "source_refs": [
+                0,
+                1
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "",
+          "period": "",
+          "value": null,
+          "formula_latex": "",
+          "inputs": [],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "none",
+              "reason": "Aucun chiffre du texte ne correspond à une donnée lue par le code."
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "38 %",
+              "start": 15,
+              "end": 19,
+              "value": 38.0,
+              "unit": "percent",
+              "status": "no_source",
+              "source_refs": [],
+              "reason": "« 38 % » ne correspond à aucune donnée lue par le code (outils, constats existants, bilan)."
+            }
+          ]
+        },
+        {
+          "indicator_id": "",
+          "period": "",
+          "value": null,
+          "formula_latex": "",
+          "inputs": [],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "external",
+              "provider": "data.economie.gouv.fr",
+              "dataset": "ratios_inpi_bce_sectors",
+              "locator": "classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises, champ part_ca_marge_brute_q50",
+              "data_date": "2021",
+              "retrieved_at": "2026-12-27",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Achats consommés de marchandises",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": []
+        },
+        {
+          "indicator_id": "",
+          "period": "",
+          "value": null,
+          "formula_latex": "",
+          "inputs": [],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "external",
+              "provider": "data.economie.gouv.fr",
+              "dataset": "ratios_inpi_bce_sectors",
+              "locator": "classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises, champ part_ca_resultat_net_q50",
+              "data_date": "2021",
+              "retrieved_at": "2026-12-27",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "RÉSULTAT NET",
+              "fictitious": false
+            },
+            {
+              "type": "balance_sheet",
+              "document": "bilan.pdf",
+              "page": 2,
+              "label": "Chiffre d'affaires net",
+              "fictitious": false
+            },
+            {
+              "type": "finding",
+              "finding_id": "F5",
+              "fictitious": false
+            }
+          ],
+          "text_numbers": [
+            {
+              "text": "0,44 %",
+              "start": 16,
+              "end": 22,
+              "value": 0.44,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                1,
+                2,
+                3
+              ],
+              "reason": null
+            },
+            {
+              "text": "3,13 %",
+              "start": 56,
+              "end": 62,
+              "value": 3.13,
+              "unit": "percent",
+              "status": "sourced",
+              "source_refs": [
+                0
+              ],
+              "reason": null
+            }
+          ]
+        },
+        {
+          "indicator_id": "",
+          "period": "",
+          "value": null,
+          "formula_latex": "",
+          "inputs": [],
+          "assumptions": [],
+          "sources": [
+            {
+              "type": "none",
+              "reason": "Constat sans chiffre : aucune donnée citée."
+            }
+          ],
+          "text_numbers": []
+        }
+      ],
+      "limits": [
+        {
+          "code": "naf_user_input",
+          "text": "Code NAF 46.39B saisi par l'utilisateur : non vérifié auprès du répertoire Sirene."
+        },
+        {
+          "code": "sector_local_copy",
+          "text": "Source sectorielle indisponible : ratios lus dans la copie locale du 27/12/2026 (données réelles de data.economie.gouv.fr)."
+        },
+        {
+          "code": "sector_data_stale",
+          "text": "Ratios sectoriels de l'exercice 2021, antérieurs de plus de 2 ans à l'année de l'analyse : comparaison à interpréter avec prudence."
+        }
+      ]
+    }
+  },
+  "chat": [
+    {
+      "question": "Quel est le point le plus préoccupant, et d'où vient son chiffre ?",
+      "answer": "Le taux de marge brute : 20,00 % cette année, contre 25,00 % l'année précédente (bilan.pdf, bilan normalisé, p. 2).",
+      "tools": []
+    },
+    {
+      "question": "Combien de jours de chiffre d'affaires représentent les créances clients ?",
+      "answer": "80,54 jours (outil calculer, à partir de bilan.pdf, p. 1 et 2).",
+      "tools": [
+        "calculer"
+      ]
+    }
+  ]
+}
