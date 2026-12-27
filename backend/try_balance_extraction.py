@@ -6,7 +6,7 @@ Usage, from the repo root:
 
 Needs the key of the active provider (LLM_PROVIDER) in the repo .env; model of the role
 « agents ». Prints the tokens, the time, the problems and the notes; on data/bilan.pdf, also the
-differences with jarvis_tests/fixtures/balance_sheet_complete.json (values, statuses, sources).
+differences with jarvis_tests/fixtures/balance_sheet_demo.json (values, statuses, sources).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_PDF = REPO_ROOT / "data" / "bilan.pdf"
-DEMO_FIXTURE = REPO_ROOT / "jarvis_tests" / "fixtures" / "balance_sheet_complete.json"
+DEMO_FIXTURE = REPO_ROOT / "jarvis_tests" / "fixtures" / "balance_sheet_demo.json"
 
 
 def _flatten(node, path=""):
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.pdf.resolve() == DEMO_PDF.resolve():
         expected = json.loads(DEMO_FIXTURE.read_text(encoding="utf-8"))
         diff = differences(result.balance_sheet, expected)
-        print(f"\nÉcarts avec la fixture complète : {len(diff) or 'aucun'}")
+        print(f"\nÉcarts avec la fixture de démo : {len(diff) or 'aucun'}")
         print("\n".join(diff))
     if args.output:
         args.output.write_text(json.dumps(result.balance_sheet, ensure_ascii=False, indent=2), encoding="utf-8")

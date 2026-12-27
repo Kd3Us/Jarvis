@@ -1,8 +1,16 @@
 # Normalized balance sheet: field guide (CTR-01)
 
 Schema: [`balance_sheet.schema.json`](balance_sheet.schema.json) (JSON Schema Draft 2020-12).
-Examples: `jarvis_tests/fixtures/balance_sheet_complete.json` (the demo `data/bilan.pdf`) and
-`balance_sheet_partial.json` (invented, with missing and ambiguous values).
+Examples, in `jarvis_tests/fixtures/`:
+
+- `balance_sheet_demo.json`: the demo `data/bilan.pdf` (Sorvenac Distribution SAS, fictitious,
+  DAT-11). The tests compare it with `backend/make_bilan_pdf.py` and with the extraction of the
+  PDF; `extraction_fakes.demo_fields` reads its labels. Regenerate it with the PDF.
+- `balance_sheet_complete.json`: a complete example, every value `reported`, on the former demo
+  company (Mirabel Équipements SAS, fictitious, MVP-21). Frozen on purpose: the indicator,
+  calculator, sourcing and contract tests check figures computed from it. It no longer
+  describes `data/bilan.pdf`; do not regenerate it from the PDF.
+- `balance_sheet_partial.json`: invented, with missing and ambiguous values.
 
 The extraction step turns a balance sheet document into this one structure. Every agent and
 screen reads this structure, never the PDF text directly. Every field is required: a value that

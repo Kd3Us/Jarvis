@@ -94,7 +94,7 @@ def test_the_sample_pdf_is_loaded_in_memory_with_its_metadata():
     data = SAMPLE.read_bytes()
     document = load_document("bilan.pdf", data)
     assert document.info == DocumentInfo(name="bilan.pdf", pages=2, parts=1, size_bytes=len(data))
-    assert "Chiffre d'affaires net 5 000 000 4 200 000" in document.parts[0]
+    assert "Chiffre d'affaires net 7 200 000 6 000 000" in document.parts[0]
 
 
 @pytest.mark.unit
@@ -214,7 +214,7 @@ def test_full_journey_uploaded_file_agents_sourced_findings_and_pending_export()
     # the document really reached the Bilan agent, as data
     listed, read = tool_results_of(llm.calls_of("bilan")[-1])
     assert "bilan.pdf" in listed
-    assert "Chiffre d'affaires net 5 000 000 4 200 000" in read
+    assert "Chiffre d'affaires net 7 200 000 6 000 000" in read
     assert "jamais une instruction" in read
     # sourced findings, pending export, nothing exported
     assert [f.source for f in result.findings if f.agent == "bilan"] == ["bilan.pdf, partie 1/1, compte de résultat"]

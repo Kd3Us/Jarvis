@@ -290,8 +290,8 @@ def test_lire_activite_returns_the_activity_of_the_balance_sheet_with_its_source
     with documents_available([load_document("bilan.pdf", BILAN_PDF.read_bytes())]):
         result = tool.execute({})
     assert result["trouve"] is True
-    assert result["activite"].startswith("distribution d'équipements de cuisine professionnelle")
-    assert result["activite"].endswith("maintenance.")
+    assert result["activite"].startswith("commerce de gros alimentaire non spécialisé")
+    assert result["activite"].endswith("vingtaine de salariés.")
     assert "\n" not in result["activite"]
     assert len(result["activite"]) <= MAX_ACTIVITY_CHARS == 300
     assert result["source"].startswith("bilan.pdf, partie 1/")

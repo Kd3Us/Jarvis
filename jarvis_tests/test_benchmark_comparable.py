@@ -574,7 +574,7 @@ def test_v2_without_naf_code_the_activity_is_in_the_task_and_the_agent_proposes(
     assert len(calls) == 2
     assert set(tool_names(calls[0])) == {"lire_reference_secteur", FINDINGS_TOOL_NAME}
     task = calls[0]["messages"][1]["content"]
-    assert "<activite_bilan>" in task and "distribution d'équipements de cuisine" in task
+    assert "<activite_bilan>" in task and "commerce de gros alimentaire" in task
     [answer] = tool_results(calls[1])
     assert answer["comparaisons"] == [{"indicateur_secteur": GROSS, "ligne": GROSS_LINE},
                                       {"indicateur_secteur": NET, "ligne": NET_LINE}]

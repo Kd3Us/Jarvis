@@ -636,10 +636,11 @@ Version: 2.0.0 (`contract_version`). Files:
 
 - Schema: `docs/schemas/analysis_v2.schema.json` (JSON Schema Draft 2020-12, `$defs/finding`,
   `$defs/source`, `$defs/input`, `$defs/balance_sheet_field`).
-- Example: `jarvis_tests/fixtures/analysis_v2.json`, the demo `data/bilan.pdf`: 10 findings whose
-  balance sheet values match `jarvis_tests/fixtures/balance_sheet_complete.json` (CTR-01), whose
-  internal values match `data/internal/`, and one real sector value read once from
-  data.economie.gouv.fr.
+- Example: `jarvis_tests/fixtures/analysis_v2.json`, an analysis of the former demo balance sheet
+  (Mirabel Équipements SAS, fictitious, kept as is by DAT-11): 10 findings whose balance sheet
+  values match `jarvis_tests/fixtures/balance_sheet_complete.json` (CTR-01), whose internal value
+  (share of client CL-001, 38.0 %) matches `data/internal/`, and one real sector value read once
+  from data.economie.gouv.fr.
 - Tests: `jarvis_tests/test_analysis_contract_v2.py` (schema, cross-checks, this document).
 
 The View envelope (`status`, `elapsed_s`, `document`, `progress`) does not change. Only `result`

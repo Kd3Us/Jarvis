@@ -30,7 +30,7 @@ from externals_api.data_economie import (
 )
 
 COPY_PATH = Path(__file__).resolve().parents[2] / "data" / "sector" / "ratios_inpi_bce_sectors.json"
-COPY_CLASSES: tuple[str, ...] = ("4669", "4639")   # demo class (Mirabel), then 4639
+COPY_CLASSES: tuple[str, ...] = ("4669", "4639")   # former demo class (MVP-21), then the demo class (DAT-11)
 COPY_ERROR_CODE = "copy_unreadable"
 COPY_ERROR_REASON = "copie locale illisible"
 PROVIDER = "data.economie.gouv.fr"

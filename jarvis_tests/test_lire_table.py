@@ -50,7 +50,7 @@ def test_fictif_column_is_dropped(tool):
 def test_key_prefix_keeps_one_year(tool):
     rows = as_dicts(run(tool, table="ventes_mensuelles", cle="2025"))
     assert len(rows) == 12
-    assert sum(row["ca_net_eur"] for row in rows) == 5_000_000
+    assert sum(row["ca_net_eur"] for row in rows) == 7_200_000
 
 
 @pytest.mark.unit

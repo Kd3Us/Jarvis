@@ -131,7 +131,7 @@ def all_messages_text(llm) -> str:
 
 @pytest.fixture
 def demo_llm():
-    return MappingLLM(demo_fields(), company="@Mirabel Équipements SAS")
+    return MappingLLM(demo_fields(), company="@Sorvenac Distribution SAS")
 
 
 # 2. Lecture d'un montant ---------------------------------------------------------------------
@@ -168,13 +168,13 @@ def test_parse_amount_never_guesses_a_blank_dash_or_odd_format(cell, expected):
     assert parse_amount(cell) is expected
 
 
-# 3. data/bilan.pdf concorde avec la fixture complète ----------------------------------------
+# 3. data/bilan.pdf concorde avec la fixture de démo ----------------------------------------
 
 
 @pytest.mark.integration
 def test_demo_pdf_matches_complete_fixture(demo_llm):
     result = run(BILAN_PDF, demo_llm)
-    expected = load_fixture("balance_sheet_complete.json")
+    expected = load_fixture("balance_sheet_demo.json")
     assert strip_reasons(result.balance_sheet) == strip_reasons(expected)
 
 
@@ -484,14 +484,14 @@ def all_lines_missing(result):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("bad", ["L9999", "@Bilan – Actif", 1083000, "Disponibilités", None, {"ref": "L1"}])
+@pytest.mark.parametrize("bad", ["L9999", "@Bilan – Actif", 1588800, "Disponibilités", None, {"ref": "L1"}])
 def test_unknown_text_or_numeric_reference_gives_missing(bad):
     fields = demo_fields()
     fields[CASH] = bad
     result = run(BILAN_PDF, MappingLLM(fields))
     assert value(result, CASH, "n")["status"] == "missing"
     assert value(result, CASH, "n_minus_1")["status"] == "missing"
-    assert reported(result, RECEIVABLES, "n") == 1083000      # les autres champs ne bougent pas
+    assert reported(result, RECEIVABLES, "n") == 1588800      # les autres champs ne bougent pas
 
 
 @pytest.mark.unit
@@ -521,7 +521,7 @@ def test_several_valid_lines_give_ambiguous_with_sourced_candidates():
     assert item["status"] == "ambiguous"
     assert item["candidates"] == [
         {"value": 150000, "source": {"page": 1, "label": "Emprunts bancaires"}},
-        {"value": 244500, "source": {"page": 1, "label": "Concours bancaires courants (découvert)"}},
+        {"value": 635900, "source": {"page": 1, "label": "Concours bancaires courants (découvert)"}},
     ]
 
 

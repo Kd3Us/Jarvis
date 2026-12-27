@@ -224,12 +224,13 @@ sector ratios published on data.economie.gouv.fr (dataset `ratios_inpi_bce_secto
 no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS.md (D17).
 
 - The balance sheet gives no APE or NAF code: the agent reads the « Activité : » sentence
-  (`lire_activite`) and proposes a NAF rev. 2 code (46.69C for the demo company). The tool
-  checks its format and only sends its four-digit class (4669); the findings say « code NAF
-  proposé par l'agent d'après l'activité du bilan (non officiel) ».
+  (`lire_activite`) and proposes a NAF rev. 2 code. The tool checks its format and only sends
+  its four-digit class; the findings say « code NAF proposé par l'agent d'après l'activité du
+  bilan (non officiel) ». A code typed in « Code NAF » (D31) is used instead, as in the demo:
+  the demo company, Sorvenac Distribution SAS (fictitious, DAT-11), is typed `46.39B` (class 4639).
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
   one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
-  « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice AAAA, CA
+  « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
   2M-10M, N entreprises ». The exercice is the latest one that has the company's revenue band;
   the data is several years older than the balance sheet.
 - **Source unavailable** (timeout, network, HTTP error, unreadable answer, class absent): there

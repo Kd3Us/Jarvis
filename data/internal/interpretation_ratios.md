@@ -18,12 +18,12 @@ Données : bilan (compte de résultat), ventes_mensuelles.csv.
 ## Taux de marge brute
 Formule : marge brute / CA net * 100, avec marge brute = CA net - achats consommés
 Lecture : mesure ce qu'il reste après le coût des produits vendus. Une baisse avec un CA en hausse signale souvent des remises trop fortes ou des achats plus chers.
-Objectif interne : au moins 32 % (voir notes/politique_remises.md).
+Objectif interne de marge brute : au moins 23 % (voir notes/politique_remises.md).
 Données : ventes_mensuelles.csv, bilan.
 
 ## Taux de remise moyen
 Formule : remises / CA brut * 100
-Lecture : au-delà de 8 %, la politique interne demande l'accord de la direction. Une hausse rapide explique souvent une baisse de marge.
+Lecture : au-delà de 6 %, la politique interne demande l'accord de la direction. Une hausse rapide explique souvent une baisse de marge.
 Données : ventes_mensuelles.csv, crm_clients.csv.
 
 ## Concentration client

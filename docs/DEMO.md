@@ -11,11 +11,11 @@ stay in French, as on screen.
 The day before:
 
 - [ ] `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m pytest -q`
-      pass (1170 tests).
-- [ ] **Backup analysis ready**: a successful analysis of `data\bilan.pdf` (Mirabel Équipements,
-      MVP-21), saved outside the repo as `..\analyse_demo.json`, plus a spare copy
-      (e.g. `..\analyse_demo_copie.json`). An analysis saved with the old balance sheet (Orion
-      Logistique) no longer matches the uploaded PDF. To make it: run a real analysis from the
+      pass (3043 tests).
+- [ ] **Backup analysis ready**: a successful analysis of `data\bilan.pdf` (Sorvenac Distribution,
+      DAT-11, code NAF `46.39B` typed), saved outside the repo as `..\analyse_demo.json`, plus a spare
+      copy (e.g. `..\analyse_demo_copie.json`). An analysis saved with a balance sheet from before
+      DAT-11 no longer matches the uploaded PDF. To make it: run a real analysis from the
       React screen (about 2 minutes, Together credits), click « Enregistrer l'analyse » in the
       top bar, then move the downloaded `analyse_echo.json`. (`try_orchestrator.py --save`
       runs only on the alternative provider Groq.)
@@ -38,6 +38,8 @@ The day before:
       vous l’explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
       reloading; without it, that section does not exist.
 - [ ] `data\bilan.pdf` is ready in the file explorer, to drag it.
+- [ ] The NAF code to type is known: `46.39B` (commerce de gros alimentaire non spécialisé), in the
+      field « Code NAF (format 00.00A) » under the upload zone. Leave « SIREN ou SIRET » empty.
 - [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
 - [ ] The chat question of the script is the first suggestion of the panel: « Quel est le
       point le plus préoccupant, et d'où vient son chiffre ? » (nothing to paste).
@@ -51,7 +53,7 @@ launched at 0:35, it is usually done between 2:15 and 2:45.
 | Time | Pilot | Voice |
 |---|---|---|
 | 0:00 | Welcome screen. | « Echo analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Mirabel Équipements, la même entreprise que les données internes. » |
+| 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », types `46.39B` in « Code NAF (format 00.00A) », clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Sorvenac Distribution, un grossiste alimentaire lyonnais d'une vingtaine de salariés, la même entreprise que les données internes. Son code NAF, 46.39B, est saisi à la main : le bilan est fictif, aucune recherche Sirene n'est faite. » |
 | 0:45 | Shows the « Analyse en cours » screen: timer on the right of the band, the « En ce moment » sentence (« Je lis votre bilan… », « Je consulte les données internes… »), then the finished steps, ticked. It follows the real progress events of the API (`progress`, with the tools the model asked for); nothing is announced in advance. | « Cela prend environ deux minutes. L'écran dit ce que Echo fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
 | 1:00 | Switches to the `ARCHITECTURE.md` tab, diagram 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Chaque agent a ses outils : Bilan lit le document et dispose de l'outil calculer. Son prompt lui demande de faire tous ses calculs avec cet outil ; le code, lui, ne le vérifie pas. » |
 | 2:00 | Stays on the tab, section 5 « Guardrails ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé, et la section Limites est écrite par le code. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, l'usage de calculer. » |
@@ -79,12 +81,18 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   ([ARCHITECTURE.md §6](ARCHITECTURE.md#6-current-limits)).
 - `orchestrateur` lines: `agent_bilan`, `agent_interne`, `agent_benchmark` (after the result
   of `agent_bilan`), `agent_synthese`. It shows that the orchestrator delegates.
-- `benchmark` lines: `lire_activite`, then `lire_reference_secteur` with the proposed NAF code
-  (46.69C expected for Mirabel) and the revenue N given by the code. Expected source of the
-  findings: « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4669, exercice
-  AAAA, CA 2M-10M, N entreprises ». Each finding names its `indicateur_secteur` (gross or net
+- `benchmark` lines: with `46.39B` typed (D31), the code reads the sector ratios itself, with the
+  revenue N of the balance sheet, before calling the model: the Benchmark only records its
+  findings (`enregistrer_constats`), without `lire_activite` nor `lire_reference_secteur` of its
+  own. Expected source of the findings: « Ratios INPI-BCE par secteur, data.economie.gouv.fr,
+  classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises ; code NAF saisi par l'utilisateur
+  (non vérifié auprès de Sirene) », and « Limites » says « Code NAF 46.39B saisi par
+  l'utilisateur : non vérifié auprès du répertoire Sirene. ». Expected comparison: gross margin
+  25.0 % in N-1 then 20.0 % in N against a median of 20.44 % (above, then under); net margin
+  0.44 % in N, under the first quartile (1.30 %). Without a typed code, the agent proposes a code
+  from the activity of the balance sheet (46.39B expected, not guaranteed). Each finding names its `indicateur_secteur` (gross or net
   margin: the delays are not compared, D33) and its text ends with « Réserve : … », added by the
-  code. Without network, the local copy of real data answers for 4669: same source, followed by
+  code. Without network, the local copy of real data answers for class 4639: same source, followed by
   the day of the copy, and a « Limites » sentence says so (D32). Without source nor copy, the tool
   result says `disponible: false`: Benchmark records no finding and says so (no fictitious fallback).
 - `synthese` / `exporter_rapport` line with the event `en attente`: the export was not run.
