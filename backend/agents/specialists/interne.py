@@ -5,8 +5,8 @@ Tools:
 - ``rechercher_rag``: emails and notes that explain them (built on first use);
 - ``calculer``: every ratio, never computed by the model itself.
 
-The internal data (``data/internal/``) describes Mirabel Équipements SAS, the
-company of ``data/bilan.pdf`` (MVP-21: same revenue, purchases and customer
+The internal data (``data/internal/``) describes Sorvenac Distribution SAS, the
+company of ``data/bilan.pdf`` (MVP-21, DAT-11: same revenue, purchases and customer
 delays). It is still invented, not data of the analysed company, so
 ``donnees_fictives`` stays True (agents/README.md, section 14).
 

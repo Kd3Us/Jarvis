@@ -99,7 +99,7 @@ Measured on Together: about 100 to 130 s per analysis, about 21 model calls, 70 
 | Agent | Role | Tools | Data | Model role (Together default) | Max turns |
 |---|---|---|---|---|---|
 | Orchestrator | Chooses the agents and their missions, writes the answer in 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Results of the agents | `orchestrateur` (`Qwen/Qwen4-Max`) | 8 (no final mode: it has no findings tool) |
-| Bilan | Reads the uploaded balance sheet, picks its ratios, computes them | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | The uploaded PDF, really read (for the demo, `data/bilan.pdf`: Mirabel Équipements SAS, fictitious company, the same as the internal data) | `agents` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
+| Bilan | Reads the uploaded balance sheet, picks its ratios, computes them | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | The uploaded PDF, really read (for the demo, `data/bilan.pdf`: Sorvenac Distribution SAS, fictitious company, the same as the internal data, DAT-11) | `agents` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
 | Interne | Explains the figures with the internal data: sales, discounts, customers, payment delays, emails and notes | `lire_table`, `rechercher_rag`, `calculer` (6 per answer), `enregistrer_constats` | **Fictitious**: tables and documents of `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | `recherche` (`thinkingmachines/Inkling-2-Small`) | 8, last turn in final mode |
 | Benchmark | Proposes a NAF code from the activity written in the balance sheet, compares its two margins (gross, net) to the sector ratios; delays not compared, INPI bases TTC and 360 days ([D33](DECISIONS.md#d33-benchmark-compares-only-the-two-margins-figures-computed-by-the-code-reserves-written-by-the-code)). Real tool built with `comparable_only=True`; each finding names its `indicateur_secteur` and the code appends its reserve (`constats_secteur`). With a normalized balance sheet (`prompt_avec_bilan`), the code reads the sector and writes the comparison lines, the model only qualifies them | `lire_activite`, `lire_reference_secteur`, `calculer` (4 per answer), `enregistrer_constats` | **Real**: INPI-BCE sector ratios of data.economie.gouv.fr, one row per call ([sector_benchmark.py](../backend/tools/sector_benchmark.py), `donnees_fictives: False`). Revenue N given by the code (`ca_n_requis`, [revenue.py](../backend/agents/revenue.py)). Source unavailable: no finding, no fictitious fallback ([D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now)) | `agents` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
 | Synthèse | Turns the findings into actions, asks for the export | `enregistrer_constats` (removed without a non-fictitious finding), `exporter_rapport` (human validation) | Non-fictitious findings already recorded | `synthese` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
@@ -217,7 +217,7 @@ List to update with every fix.
   `efficiency.receivables_days` relates the closing receivables to the revenue of the year. It
   says nothing about each customer: per-customer analysis needs invoice-level data
   (« facture par facture »), on the roadmap. The CRM delays are another datum, fictitious; on
-  Mirabel they coincide with the aggregate only by construction (D16). The cash effect is at
+  the demo company they coincide with the aggregate only by construction (D16, D34). The cash effect is at
   constant revenue, revenue HT against receivables TTC, without VAT correction.
 
 - **Interne agent: fictitious data** (`data/internal/`). Its findings are marked
@@ -242,8 +242,9 @@ List to update with every fix.
   while they weigh about 30 % more in real tokens.
 - **Bilan agent, defects observed in a real run on 2026-12-01, on the old demo balance sheet**
   (*Orion Logistique SAS*, replaced by Mirabel Équipements SAS in MVP-21,
-  [D16](DECISIONS.md#d16-one-company-mirabel-generated-pdf-gitattributes)); not checked again on
-  the new balance sheet:
+  [D16](DECISIONS.md#d16-one-company-mirabel-generated-pdf-gitattributes), then by Sorvenac
+  Distribution SAS in DAT-11, [D34](DECISIONS.md#d34-demo-company-aligned-with-the-persona-sorvenac-distribution-4639));
+  not checked again on the newer balance sheets:
   - the change in the weight of the payroll was inverted. From the old balance sheet, it
     falls (520 000 / 1 850 000 = 28.11 % in N against 470 000 / 1 620 000 = 29.01 % in N-1);
   - the return on equity was computed without `calculer`: 30.00 % shown, while

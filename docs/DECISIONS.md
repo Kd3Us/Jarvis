@@ -36,6 +36,7 @@ French, as in the code.
 | D29 | Voice API contract with stub endpoints: raw audio body, JSON speech, explicit `stub` flag, 501 without stub |
 | D31 | NAF code from the official company id: typed code, then Sirene, then the agent; NAF 2025 never given to the Benchmark; no Sirene data for a fictitious document |
 | D32 | Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside |
+| D34 | Demo company aligned with the persona: Sorvenac Distribution, NAF 46.39B typed, tests adapted to the new data |
 
 ---
 
@@ -1308,3 +1309,47 @@ French, as in the code.
 - **Possible follow-up (not done)**: compare the delays after converting ours to the INPI method (VAT
   **20 %** and 360 days, as the INPI does when the VAT line is missing), with a written reserve (rate
   assumed, discounted bills and stock variation not available in CTR-01).
+
+## D34. Demo company aligned with the persona: Sorvenac Distribution, 4639
+
+- **Context**: DAT-11. The demo company (Mirabel Équipements SAS, D16, NAF 46.69C) did not match the
+  persona of the project: a B2B distribution SME in Lyon, about 20 employees, NAF **46.39B** (commerce de
+  gros alimentaire non spécialisé). `data/bilan.pdf` and `data/internal/` describe the same company; the
+  tests read both by their real paths and checked Mirabel's figures (34 test functions in 13 files).
+- **Options**: (a) keep a frozen copy of Mirabel for the tests and move the demo elsewhere: the generic
+  checks (`fictif` headers, `.example` domains, « Entreprise fictive », injected email) would check Mirabel,
+  not the data shown, and the backend would need a path switch (`tools/rag.py` reads `data/internal`, the
+  « Fictif » badge relies on the `data/internal/` prefix, `agents/evidence.py`); (b) replace the data and
+  adapt the expected values of the tests. **Choice: (b)**, which weakens no check.
+- **Company**: Sorvenac Distribution SAS (fictitious), food wholesale from a warehouse in Lyon. Its name
+  and the names of its ten clients were checked with the API recherche-entreprises on 2026-12-27: no
+  company answers to them (names with a real homonym were set aside). People sign with a first name and a
+  role. No SIREN, phone number, IBAN or real address; emails on `.example` domains.
+- **Same story, new figures** (`data/internal/README.md`): revenue 6.0 then 7.2 M€ (+20 %); gross margin
+  25.0 % then 20.0 % because discounts rise from about 3 % to about 10 % (one framework contract at 18 %);
+  client CL-001 weighs 38.0 % of revenue N; weighted payment delay about 41 then 81 days, receivables
+  669 800 then 1 588 800 € (revenue × delay / 365, as before); overdraft 635 900 € in N on the existing
+  line « Concours bancaires courants (découvert) », none in N-1. Both years balance; no PDF label added.
+  Values kept on purpose so that tests keep their meaning without change: CL-001 share 38.0 %, cash N
+  12 000 €, bank loans N 150 000 €, 20 emails + 3 notes + the ratio sheet, 24 months, same columns.
+- **Sector reference**: class 4639, band CA 2M-10M (both years), read on 2026-12-27 from the source and
+  from the local copy (D32), same answer: exercice 2021, 162 companies; gross margin q25 / q50 / q75
+  15.83 / 20.44 / 27.53 %, net margin 1.30 / 3.13 / 5.64 %. The story crosses it: gross margin above the
+  median in N-1, under it in N; net margin 3.15 % then 0.44 %, under the first quartile. Class 4669 stays
+  in the copy (D32 and its tests).
+- **NAF code**: still not written in the PDF (the activity is in words); the demo types `46.39B` in the
+  « Code NAF » field (D31): no Sirene lookup for a fictitious document, « Limites » says the code was typed.
+- **Fixtures**: `balance_sheet_demo.json` is the new CTR-01 fixture of `data/bilan.pdf` (compared with the
+  generator and with the extraction). `balance_sheet_complete.json`, `analysis_v2.json` and
+  `balance_sheet_partial.json` stay on Mirabel, unchanged: 55 test functions compute their expected values
+  from `balance_sheet_complete.json` (`docs/schemas/balance_sheet.md`).
+- **Tests**: new `test_demo_company.py` (no former name in the demo data and guide, client names = names
+  checked, sector reference of class 4639 for both years, story against the sector, internal margin
+  objective, demo fixture valid). **Existing tests changed, with the user's agreement**, expected values,
+  names, labels and file names only: `test_bilan_pdf.py`, `test_internal_data.py` (also the margin
+  thresholds, 0.32 / 0.28 → 0.24 / 0.21: food wholesale margins are lower), `test_balance_extraction.py`,
+  `test_uploaded_documents.py`, `test_documents.py`, `test_sector_benchmark_tool.py`,
+  `test_agent_benchmark.py`, `test_benchmark_comparable.py`, `test_lire_table.py`, `test_rag_index.py`;
+  fixture path only: `test_balance_sheet_schema.py`, `test_balance_extraction.py`, `extraction_fakes.py`.
+- **Limit**: the figures are invented and only plausible; the agent may propose another code than 46.39B
+  when nothing is typed (46.39A, 46.3x); the backup analysis of `docs/DEMO.md` must be redone.
