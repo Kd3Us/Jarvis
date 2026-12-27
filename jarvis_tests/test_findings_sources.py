@@ -36,7 +36,7 @@ import pytest
 from agents.agent import RunState
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding, is_fictitious
 from agents.indicator_findings import indicator_findings_builder
-from agents.orchestrator import AgentTool
+from agents.orchestrator import AgentTool, run_analysis
 from agents.revenue import find_revenue_n
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from agents.specialists.bilan import SPEC as BILAN_SPEC
@@ -46,7 +46,7 @@ from jsonschema import Draft202012Validator
 from test_agent_benchmark import ROW, SOURCE, several_calls, spec_with_fake_source
 from test_agents_orchestrator import RoutedFakeLLM, text, tool_call
 from test_api import no_real_client  # noqa: F401 - autouse fixture: no Groq client, no .env
-from test_bilan_normalized import analyse, finding, record
+from test_bilan_normalized import analyse, finding, record, routed
 from tools import rag
 from tools.sector_benchmark import NAF_MENTION
 
@@ -647,16 +647,16 @@ def test_every_interne_source_comes_from_the_register_of_evidence(interne_run):
 
 @pytest.fixture
 def benchmark_run(sheet):
-    bilan = built(sheet, "mauvais", RECEIVABLES_DAYS, "Les créances représentent 79 jours de CA.")
+    bilan = built(sheet, "bon", GROSS_MARGIN, "La marge brute atteint 27,13 % du CA.")
     spec = spec_with_fake_source([ROW])
     source = f"{SOURCE} ; {NAF_MENTION} ; créances clients"
-    verified = {"type": "mauvais", "source": source,
-                "texte": "Les créances représentent 29 jours de CA de plus que la médiane du secteur (50 jours)."}
-    invented = {"type": "mauvais", "source": source, "texte": "Écart de 46 jours avec la médiane."}
+    verified = {"type": "bon", "source": source, "indicateur_secteur": "marge_brute_pct",
+                "texte": "La marge brute dépasse de 2,13 points la médiane du secteur (25 %)."}
+    invented = {"type": "mauvais", "source": source, "indicateur_secteur": "marge_brute_pct",
+                "texte": "Écart de 7 points avec la médiane."}
     llm = RoutedFakeLLM([spec], orchestrator=[text("x")], benchmark=[
         several_calls(("lire_reference_secteur", {"code_naf": "46.69C", "chiffre_affaires_euros": 5000000}),
-                      ("calculer", {"formule": "79.06 - 50"}),
-                      ("calculer", {"formule": "96 - 50"})),
+                      ("calculer", {"formule": "27.13 - 25"})),
         record(verified, invented), text("fin")])
     state = RunState(findings=[bilan])
     AgentTool(spec, llm, state).execute({"mission": "Compare au secteur"})
@@ -670,12 +670,12 @@ def _sector(source):
 @pytest.mark.integration
 def test_benchmark_cites_the_dated_sector_ratio_and_the_finding_behind_a_verified_gap(benchmark_run):
     _bilan, verified, _invented = v2(benchmark_run.findings)
-    assert [(e["text"][:2], e["status"]) for e in verified["text_numbers"]] == [("29", SOURCED), ("50", SOURCED)]
+    assert [(e["text"][:2], e["status"]) for e in verified["text_numbers"]] == [("2,", SOURCED), ("25", SOURCED)]
     [sector] = [s for s in verified["sources"] if _sector(s)]
     assert {k: sector[k] for k in ("provider", "dataset", "data_date", "retrieved_at", "fictitious")} == {
         "provider": "data.economie.gouv.fr", "dataset": "ratios_inpi_bce_sectors", "data_date": "2021",
         "retrieved_at": date.today().isoformat(), "fictitious": False}
-    assert "4669" in sector["locator"] and "credit_clients_jours_q50" in sector["locator"]
+    assert "4669" in sector["locator"] and "part_ca_marge_brute_q50" in sector["locator"]
     assert {"type": "finding", "finding_id": "F1", "fictitious": False} in verified["sources"]
     assert verified["fictitious"] is False
     assert_every_number_sourced_or_marked([verified])
@@ -701,19 +701,22 @@ def test_every_benchmark_source_comes_from_the_register_of_evidence(benchmark_ru
 @pytest.mark.integration
 def test_benchmark_revenue_given_by_the_code_cites_the_balance_sheet_line(sheet):
     spec = spec_with_fake_source([ROW])
-    constat = {"type": "bon", "source": "secteur",
+    constat = {"type": "bon", "indicateur_secteur": "marge_brute_pct",
                "texte": "Le CA N de 5 000 000 € place l'entreprise dans sa tranche de taille."}
-    result, _llm = analyse(
-        sheet, [record(finding("mauvais", RECEIVABLES_DAYS, texte="Les créances pèsent.")), text("b")],
-        orchestrator=[tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan"),
-                      tool_call("agent_benchmark", call_id="o2", mission="Compare au secteur"),
-                      text("Synthèse.")],
-        specialists=[BILAN_SPEC, spec],
+    # BEN-04: with a normalized balance sheet the Benchmark runs on its « avec bilan » prompt
+    routes = [BILAN_SPEC, spec, {"name": "benchmark", "system_prompt": spec["prompt_avec_bilan"]}]
+    llm = routed(
+        [tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan"),
+         tool_call("agent_benchmark", call_id="o2", mission="Compare au secteur"),
+         text("Synthèse.")],
+        routes,
+        bilan=[record(finding("mauvais", RECEIVABLES_DAYS, texte="Les créances pèsent.")), text("b")],
         benchmark=[tool_call("lire_reference_secteur", call_id="r1", code_naf="46.69C",
                              chiffre_affaires_euros=5000000),
                    record(constat), text("fin")])
+    result = run_analysis("Analyse ce bilan", llm, specialists=[BILAN_SPEC, spec], balance_sheet=sheet)
     [item] = [i for i in v2(result.findings) if i["agent"] == "benchmark"]
-    assert item["sources"] == [REVENUE]
+    assert REVENUE in item["sources"]
     assert_every_number_sourced_or_marked([item])
 
 

@@ -128,13 +128,13 @@ def test_orchestrator_prompt_calls_benchmark_only_after_bilan():
 @pytest.mark.integration
 def test_benchmark_compares_with_the_real_source_copied_as_is():
     spec = spec_with_fake_source([ROW])
-    finding = {"type": "mauvais", "texte": "Délai clients bien au-dessus de la médiane du secteur.",
+    finding = {"type": "bon", "texte": "Marge brute au-dessus de la médiane du secteur.",
                "source": f"{SOURCE} ; {NAF_MENTION} ; bilan.pdf, partie 1/2, créances clients",
-               "chiffre": "96 j contre 50 j", "formule": "96 - 50"}
+               "chiffre": "27 % contre 25 %", "formule": "27 - 25", "indicateur_secteur": "marge_brute_pct"}
     llm = RoutedFakeLLM([spec], orchestrator=[text("x")], benchmark=[
         tool_call("lire_activite", call_id="a1"),
         several_calls(("lire_reference_secteur", {"code_naf": "46.69C", "chiffre_affaires_euros": 5000000}),
-                      ("calculer", {"formule": "96 - 50"})),
+                      ("calculer", {"formule": "27 - 25"})),
         record(finding),
     ])
     state = RunState(findings=[BILAN_FINDING])
@@ -144,7 +144,7 @@ def test_benchmark_compares_with_the_real_source_copied_as_is():
     activity, ratios, calculation = tool_results(llm.calls_of("benchmark")[-1])
     assert activity["activite"].startswith("distribution d'équipements de cuisine")
     assert ratios["source"] == SOURCE
-    assert calculation["resultat"] == 46.0
+    assert calculation["resultat"] == 2.0
     new = state.findings[1:]
     # no « DONNÉES FICTIVES » prefix; BEN-03: the end of source added by the code (only the day computed)
     assert [f.source for f in new] == [finding["source"] + " — données de l'exercice 2021, lues sur "

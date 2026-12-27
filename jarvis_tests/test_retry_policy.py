@@ -212,7 +212,8 @@ RETRY_SCRIPTS = {
     "bilan": [text("rien"), record(BAD_MARGIN), text("b")],
     "interne": [text("rien"), record(GOOD_REVENUE), text("i")],
     "benchmark": [text("rien"), record({"type": "mauvais", "texte": "Marge sous le secteur.",
-                                        "source": "INPI-BCE, ratios du secteur"}), text("c")],
+                                        "source": "INPI-BCE, ratios du secteur",
+                                        "indicateur_secteur": "marge_brute_pct"}), text("c")],
     "synthese": [text("rien"), record(ACTION), tool_call("exporter_rapport", call_id="e1", format="markdown"),
                  text("ok")],
 }
