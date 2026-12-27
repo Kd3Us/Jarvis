@@ -659,3 +659,58 @@ def test_the_decision_and_the_env_example_are_written():
     decisions = (ROOT / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
     assert "## D29." in decisions
     assert "VOICE_STUB" in (ROOT / ".env.example").read_text(encoding="utf-8")
+
+
+# --- refused requests are logged too (status, no client value) --------------------------------
+
+CLIENT_MARK = "Zorbaliq"   # in every client value below: body, type, text
+
+
+def refused_cases():
+    return {
+        "transcribe-501": ("off", lambda c: transcribe(c, CLIENT_MARK.encode() * 10, f"audio/x-{CLIENT_MARK.lower()}"),
+                           501, "voice_transcribe"),
+        "speak-501": ("off", lambda c: speak(c, {"text": SPOKEN_SENTENCE}), 501, "voice_speak"),
+        "transcribe-413": ("on", lambda c: transcribe(c, make_wav(0.1) + CLIENT_MARK.encode() * (MAX_AUDIO_BYTES // 8)),
+                           413, "voice_transcribe"),
+        "speak-413": ("on", lambda c: speak(c, {"text": SPOKEN_SENTENCE * (MAX_SPEAK_BYTES // 40)}), 413, "voice_speak"),
+        "transcribe-415-type": ("on", lambda c: transcribe(c, make_wav(1), f"audio/x-{CLIENT_MARK.lower()}"),
+                                415, "voice_transcribe"),
+        "transcribe-415-content": ("on", lambda c: transcribe(c, PDF_BYTES + CLIENT_MARK.encode(), "audio/wav"),
+                                   415, "voice_transcribe"),
+        "speak-415": ("on", lambda c: speak(c, {"text": SPOKEN_SENTENCE}, f"text/x-{CLIENT_MARK.lower()}"),
+                      415, "voice_speak"),
+        "transcribe-422": ("on", lambda c: transcribe(c, make_wav(61)), 422, "voice_transcribe"),
+    }
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("case", list(refused_cases()))
+def test_a_refused_voice_request_is_logged_once_with_its_status_and_no_client_value(monkeypatch, caplog, case):
+    stub, send, status, event = refused_cases()[case]
+    if stub == "on":
+        monkeypatch.setenv("VOICE_STUB", "1")
+    else:
+        monkeypatch.delenv("VOICE_STUB", raising=False)
+    caplog.set_level(logging.DEBUG)
+    response = send(voice_client())
+    assert response.status_code == status, response.text
+    lines = [record.getMessage() for record in caplog.records if record.getMessage().startswith("voice_")]
+    assert len(lines) == 1, lines
+    assert lines[0].startswith(event + " ")
+    assert f"status={status}" in lines[0].split()
+    assert f"code={error_code(response)}" in lines[0].split()
+    logged = caplog.text + " ".join(repr(record.args) for record in caplog.records)
+    assert CLIENT_MARK not in logged and CLIENT_MARK.lower() not in logged
+    assert "Phrase témoin" not in logged and "%PDF" not in logged
+
+
+@pytest.mark.security
+def test_a_successful_voice_request_is_logged_once_with_status_200(stub_on, caplog):
+    caplog.set_level(logging.DEBUG)
+    client = voice_client()
+    transcribe(client, make_wav(1))
+    speak(client, {"text": "Bonjour."})
+    lines = [record.getMessage() for record in caplog.records if record.getMessage().startswith("voice_")]
+    assert [line.split()[0] for line in lines] == ["voice_transcribe", "voice_speak"]
+    assert all("status=200" in line.split() for line in lines)
