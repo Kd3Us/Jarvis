@@ -7,6 +7,8 @@
 > the finished analysis » (`/api/analysis/chat`, no SSE, no image, no voice).
 > The last part, « Analysis contract v2 (CTR-02) », is a contract that is **not implemented**
 > yet: the API still serves the v1 `result`.
+> The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
+> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -27,8 +29,8 @@ Any change to a route, schema or event must update this file in the same PR.
 | POST | `/api/chat` | Send a message, receive the reply as an SSE stream |
 | GET | `/api/conversations/{id}` | Get the visible history of a conversation |
 | DELETE | `/api/conversations/{id}` | Clear a conversation ("New conversation") |
-| POST | `/api/transcribe` | Speech-to-text for a recorded audio message |
-| POST | `/api/speech` | Text-to-speech. **Reserved, not implemented** (TTS on hold, see JAR-02) |
+| POST | `/api/transcribe` | Speech-to-text. **Superseded** by `POST /api/voice/transcribe` (CTR-04) |
+| POST | `/api/speech` | Text-to-speech. **Superseded** by `POST /api/voice/speak` (CTR-04) |
 
 ### GET /api/health
 
@@ -372,7 +374,7 @@ Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) a
 
 ### Ask (`POST /api/analysis/chat`)
 
-Request: `{"question": "..."}`, 1 to 1 000 characters once trimmed, no control character
+Request: `{"question": "...", "spoken": false}` (`spoken` optional, CTR-04), the question 1 to 1 000 characters once trimmed, no control character
 except line break and tab. Response `200`:
 
 ```json
@@ -380,7 +382,8 @@ except line break and tab. Response `200`:
   "answer": {"role": "assistant", "text": "…", "tools": ["calculer"]},
   "messages": [ … ],
   "llm_calls": 2,
-  "total_tokens": 6100
+  "total_tokens": 6100,
+  "spoken": false
 }
 ```
 
@@ -420,6 +423,137 @@ A failed question is not stored: the screen keeps it in the input field.
 - When `rechercher_rag` succeeded, the code adds a last line saying that the internal
   extracts are fictitious demo data.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
+- `spoken` (CTR-04): optional boolean of the request, `false` by default, returned as is in
+  `ChatReply` (`"spoken": true`). Any other value (text, number, `null`) gives `400 invalid_request`.
+  It changes nothing else today: the prompt variant of a spoken question is VOI-04.
+
+---
+
+# Voice API (CTR-04)
+
+Version: 1.0. Implemented as **stubs** in `backend/api.py` (`add_voice_routes`) and
+`backend/voice/` (`contract.py`: limits, `Transcript`, `Speech`, `Timing`, `VoiceProvider`;
+`audio.py`: type and duration checks; `stub.py`: fixed answers). Tested in
+`jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). No real provider is plugged in yet:
+VOI-01 (transcription) and VOI-03 (speech) will be.
+
+The general rules of « Balance sheet analysis API (React screen) » apply: `Host`, `Origin`,
+`X-Echo: 1` on every `POST`, `nosniff`, `no-store`, the error body `{"error": {"code", "message"}}`
+with a French message. The voice routes do not touch the analysis or the chat: they are not
+blocked by `analysis_running` or `chat_busy`.
+
+## Stub mode and availability
+
+- `VOICE_STUB=1` (exactly `1`; environment or `.env`, read at each call): both routes answer with
+  fixed data, `"stub": true`. The fixed transcription is « Transcription factice : la dictée n'est
+  pas encore branchée. »; the fixed audio is a 0.6 s WAV tone (16 kHz, mono, 16 bits), generated in
+  memory.
+- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`)
+  answers, `"stub": false`. Without one (today), both routes answer **`501 not_implemented`
+  before the body is read**: never a fake transcription, the audio is not even read.
+- The screen knows it gets a stub answer from the `stub` field of the body (always present), never
+  from the text.
+- A provider that cannot be built gives `503 setup_error`.
+
+## POST /api/voice/transcribe
+
+Request: the raw audio as the body (no multipart, which would write it to disk).
+
+- `Content-Type`: `audio/wav`, `audio/webm`, `audio/ogg` or `audio/mp4`, compared **without its
+  parameters** and case-insensitively: `audio/webm;codecs=opus` (what `MediaRecorder` sends) is
+  `audio/webm`. Any other type: `415`.
+- The first bytes must match the declared type (`RIFF…WAVE`, EBML `1A45DFA3`, `OggS`, `ftyp` at byte
+  4), else `415`: a file that lies about its type is refused before any provider call.
+- Optional query `?language=fr`. **Only `fr` is accepted** (VOI-01 forces French); any other value,
+  empty included, gives `400`.
+- 10 MB at most (`413`, checked on `Content-Length` and while reading, with or without it).
+- 60 s at most (`422 audio_too_long`). For a WAV the duration is computed from **the bytes really
+  received** after the `data` chunk header, never from the size the header announces. A WAV whose
+  header cannot be read gives `415`. For WebM, Ogg and MP4 the stub cannot measure it: VOI-01
+  checks it from the provider.
+
+Response `200`:
+
+```json
+{"text": "Transcription factice : la dictée n'est pas encore branchée.", "language": "fr",
+ "duration_ms": 1500, "stub": true}
+```
+
+`duration_ms`: the duration given by the provider, else the WAV measure, else `null` (a compressed
+format in stub mode). The screen shows `text` in an editable field before sending it (VOI-02).
+
+## POST /api/voice/speak
+
+Request (`application/json`, parameters allowed, 32 KB at most):
+
+```json
+{"text": "Bonjour. Voici la réponse.", "voice": "ff_siwis", "format": "wav"}
+```
+
+- `text`: 1 to 5 000 characters once trimmed, no control character except line break and tab.
+- `voice`: optional, the configured voice (`TTS_VOICE`, `ff_siwis` by default); any other: `400`.
+- `format`: optional, `wav` only in v1; any other: `400`.
+
+Response `200`:
+
+```json
+{"audio": "UklGRiRLAABXQVZF…", "format": "wav", "mime_type": "audio/wav", "voice": "ff_siwis",
+ "duration_ms": 600, "timings": [{"text": "Bonjour.", "start_ms": 0, "end_ms": 192},
+                                 {"text": "Voici la réponse.", "start_ms": 192, "end_ms": 600}],
+ "stub": true}
+```
+
+- `audio`: the audio in base64 (standard alphabet, padded).
+- `timings`: one entry per sentence, ordered, `0 <= start_ms <= end_ms <= duration_ms`. A provider
+  that gives none returns `[]`. In stub mode the duration is shared in proportion to the length.
+  With VOI-03 `text` is the cleaned sentence actually spoken.
+
+## Errors
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | empty audio, language other than `fr`, empty or too long text, control character, unknown voice or format, unreadable JSON, `spoken` not a boolean |
+| 413 | `payload_too_large` | audio over 10 MB, speech JSON over 32 KB |
+| 415 | `unsupported_media_type` | type outside the list, content that does not match the declared type, unreadable WAV header, speech body not JSON |
+| 422 | `audio_too_long` | audio over 60 s |
+| 429 | `rate_limited` | provider quota |
+| 501 | `not_implemented` | `VOICE_STUB` is not `1` and no provider is plugged in |
+| 502 | `provider_error` | key refused, no credit left, model access denied, unknown model, provider refused the call |
+| 503 | `provider_unavailable` | network failure or provider down |
+| 503 | `setup_error` | the provider cannot be built |
+| 504 | `timeout` | the provider did not answer in time |
+| 500 | `internal_error` | unexpected error, no stack trace, never the provider text |
+
+## Privacy
+
+- The audio, the transcription, the text to speak and the base64 are **never logged**. One line per
+  call, numbers and identifiers only: `voice_transcribe stub=… mime=… bytes=… duration_ms=…
+  total_ms=…`, `voice_speak stub=… chars=… bytes=… duration_ms=… total_ms=…`; a failure logs the
+  exception type and the code only.
+- Nothing is written to disk: the body is read into memory, the WAV is parsed in memory, the stub
+  audio is generated in memory. A real provider keeps the audio in memory too; if a file is
+  unavoidable, it goes through `TempFileManager.temp_file(...)` (`backend/services/temp_files.py`),
+  which removes it even on error.
+
+## What the VOI tickets read here
+
+| Ticket | Reads | Notes |
+|---|---|---|
+| VOI-01 real transcription | `VoiceProvider.transcribe(audio, mime_type, language)`, `Transcript`, `fr` only, 10 MB and 60 s, error table, privacy rules | checks the duration of WebM, Ogg and MP4 from the provider |
+| VOI-02 dictation in the chat | accepted types with parameters, `stub`, `duration_ms` possibly `null`, error codes | works against the stub |
+| VOI-03 real speech | `VoiceProvider.speak(text, voice, format)`, `Speech`, `Timing`, `timings` per sentence | text cleaning, sentence split, `health()` and the fallback order belong to VOI-03, which extends `VoiceProvider`; the factory may return a fallback chain behind the same interface |
+| VOI-04 spoken prompt | `spoken` of `POST /api/analysis/chat` | the prompt variant is VOI-04 |
+| VOI-05 read aloud | the JSON of `speak` and its base64 audio | works against the stub; see the limits below |
+| VOI-06 hands-free | `speak` called sentence by sentence, `duration_ms` of both routes; 30 s of listening is under the 60 s limit | see the limits below |
+
+## Known limits
+
+- **Text to split before `speak` (VOI-05)**: one call takes 5 000 characters at most. A chat answer
+  that is not spoken can be longer (2 048 tokens, about 8 000 characters): the screen splits it
+  (by paragraph or sentence) and calls `speak` once per part.
+- **Streamed chat needed by VOI-06**: sending the first sentence to speech « as soon as it is
+  generated » needs the chat answer as a stream. `POST /api/analysis/chat` answers in one block
+  today (no SSE); this contract does not prevent a streamed variant, which is VOI-06 work.
 
 ---
 

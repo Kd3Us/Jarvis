@@ -146,6 +146,11 @@ def stt_language() -> str:
     return _env("STT_LANGUAGE") or DEFAULT_STT_LANGUAGE
 
 
+def voice_stub_enabled() -> bool:
+    """CTR-04: ``VOICE_STUB=1`` (exactly) serves the fixed voice answers; any other value does not."""
+    return _env("VOICE_STUB") == "1"
+
+
 def _int_env(name: str, default: int) -> int:
     raw = _env(name)
     if not raw:

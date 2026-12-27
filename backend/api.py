@@ -13,13 +13,19 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   a time; while it runs every state-changing POST gets ``409 chat_busy``.
 - The served ``app`` preloads the embeddings model of ``rechercher_rag`` in a background
   thread at start (MVP-20); ``create_app()`` alone does not (tests).
+- Voice (CTR-04): ``/api/voice/transcribe`` (raw audio body) and ``/api/voice/speak`` (JSON).
+  ``VOICE_STUB=1`` serves fixed answers marked ``stub: true``; otherwise the injected
+  ``voice_provider_factory`` or ``501 not_implemented``, before the body is read. Neither the
+  audio nor any text is logged or written to disk.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import sys
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -63,6 +69,7 @@ from analysis_view import (
     trace_rows,
 )
 from api_session import AnalysisFailed, AnalysisSession, Busy, ChatBusy, NoAnalysis
+from config import tts_voice, voice_stub_enabled
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -74,6 +81,25 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from voice.audio import (
+    AudioFormatError,
+    is_accepted_type,
+    matches_type,
+    media_type,
+    wav_duration_ms,
+)
+from voice.contract import (
+    AUDIO_WAV,
+    DEFAULT_SPEECH_FORMAT,
+    LANGUAGE,
+    MAX_AUDIO_BYTES,
+    MAX_AUDIO_MS,
+    MAX_SPEAK_BYTES,
+    SPEECH_FORMATS,
+    VoiceProvider,
+    check_speak_text,
+)
+from voice.stub import StubVoiceProvider
 
 log = logging.getLogger("echo.api")
 
@@ -156,6 +182,28 @@ def chat_provider_error(exc: Exception) -> ApiError:
         return ApiError(503, "provider_unavailable", error.user_message)
     if isinstance(exc, (groq.APIError, ProviderError)):
         return ApiError(502, "provider_error", "Le modèle a refusé la question ou mal répondu : renvoyez-la.")
+    return ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
+
+
+VOICE_RATE_LIMIT_MESSAGE = "Le service vocal est très demandé : réessayez dans un instant."
+VOICE_UNAVAILABLE_MESSAGE = "La voix n'est pas encore disponible."
+
+
+def voice_provider_error(exc: Exception) -> ApiError:
+    """A failed voice call as a readable HTTP error (same codes as the chat). Never the raw text."""
+    error = translate(exc)
+    if error.code == ErrorCode.RATE_LIMIT:
+        return ApiError(429, "rate_limited", VOICE_RATE_LIMIT_MESSAGE)
+    if error.code == ErrorCode.AUTH_INVALID:
+        return ApiError(502, "provider_error", auth_message())
+    if error.code in ACCOUNT_ERROR_CODES:
+        return ApiError(502, "provider_error", error.user_message)
+    if error.code == ErrorCode.PROVIDER_TIMEOUT:
+        return ApiError(504, "timeout", error.user_message)
+    if error.code == ErrorCode.PROVIDER_UNAVAILABLE:
+        return ApiError(503, "provider_unavailable", error.user_message)
+    if isinstance(exc, (groq.APIError, ProviderError)):
+        return ApiError(502, "provider_error", "Le service vocal a refusé la demande ou mal répondu : réessayez.")
     return ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
 
 
@@ -281,10 +329,13 @@ async def guard(request: Request, call_next):
 
 def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                chat_llm_factory: Callable[[], LLMProvider] | None = None,
-               preload_rag: bool = False) -> FastAPI:
+               preload_rag: bool = False,
+               voice_provider_factory: Callable[[], VoiceProvider] | None = None) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
-    the embeddings model when the server starts, without waiting for it."""
+    the embeddings model when the server starts, without waiting for it.
+    ``voice_provider_factory`` builds the voice provider of a call when ``VOICE_STUB`` is not
+    ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -445,8 +496,9 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     def chat_state() -> dict[str, Any]:
         return {**session.chat_snapshot(), "max_chars": MAX_QUESTION_CHARS}
 
-    def answer(question: str) -> dict[str, Any]:
-        """Runs in a worker thread: one question, read-only, never resent."""
+    def answer(question: str, spoken: bool) -> dict[str, Any]:
+        """Runs in a worker thread: one question, read-only, never resent. ``spoken`` is only
+        returned (CTR-04); the prompt variant of a spoken question is VOI-04."""
         result, documents = session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
         try:
             try:
@@ -464,7 +516,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             session.end_chat()
         messages = session.memory.display()
         return {"answer": messages[-1], "messages": messages,
-                "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens}
+                "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens, "spoken": spoken}
 
     @app.post("/api/analysis/chat")
     async def ask(request: Request) -> dict[str, Any]:
@@ -481,14 +533,132 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             question = check_question(body["question"])
         except ValueError as exc:
             raise ApiError(400, "invalid_request", str(exc)) from None
-        return await run_in_threadpool(answer, question)
+        spoken = body.get("spoken", False)
+        if not isinstance(spoken, bool):
+            raise ApiError(400, "invalid_request", "Requête invalide : « spoken » doit valoir true ou false.")
+        return await run_in_threadpool(answer, question, spoken)
 
     @app.post("/api/analysis/chat/reset")
     def reset_chat() -> dict[str, Any]:
         session.reset_chat()
         return {"messages": []}
 
+    add_voice_routes(app, voice_provider_factory)
     return app
+
+
+# --- voice (CTR-04) ---------------------------------------------------------------------------
+
+
+def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoiceProvider] | None) -> None:
+    """``POST /api/voice/transcribe`` and ``POST /api/voice/speak``. Logs carry numbers and
+    identifiers only: never the audio, the transcription, the text to speak or the base64."""
+    env_loaded = False
+
+    def stub_enabled() -> bool:
+        nonlocal env_loaded
+        if not env_loaded:   # VOICE_STUB may live in the .env (never overrides the environment)
+            from dotenv import load_dotenv
+
+            load_dotenv(REPO_ROOT / ".env")
+            env_loaded = True
+        return voice_stub_enabled()
+
+    def ensure_available(stub: bool) -> None:
+        """501 before the body is read: without the stub nor a provider, never a fake answer."""
+        if not stub and voice_provider_factory is None:
+            raise ApiError(501, "not_implemented", VOICE_UNAVAILABLE_MESSAGE)
+
+    def build_provider(stub: bool) -> VoiceProvider:
+        if stub:
+            return StubVoiceProvider()
+        try:
+            return voice_provider_factory()
+        except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
+            log.warning("voice_setup_failed error=%s", type(exc).__name__)
+            raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+
+    async def call_provider(function, *args):
+        try:
+            return await run_in_threadpool(function, *args)
+        except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
+            error = voice_provider_error(exc)
+            log.warning("voice_failed error=%s code=%s", type(exc).__name__, error.code)
+            raise error from None
+
+    def elapsed_ms(started: float) -> int:
+        return round((time.perf_counter() - started) * 1000)
+
+    @app.post("/api/voice/transcribe")
+    async def voice_transcribe(request: Request, language: str | None = None) -> dict[str, Any]:
+        started = time.perf_counter()
+        stub = stub_enabled()
+        ensure_available(stub)
+        mime_type = media_type(request.headers.get("content-type", ""))
+        if not is_accepted_type(mime_type):
+            raise ApiError(415, "unsupported_media_type",
+                           "Format audio non pris en charge : WAV, WebM, Ogg ou MP4 uniquement.")
+        if language is not None and language != LANGUAGE:
+            raise ApiError(400, "invalid_request", f"Langue non prise en charge : seule « {LANGUAGE} » est acceptée.")
+        limit_mb = MAX_AUDIO_BYTES // _MIB
+        data = await read_body(request, MAX_AUDIO_BYTES, f"Enregistrement trop lourd : {limit_mb} Mo au plus.")
+        if not data:
+            raise ApiError(400, "invalid_request", "Enregistrement vide : parlez puis renvoyez-le.")
+        if not matches_type(data, mime_type):
+            raise ApiError(415, "unsupported_media_type", "Le contenu du fichier ne correspond pas au format annoncé.")
+        measured_ms = None
+        if mime_type == AUDIO_WAV:
+            try:
+                measured_ms = wav_duration_ms(data)
+            except AudioFormatError:
+                raise ApiError(415, "unsupported_media_type", "Fichier WAV illisible.") from None
+            if measured_ms > MAX_AUDIO_MS:
+                raise ApiError(422, "audio_too_long",
+                               f"Enregistrement trop long : {MAX_AUDIO_MS // 1000} secondes au plus.")
+        provider = build_provider(stub)
+        transcript = await call_provider(provider.transcribe, data, mime_type, LANGUAGE)
+        duration_ms = transcript.duration_ms if transcript.duration_ms is not None else measured_ms
+        log.info("voice_transcribe stub=%d mime=%s bytes=%d duration_ms=%s total_ms=%d",
+                 stub, mime_type, len(data), duration_ms, elapsed_ms(started))
+        return {"text": transcript.text, "language": transcript.language, "duration_ms": duration_ms, "stub": stub}
+
+    @app.post("/api/voice/speak")
+    async def voice_speak(request: Request) -> dict[str, Any]:
+        started = time.perf_counter()
+        stub = stub_enabled()
+        ensure_available(stub)
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez le texte en JSON : {"text": "…"}.')
+        data = await read_body(request, MAX_SPEAK_BYTES, f"Message trop lourd : {MAX_SPEAK_BYTES // 1024} Ko au plus.")
+        try:
+            body = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ApiError(400, "invalid_request", 'Requête illisible : envoyez {"text": "…"} en JSON.') from None
+        if not isinstance(body, dict) or "text" not in body:
+            raise ApiError(400, "invalid_request", "Requête invalide : le champ « text » manque.")
+        try:
+            text = check_speak_text(body["text"])
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        voice = body.get("voice", tts_voice())
+        if voice != tts_voice():
+            raise ApiError(400, "invalid_request", f"Voix non prise en charge : seule « {tts_voice()} » est disponible.")
+        speech_format = body.get("format", DEFAULT_SPEECH_FORMAT)
+        if not isinstance(speech_format, str) or speech_format not in SPEECH_FORMATS:
+            raise ApiError(400, "invalid_request", "Format audio non pris en charge : seul « wav » est disponible.")
+        provider = build_provider(stub)
+        speech = await call_provider(provider.speak, text, voice, speech_format)
+        log.info("voice_speak stub=%d chars=%d bytes=%d duration_ms=%d total_ms=%d",
+                 stub, len(text), len(speech.audio), speech.duration_ms, elapsed_ms(started))
+        return {
+            "audio": base64.b64encode(speech.audio).decode("ascii"),
+            "format": speech.format,
+            "mime_type": SPEECH_FORMATS[speech.format],
+            "voice": speech.voice,
+            "duration_ms": speech.duration_ms,
+            "timings": [{"text": t.text, "start_ms": t.start_ms, "end_ms": t.end_ms} for t in speech.timings],
+            "stub": stub,
+        }
 
 
 app = create_app(preload_rag=True)
