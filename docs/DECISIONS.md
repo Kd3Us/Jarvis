@@ -1012,3 +1012,74 @@ French, as in the code.
 - **Alternatives rejected**: multipart (disk, new dependency); binary speech answer with metadata
   in headers (timings in a header, two reads for the screen); trusting the WAV header (it can lie);
   a fake transcription when the stub is off (the screen could send it to the chat as real).
+
+## D30. Success criteria checked by the code, one retry per agent, one rewrite of the orchestrator
+
+- **Context**: ticket QUA-02 (P0). A specialist that answered in text without recording counted as
+  « terminé »; an orchestrator answer without its three sections was kept as is; nothing was retried
+  and « Limites » did not say what was missing nor why.
+- **Choice** ([completion.py](../backend/agents/completion.py), `AgentTool`, `run_analysis`):
+  - **« complet » decided by the code**: a specialist run ended normally (`AgentResult.complete`),
+    recorded at least `constats_minimum` findings in this call (SPEC key, 1 by default, lowered to 0
+    by the code without CA N, with an unavailable sector source, with nothing to read or no computable
+    indicator) and asked for each of its `actions_requises` (synthese: `exporter_rapport`; an action
+    already present, whatever its status, counts). The orchestrator: answer ended normally with the
+    three titles `## Ce qui va bien`, `## Ce qui va mal`, `## Quoi faire`;
+  - **one retry**, only for causes the model can correct (`MAX_TURNS`, `LENGTH`, `NO_RECORD`): a new
+    run of `RETRY_MAX_TURNS = 4` turns on the same state, the task rebuilt with the current findings
+    and a `<relance>` block of fixed sentences chosen by codes (what is missing, codes of the refused
+    findings). Never on a budget overflow (deterministic), nor on a provider error (already retried by
+    the provider, or by the loop for a 413). One per agent and per analysis, at most
+    `MAX_SPECIALIST_RETRIES = 2` per analysis, none that could pass `MAX_ANALYSIS_CALLS = 48` calls;
+  - **findings and actions**: nothing is ever removed; the retry has `enregistrer_constats` only while
+    findings are missing, and then skips a finding identical to a recorded one; a tool waiting for
+    approval is not offered again once the agent asked for it;
+  - **orchestrator rewrite**: one call without any tool, the system prompt of `orchestrator.md`, the
+    request and the non-fictitious findings only (filtered by the code). It replaces the first answer
+    only when it is complete with the three sections;
+  - **a failed retry never degrades the result**: quota, timeout, exception or empty answer keep the
+    findings, answer and status of the first run, never set an error code;
+  - **« Limites »**: after `INCOMPLETE_LINE`, `MISSING_SECTIONS_LINE`, then one sentence per specialist
+    left partial (« Agent x non terminé après une relance : ce qui manque (cause). », without « après une
+    relance » when no retry ran: budget, provider error, ceiling), which is no longer listed among the
+    agents without findings, then « Agents non appelés : … »;
+  - **journal**: `RunState.agent_runs` (`AgentRun`: agent, attempt, complete, stop_reason, findings,
+    missing, reason, retry) and the logs `agent_run_end`, `agent_retry`, `agent_retry_refused`,
+    `agent_retry_failed`, codes and numbers only. Not served by the API yet (additive later).
+- **Cost**: at most 4 calls per specialist retry and 1 for the rewrite, so at most 9 more calls per
+  analysis; each call stays under the request budget of its agent. Real durations not measured yet
+  (`agent_done duration_ms`).
+- **Guaranteed by the code (tested, written first: `jarvis_tests/test_retry_policy.py`)**: criterion of
+  each real specialist and of the orchestrator; causes retried or not; ceilings; findings neither lost
+  nor duplicated; never a second pending action; failed retry and failed rewrite keep the first result;
+  rewrite without tool and without fictitious finding; « Limites » order; a witness phrase never reaches
+  the retry notice, the « Limites », `agent_runs` nor the logs.
+- **Limit of the ticket**: D20 is kept: after a provider error of the orchestrator the answer is only the
+  readable error message, without « Limites »; the report then does not list what was not done (the
+  screen shows the error alert). The answer of a specialist whose criterion is met but whose answer was
+  cut is not retried (nothing precise to ask): it stays « incomplet ». The rewrite sees no tool result,
+  only the findings. The sentence « Agents appelés sans constat » now only concerns specialists whose
+  silence is complete (`constats_minimum: 0`).
+- **Tests changed (validated)**, assertions kept exact:
+  - a final answer with the three sections (`FINAL_ANSWER`, new constant of `test_agents_orchestrator.py`)
+    and `constats_minimum: 0` on the test specialists whose silence or export-only run is the point of the
+    test: `test_agents_orchestrator.py` (choice and order of the agents, run_analysis result),
+    `test_cost_reduction.py` (one call less per specialist, calls per agent), `test_request_forecast.py`,
+    `test_synthesis_without_findings.py` (helper `all_fictitious_run`), `test_bilan_normalized.py`
+    (helper `analyse`), `test_saved_analysis.py` (helper `successful_analysis`, shared by the saving
+    tests), `test_model_roles.py` (both tests), `test_fictitious_data.py` (helpers `three_specs`,
+    `run_calling_bilan_and_interne`), `test_timing_logs.py`;
+  - one retry counted: `test_agents_orchestrator.py` (specialist max turns: `2 + RETRY_MAX_TURNS`;
+    orchestrator max turns: 3 calls with tools plus 1 rewrite), `test_bilan_normalized.py` (refused finding:
+    3 calls, incomplete, partial sentence);
+  - tool results read in the last call of the first run (a retry starts without them):
+    `test_bilan_normalized.py` (helper `last_bilan_results`, also used by `test_findings_provenance.py`),
+    `test_uploaded_documents.py` (two tests);
+  - `test_limits.py`: the D20 sentence tested with a `constats_minimum: 0` specialist; a provider error
+    expects the partial sentence;
+  - `test_retry_policy.py` (written for QUA-02): `relance_blocks` counts the first call of each run only;
+    the expected partial sentence of a retried specialist passes `retried=True` (two tests, and the refused
+    finding test of `test_bilan_normalized.py`).
+- **Alternatives rejected**: continuing the same conversation for the retry (history already large,
+  changes in the loop); retrying provider errors at the agent level (waits multiplied by the provider's
+  own retries); asking the model whether it is done (« complet » must not depend on the model).

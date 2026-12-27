@@ -11,6 +11,7 @@ from typing import Any
 from providers.base import LLMProvider, Usage
 
 from agents.calculator_tool import current_balance_sheet
+from agents.completion import AgentRun
 from agents.errors import ApprovalNotPendingError
 from agents.evidence import EVIDENCE_TOOLS, Evidence, record_tool_evidence
 from agents.finding_sources import attach_sources
@@ -49,6 +50,7 @@ __all__ = [
     "RunState",
     "approve",
     "reject",
+    "set_outcome",
 ]
 
 
@@ -64,6 +66,8 @@ class RunState:
     failure stays in the trace. ``agent_outcomes``: agent name -> succeeded once.
     ``evidence`` (DAT-08): agent name -> register of the values the code produced or read
     during its runs (``agents.evidence``), the only origin of the typed sources of its findings.
+    ``retries`` (QUA-02): agent name -> retries used in this analysis; ``agent_runs``: the end of
+    every run of every agent (codes and numbers only, ``agents.completion.AgentRun``).
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -76,6 +80,8 @@ class RunState:
     calls_by_agent: dict[str, int] = field(default_factory=dict)
     agent_outcomes: dict[str, bool] = field(default_factory=dict)
     evidence: dict[str, list[Evidence]] = field(default_factory=dict)
+    retries: dict[str, int] = field(default_factory=dict)
+    agent_runs: list[AgentRun] = field(default_factory=list)
 
 
 FICTITIOUS_REFUSAL = (
@@ -109,8 +115,13 @@ def _default_builder(constats: list, agent_name: str) -> list[Finding]:
     return [Finding(**item, agent=agent_name) for item in constats]
 
 
+def _finding_key(finding: Finding) -> tuple[str, str, str, str]:
+    return finding.agent, finding.type, finding.texte, finding.source
+
+
 def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | None,
-                   schema: dict | None = None, builder: FindingsBuilder | None = None) -> Tool:
+                   schema: dict | None = None, builder: FindingsBuilder | None = None,
+                   skip_known: bool = False) -> Tool:
     build = builder or _default_builder
 
     def record(constats: list[dict]) -> dict:
@@ -127,6 +138,15 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
             for finding in new:
                 if not finding.source.startswith(FICTITIOUS_SOURCE_PREFIX):
                     finding.source = FICTITIOUS_SOURCE_PREFIX + finding.source
+        if skip_known:
+            # QUA-02 retry: a finding already recorded (same agent, type, text, source) is not added twice
+            seen = {_finding_key(f) for f in state.findings}
+            kept = []
+            for finding in new:
+                if _finding_key(finding) not in seen:
+                    seen.add(_finding_key(finding))
+                    kept.append(finding)
+            new = kept
         state.findings.extend(new)
         return {"enregistres": len(new)}
 
@@ -175,6 +195,7 @@ class Agent:
         call_limits: dict[str, int] | None = None,
         findings_schema: dict | None = None,
         findings_builder: FindingsBuilder | None = None,
+        skip_known_findings: bool = False,
     ) -> None:
         """``fictitious_data``: True prefixes the source of every finding with
         « DONNÉES FICTIVES … »; False refuses findings carrying that mark; None
@@ -187,7 +208,10 @@ class Agent:
 
         ``findings_schema`` / ``findings_builder`` (DAT-07): schema of ``enregistrer_constats``
         and the function that turns its items into findings (the Bilan with a normalized
-        balance sheet: the code fills the figures). None: ``FINDINGS_SCHEMA``, ``Finding(**item)``."""
+        balance sheet: the code fills the figures). None: ``FINDINGS_SCHEMA``, ``Finding(**item)``.
+
+        ``skip_known_findings`` (QUA-02, retry of a specialist): a finding identical to one already
+        in the state is not recorded again."""
         if FINDINGS_TOOL_NAME in registry.names():
             raise ValueError(f"{FINDINGS_TOOL_NAME!r} is a reserved tool name")
         self.name = name
@@ -203,6 +227,7 @@ class Agent:
         self.call_limits = dict(call_limits or {})
         self.findings_schema = findings_schema
         self.findings_builder = findings_builder
+        self.skip_known_findings = skip_known_findings
 
     def run(self, task: str, state: RunState) -> str:
         """Run the agent on ``task``; findings, trace and pending go into ``state``."""
@@ -229,7 +254,8 @@ class Agent:
             registry.register(tool)
         if self.record_findings:
             registry.register(_findings_tool(state, self.name, self.fictitious_data,
-                                             self.findings_schema, self.findings_builder))
+                                             self.findings_schema, self.findings_builder,
+                                             skip_known=self.skip_known_findings))
 
         messages = [
             {"role": "system", "content": self.system_prompt},
@@ -263,6 +289,13 @@ class Agent:
 def _record_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
     """``incomplete`` = at least one agent never succeeded (a later success clears a failure)."""
     state.agent_outcomes[agent_name] = state.agent_outcomes.get(agent_name, False) or succeeded
+    state.incomplete = not all(state.agent_outcomes.values())
+
+
+def set_outcome(state: RunState, agent_name: str, succeeded: bool) -> None:
+    """Outcome of an agent decided by the code (QUA-02 criterion), replacing the one its loop
+    reported; ``incomplete`` is computed again."""
+    state.agent_outcomes[agent_name] = succeeded
     state.incomplete = not all(state.agent_outcomes.values())
 
 

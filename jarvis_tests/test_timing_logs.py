@@ -12,6 +12,7 @@ from agents.orchestrator import run_analysis
 from agents.tools import Tool, ToolRegistry
 from fakes import FakeLLMProvider
 from providers.base import LLMResponse, ToolCall, Usage
+from test_agents_orchestrator import FINAL_ANSWER
 
 PRIVATE_TEXT = "contenu prive du test"
 USER = [{"role": "user", "content": PRIVATE_TEXT}]
@@ -75,8 +76,10 @@ def test_agent_done_is_logged_even_when_the_agent_fails(caplog):
 
 @pytest.mark.integration
 def test_every_agent_of_an_analysis_logs_agent_done_and_the_analysis_its_duration(caplog):
-    spec = {"name": "bilan", "description": "agent bilan", "system_prompt": "prompt bilan", "tools": []}
-    llm = FakeLLMProvider([tool_call("agent_bilan", mission="m"), text("Rien."), text("Fin.")])
+    # QUA-02: a silent specialist (constats_minimum 0) and three sections: no retry nor rewrite
+    spec = {"name": "bilan", "description": "agent bilan", "system_prompt": "prompt bilan", "tools": [],
+            "constats_minimum": 0}
+    llm = FakeLLMProvider([tool_call("agent_bilan", mission="m"), text("Rien."), text(FINAL_ANSWER)])
     with caplog.at_level(logging.INFO):
         run_analysis("Analyse", llm, specialists=[spec])
     agents = [re.search(r"agent=(\w+)", line).group(1) for line in lines(caplog, "agent_done")]

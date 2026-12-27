@@ -7,6 +7,7 @@ from agents.orchestrator import run_analysis, validate_spec
 from agents.saved_analysis import load_analysis, save_analysis
 from test_agents_orchestrator import (
     BAD_MARGIN,
+    FINAL_ANSWER,
     RoutedFakeLLM,
     record,
     spec,
@@ -37,7 +38,7 @@ def test_provisional_specialists_with_fake_data_say_so(name):
 
 def three_specs():
     return [{**spec("bilan"), "donnees_fictives": True},
-            spec("interne"),
+            {**spec("interne"), "constats_minimum": 0},   # QUA-02: its silence is complete here
             {**spec("benchmark"), "donnees_fictives": True}]
 
 
@@ -45,7 +46,7 @@ def run_calling_bilan_and_interne(specs):
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_bilan", call_id="o1", mission="m"),
         tool_call("agent_interne", call_id="o2", mission="m"),
-        text("fin"),
+        text(FINAL_ANSWER),
     ], bilan=[record(BAD_MARGIN)], interne=[text("i")], benchmark=[text("jamais appelé")])
     return run_analysis("Analyse", llm, specialists=specs)
 

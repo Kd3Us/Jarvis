@@ -39,7 +39,14 @@ from agents.tools import Tool, ToolRegistry
 from providers.base import LLMProvider, LLMResponse, ToolCall, Usage
 from providers.groq_provider import GroqLLMProvider, limit_numbers
 from rag_fakes import fake_embed
-from test_agents_orchestrator import RoutedFakeLLM, record, spec, text, tool_call
+from test_agents_orchestrator import (
+    FINAL_ANSWER,
+    RoutedFakeLLM,
+    record,
+    spec,
+    text,
+    tool_call,
+)
 from test_request_too_large import SECRET, too_large_error
 from tools import rag
 
@@ -375,7 +382,7 @@ def test_an_agent_that_fails_then_succeeds_on_relaunch_leaves_the_analysis_compl
     specs = [spec("interne")]
     llm = RoutedFakeLLM(specs,
                         orchestrator=[tool_call("agent_interne", mission="m"),
-                                      tool_call("agent_interne", call_id="c2", mission="m"), text("fin")],
+                                      tool_call("agent_interne", call_id="c2", mission="m"), text(FINAL_ANSWER)],
                         interne=[too_large_error(), too_large_error(), record(FINDING)])
     result = run_analysis("Analyse", llm, specialists=specs)
 

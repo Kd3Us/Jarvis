@@ -6,6 +6,7 @@ import groq
 import httpx
 import pytest
 from agents.agent import FINDINGS_TOOL_NAME, Agent, RunState
+from agents.completion import RETRY_MAX_TURNS
 from agents.findings import Finding
 from agents.limits import INCOMPLETE_LINE
 from agents.loop import MAX_TOOL_RESULT_CHARS, serialize_result
@@ -71,6 +72,9 @@ def record(*constats, call_id="f1"):
 
 BAD_MARGIN = {"type": "mauvais", "texte": "Marge nette en baisse", "source": "compte de résultat fictif, N"}
 GOOD_REVENUE = {"type": "bon", "texte": "CA en hausse", "source": "compte de résultat fictif, CA"}
+# A final answer with the three sections (QUA-02: no rewrite of the orchestrator)
+FINAL_ANSWER = ("## Ce qui va bien\nAucun constat sourcé.\n## Ce qui va mal\nAucun constat sourcé.\n"
+                "## Quoi faire\nAucun constat sourcé.")
 
 
 def rate_limit_error():
@@ -256,11 +260,12 @@ def test_orchestrator_tools_are_the_agents_only_without_the_findings_tool():
 
 @pytest.mark.integration
 def test_orchestrator_chooses_which_agents_to_call_and_in_which_order():
-    specs = [spec("bilan"), spec("interne"), spec("benchmark")]
+    # QUA-02: silent test specialists (constats_minimum 0) and three sections: no retry nor rewrite
+    specs = [{**spec(name), "constats_minimum": 0} for name in ("bilan", "interne", "benchmark")]
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_interne", call_id="o1", mission="Analyse interne"),
         tool_call("agent_bilan", call_id="o2", mission="Analyse le bilan"),
-        text("fin"),
+        text(FINAL_ANSWER),
     ], bilan=[text("b")], interne=[text("i")], benchmark=[text("never")])
     run_analysis("Analyse", llm, specialists=specs)
     assert [c["agent"] for c in llm.calls] == [ORCHESTRATOR_NAME, "interne", ORCHESTRATOR_NAME, "bilan",
@@ -273,7 +278,8 @@ def test_orchestrator_max_turns_is_configurable_and_marks_the_result_incomplete(
     specs = [spec("bilan")]
     llm = RoutedFakeLLM(specs, orchestrator=[tool_call("agent_bilan", mission="encore")], bilan=[text("b")])
     result = run_analysis("Analyse", llm, specialists=specs, max_turns=3)
-    assert len(llm.calls_of(ORCHESTRATOR_NAME)) == 3
+    assert len([c for c in llm.calls_of(ORCHESTRATOR_NAME) if c["tools"]]) == 3
+    assert len([c for c in llm.calls_of(ORCHESTRATOR_NAME) if not c["tools"]]) == 1   # QUA-02 rewrite
     assert result.incomplete is True
 
 
@@ -346,16 +352,17 @@ def test_orchestrator_gets_its_prompt_then_the_request():
 @pytest.mark.integration
 def test_run_analysis_returns_answer_findings_trace_pending_flag_and_tokens():
     exports: list[str] = []
-    specs = [{**spec("bilan"), "continuer_apres_constats": True}, spec("synthese", [export_tool(exports)])]
+    specs = [{**spec("bilan"), "continuer_apres_constats": True},
+             {**spec("synthese", [export_tool(exports)]), "constats_minimum": 0}]   # QUA-02: export only
     llm = RoutedFakeLLM(specs, orchestrator=[
         tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan"),
         tool_call("agent_synthese", call_id="o2", mission="Synthèse"),
-        text("Ce qui va bien : ... Ce qui va mal : ... Quoi faire : ..."),
+        text(FINAL_ANSWER),
     ], bilan=[record(BAD_MARGIN), text("b")],
         synthese=[tool_call("exporter_rapport", call_id="e1", format="pdf"), text("s")])
     result = run_analysis("Analyse", llm, specialists=specs)
 
-    assert result.answer.startswith("Ce qui va bien")
+    assert result.answer.startswith(FINAL_ANSWER)
     assert [f.texte for f in result.findings] == ["Marge nette en baisse"]
     assert [p.tool.name for p in result.pending] == ["exporter_rapport"]
     assert exports == []
@@ -434,7 +441,7 @@ def test_a_specialist_reaching_its_max_turns_is_reported_incomplete():
                         bilan=[tool_call("lire_marge", exercice="N")])
     result = run_analysis("Analyse", llm, specialists=specs, specialist_max_turns=2)
 
-    assert len(llm.calls_of("bilan")) == 2
+    assert len(llm.calls_of("bilan")) == 2 + RETRY_MAX_TURNS   # QUA-02: one retry of 4 turns
     assert result.incomplete is True
     assert tool_results(llm.calls_of(ORCHESTRATOR_NAME)[1])[0]["statut"] == STATUS_INCOMPLETE
 

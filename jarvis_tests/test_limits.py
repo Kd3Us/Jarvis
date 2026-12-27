@@ -7,6 +7,7 @@
 """
 
 import pytest
+from agents.completion import FINDINGS_MISSING
 from agents.findings import Finding
 from agents.limits import (
     INCOMPLETE_LINE,
@@ -20,6 +21,7 @@ from agents.limits import (
     fictitious_line,
     limits_section,
     limits_sentences,
+    partial_agent_line,
 )
 from agents.orchestrator import REVENUE_N_KEY, load_orchestrator_prompt, run_analysis
 from agents.report import build_report_markdown
@@ -165,7 +167,8 @@ def test_no_section_when_no_limit_applies():
 
 @pytest.mark.integration
 def test_an_agent_called_without_finding_is_listed():
-    result = run([REAL, spec("interne")], [
+    # QUA-02: a specialist whose silence is complete (constats_minimum 0) keeps the D20 sentence
+    result = run([REAL, {**spec("interne"), "constats_minimum": 0}], [
         tool_call("agent_bilan", call_id="o1", mission="m"),
         tool_call("agent_interne", call_id="o2", mission="m"),
         text(ANSWER),
@@ -183,7 +186,7 @@ def test_an_incomplete_analysis_says_so():
     ], bilan=[rate_limit_error()], interne=[record(GOOD_REVENUE), text("i")])
     assert result.incomplete is True
     assert INCOMPLETE_LINE in result.answer
-    assert "Agents appelés sans constat enregistré : bilan." in result.answer
+    assert partial_agent_line("bilan", (FINDINGS_MISSING,), "RATE_LIMIT") in result.answer   # QUA-02
 
 
 @pytest.mark.integration

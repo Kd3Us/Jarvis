@@ -50,5 +50,6 @@ SPEC: dict = {
     "tools": [export_report_tool],
     "continuer_apres_constats": True,  # asks for the export after recording its findings
     "necessite_constats": True,  # no non-fictitious finding: no findings tool, export only
+    "actions_requises": ["exporter_rapport"],  # complete only once the export is asked for (QUA-02)
     "role_modele": "synthese",  # model of the synthesis role (config.model_for, JAR-02)
 }

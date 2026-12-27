@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
 from agents.findings import Finding, is_fictitious
 
 LIMITS_TITLE = "## Limites"
@@ -29,6 +30,13 @@ BENCHMARK_AGENT = "benchmark"
 INCOMPLETE_LINE = ("Analyse incomplète : au moins un agent n'a pas terminé, "
                    "les sections ci-dessus peuvent être partielles.")
 SILENT_AGENTS_LINE = "Agents appelés sans constat enregistré : {agents}."
+# QUA-02
+MISSING_SECTIONS_LINE = ("Réponse incomplète : les sections « Ce qui va bien », « Ce qui va mal » et "
+                         "« Quoi faire » n'ont pas toutes été écrites.")
+NOT_CALLED_LINE = "Agents non appelés : {agents}."
+PARTIAL_AGENT_LINE = "Agent {agent} non terminé{after} : {missing}{reason}."
+AFTER_RETRY = " après une relance"
+PARTIAL_DEFAULT = "résultat incomplet"
 REVENUE_MISSING_LINE = ("Comparaison sectorielle non réalisée : aucun chiffre d'affaires N "
                         "trouvé dans les constats du Bilan.")
 NO_SYNTHESIS_LINE = "Synthèse non réalisée : aucune donnée sur l'entreprise analysée."
@@ -63,6 +71,17 @@ def fictitious_line(agents: list[str]) -> str:
             "de démonstration, pas de l'entreprise analysée.")
 
 
+def partial_agent_line(agent: str, missing: tuple[str, ...] | list[str], reason: str,
+                       retried: bool = False) -> str:
+    """Sentence of a specialist left incomplete (QUA-02): what is missing and why, from closed
+    codes only (an unknown code is dropped), and « après une relance » when it got its retry.
+    ``agent`` is a declared specialist name."""
+    phrases = [MISSING_PHRASES[code] for code in known(missing, MISSING_PHRASES)]
+    cause = f" ({REASON_PHRASES[reason]})" if reason in REASON_PHRASES else ""
+    return PARTIAL_AGENT_LINE.format(agent=agent, after=AFTER_RETRY if retried else "",
+                                     missing=" ; ".join(phrases) or PARTIAL_DEFAULT, reason=cause)
+
+
 def more_inconsistencies_line(count: int) -> str:
     """Sentence for the inconsistencies left out after ``MAX_INCONSISTENCY_LINES``."""
     return f"Et {count} autre{'s' if count > 1 else ''} incohérence{'s' if count > 1 else ''} du bilan normalisé."
@@ -91,6 +110,12 @@ class AnalysisLimits:
     inconsistencies: list[str] = field(default_factory=list)    # messages of the error anomalies
     check_warnings: list[str] = field(default_factory=list)     # messages of the warning mismatches
     indicator_lines: list[str] = field(default_factory=list)    # not computable indicators
+    # QUA-02: answer without the three sections; (agent, missing codes, reason) of the specialists
+    # left incomplete; specialists the orchestrator never called
+    missing_sections: bool = False
+    # (agent, missing, reason) or (agent, missing, reason, retried)
+    partial_agents: list[tuple] = field(default_factory=list)
+    not_called: list[str] = field(default_factory=list)
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -106,8 +131,13 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
     sentences = []
     if limits.incomplete:
         sentences.append(INCOMPLETE_LINE)
+    if limits.missing_sections:
+        sentences.append(MISSING_SECTIONS_LINE)
+    sentences += [partial_agent_line(*partial) for partial in limits.partial_agents]
     if limits.silent_agents:
         sentences.append(SILENT_AGENTS_LINE.format(agents=", ".join(limits.silent_agents)))
+    if limits.not_called:
+        sentences.append(NOT_CALLED_LINE.format(agents=", ".join(limits.not_called)))
     if limits.revenue_missing:
         sentences.append(REVENUE_MISSING_LINE)
     if limits.synthesis_impossible:
@@ -168,7 +198,9 @@ __all__ = [
     "LIMITS_TITLE",
     "LIMIT_CODES",
     "MAX_INCONSISTENCY_LINES",
+    "MISSING_SECTIONS_LINE",
     "NAF_LINE",
+    "NOT_CALLED_LINE",
     "NOT_COMPUTABLE_CODE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
@@ -182,4 +214,5 @@ __all__ = [
     "limits_section",
     "limits_sentences",
     "more_inconsistencies_line",
+    "partial_agent_line",
 ]

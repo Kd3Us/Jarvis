@@ -27,15 +27,28 @@ from pathlib import Path
 
 import pytest
 from agents.agent import FINDINGS_TOOL_NAME
+from agents.completion import FINDINGS_MISSING, REASON_NO_RECORD
 from agents.findings import FINDINGS_SCHEMA
-from agents.limits import INCOMPLETE_LINE, LIMITS_TITLE, REVENUE_MISSING_LINE
+from agents.limits import (
+    INCOMPLETE_LINE,
+    LIMITS_TITLE,
+    REVENUE_MISSING_LINE,
+    partial_agent_line,
+)
 from agents.orchestrator import run_analysis
 from agents.revenue import revenue_notice
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from agents.specialists.bilan import SPEC as BILAN_SPEC
 from extraction.validation import validate
 from indicators import REGISTRY
-from test_agents_orchestrator import RoutedFakeLLM, spec, text, tool_call, tool_results
+from test_agents_orchestrator import (
+    FINAL_ANSWER,
+    RoutedFakeLLM,
+    spec,
+    text,
+    tool_call,
+    tool_results,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -127,7 +140,7 @@ def analyse(sheet, bilan, *, orchestrator=None, specialists=None, **scripts):
     """Analyse complète : l'orchestrateur appelle le Bilan puis conclut (par défaut)."""
     specialists = [BILAN_SPEC] if specialists is None else specialists
     orchestrator = orchestrator or [tool_call("agent_bilan", call_id="o1", mission="Analyse le bilan"),
-                                    text("Synthèse.")]
+                                    text(FINAL_ANSWER)]
     llm = routed(orchestrator, specialists, bilan=bilan, **scripts)
     result = run_analysis("Analyse ce bilan", llm, specialists=specialists, balance_sheet=sheet)
     return result, llm
@@ -138,7 +151,9 @@ def bilan_tools(llm, index=0):
 
 
 def last_bilan_results(llm):
-    return tool_results(llm.calls_of("bilan")[-1])
+    """Tool results of the last call of the first run (QUA-02: a retry starts without them)."""
+    first_run = [c for c in llm.calls_of("bilan") if "<relance>" not in c["messages"][1]["content"]]
+    return tool_results(first_run[-1])
 
 
 def limit_text(indicator_id, sheet, period="n"):
@@ -404,8 +419,9 @@ def test_a_refused_finding_does_not_loop_until_the_maximum_of_turns(complete):
         record(finding("bon", NET_MARGIN), call_id="b1"),
         text("Marge nette non calculable."),
     ])
-    assert len(llm.calls_of("bilan")) == 2
-    assert result.incomplete is False
+    assert len(llm.calls_of("bilan")) == 3   # QUA-02: one retry, still no loop
+    assert result.incomplete is True
+    assert partial_agent_line("bilan", (FINDINGS_MISSING,), REASON_NO_RECORD, retried=True) in result.answer
 
 
 # --- 6. Validation du bilan (DAT-02) ----------------------------------------------------------
