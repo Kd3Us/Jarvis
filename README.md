@@ -304,7 +304,8 @@ GitHub Actions runs on every PR and every push to `develop` and `main`: ruff (li
 
 ## Decisions
 
-All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
+All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to D36), then one file each in
+[docs/decisions/](docs/decisions/README.md).
 
 - LLM provider: Together AI by default, Groq as the alternative provider (`LLM_PROVIDER`),
   one model per role, streamed calls, fallback model (D18). Speech and dictation models are

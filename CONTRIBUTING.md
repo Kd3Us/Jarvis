@@ -12,18 +12,20 @@ must be enough to take a ticket without asking the project lead.
 | Blocked | At least one ticket of its « Needs » line is not Done | Nobody: it waits |
 | Ready | **Every ticket of its « Needs » line is Done** (or the line says « none ») | Whoever finishes the last of these tickets |
 | In progress | Someone works on it and is a member of the card | That person, before the first commit |
-| In review | Its pull request is open, or the check left needs a person (a real model, a microphone, a look at the screen) | The author |
-| Done | **Its pull request is merged into `develop`** and « Done when » is met | Whoever merges |
+| In review | Its pull request is open, or only a check by hand is left (a real model, a microphone, a look at the screen) | The author |
+| Done | **Its pull request is merged into `develop`** and « Done when » is met (a card with nothing to merge, like a rehearsal: « Done when » is enough) | Whoever merges |
 
 - **Never start a card whose « Needs » are not all Done**, even when the code seems independent: it would depend on
   code that can still change.
 - Take the first free card of Ready, P0 before P1 before P2. Add yourself as a member: a card without a member is free.
 - When a card goes to Done, read its « Unlocks » line and move to Ready the cards that no longer wait for anything.
-- A question that stops the work is written as a comment on the card. The card goes back to Ready if you leave it.
+  When you write a new card, add its id to the « Unlocks » line of every card it needs.
+- A question that stops the work is written as a comment on the card. If you leave the card, move it back to Ready and
+  remove yourself from its members.
 
 ### Card template
 
-The title is the ticket id and a short name: `UX-11 - Printable summary for the bank`.
+The title is the ticket id and a short name: `UX-11 - Bank-ready report view`.
 
 ```text
 **P0** | size S (half a day) | E0 epic name | story: Story name
@@ -49,14 +51,19 @@ Sizes: S is half a day, M one day, L two days. P0: needed for the defense; P1: i
 
 - `main`: stable, ready for the demo. Updated from `develop` only.
 - `develop`: every ticket branch starts from it and comes back to it.
-- One branch per ticket: `type/TICKET-ID-short-name`, for example `feat/UX-11-bank-summary`.
+- One branch per ticket: `type/TICKET-ID-short-name`, for example `feat/UX-11-bank-report`.
 
 Types: `feat`, `fix`, `chore`, `docs`, `test`, `ci`, `refactor`.
 
 ```bash
 git fetch origin
-git checkout -b feat/UX-11-bank-summary origin/develop
+git checkout --no-track -b feat/UX-11-bank-report origin/develop
+# then, after the commits:
+git push -u origin HEAD
 ```
+
+`--no-track` matters: without it the branch follows `develop`, a plain `git push` fails, and the command git then
+proposes would push to `develop`.
 
 Never commit to `main` or `develop`. Never start a branch from another ticket branch: its changes would enter your
 pull request. If `develop` moved, merge it into your branch (no rebase and no force push on a branch already pushed).
@@ -66,8 +73,8 @@ pull request. If `develop` moved, merge it into your branch (no rebase and no fo
 `type(TICKET-ID): short sentence, imperative`. We write the tests first (decision D13), so a ticket with code has two
 commits or more:
 
-1. `test(UX-11): describe the bank summary`: the tests, seen failing;
-2. `feat(UX-11): add the printable summary for the bank`: the code that makes them pass.
+1. `test(UX-11): describe the bank report`: the tests, run once to see them fail;
+2. `feat(UX-11): add the printable report for the bank`: the code that makes them pass.
 
 A ticket with documents only has one `docs(TICKET-ID): ...` commit.
 
@@ -75,7 +82,8 @@ A ticket with documents only has one `docs(TICKET-ID): ...` commit.
 
 1. **The base is `develop`. Check it before you open the pull request, and again after**: GitHub proposes `main` by
    default, and some went there by mistake.
-2. Title: `type(TICKET-ID): short description`, so the board and the history can be matched.
+2. Title: `type(TICKET-ID): short description`, so the board and the history can be matched. Replace the title GitHub
+   proposes: with several commits, it is the name of the branch.
 3. Description: the three sections of the template, and nothing else.
    - `## What`: what changes for the user or for the next developer;
    - `## Checks`: the commands run and their result, and every existing test that was changed, with the reason;
@@ -83,22 +91,28 @@ A ticket with documents only has one `docs(TICKET-ID): ...` commit.
 4. **Everything on GitHub is in English**: branches, commits, titles, descriptions, comments. The texts of the screen
    exist in French and in English.
 5. Wait for a green CI: ruff, pytest, frontend build and tests, gitleaks.
-6. A pull request that waits for a check by a person stays a draft until it is done.
-7. Merge with a merge commit (it keeps the test commit before the code commit), delete the branch, move the card.
+6. The author does the checks by hand (real model, microphone, screen). If they cannot, the pull request says who does,
+   and stays a draft until then.
+7. Request a review: from the project lead (`Kd3Us`), or from a teammate when the lead wrote the code.
+8. Once it is approved, the project lead merges, or tells the author to. Use a merge commit (it keeps the test commit
+   before the code commit), delete the branch, move the card.
 
 ### Who can approve
 
-One approval, by someone who did not write the code. Today only the project lead gives it, so nobody can approve the
-lead's own pull requests. A second reviewer is allowed to approve pull requests into `develop`. **Still to do by the
-repository owner**, because only they can:
+GitHub asks for one approval on `develop`, by someone who did not write the code and has write access.
+[.github/CODEOWNERS](.github/CODEOWNERS) names no account yet, so any teammate with write access can give it, for the
+pull requests of the project lead too. **Still to do by the repository owner**, because only they can:
 
-- name this person in [.github/CODEOWNERS](.github/CODEOWNERS). A line needs a path, then accounts
-  (`* @first-account @second-account`); today its only line has no path, so it names no owner;
-- update the protection of `develop` in the settings of the repository.
+- choose the second reviewer and write `* @Kd3Us @second-account` in CODEOWNERS. Both accounts in the same change: with
+  one alone, nobody could approve the pull requests of the project lead;
+- in the protection of `develop`, require the CI checks `lint`, `test`, `frontend` and `secrets`: today a pull request
+  with a red CI can be merged;
+- make `develop` the default branch. GitHub then proposes the right base, and shows this page and the pull request
+  template of `develop` (it always takes them from the default branch, `main` today).
 
 ## Definition of Done
 
-- [ ] Every line of « Done when » is met, or the pull request says which one waits for a person.
+- [ ] Every line of « Done when » is met.
 - [ ] The tests were written first, and all the tests pass: `pytest`, `npm test`.
 - [ ] No check was removed from an existing test. Every changed test is listed in the pull request.
 - [ ] `ruff check .`, `npm run build` and `npm run lint` pass. The CI is green.
@@ -112,8 +126,9 @@ repository owner**, because only they can:
 
 D1 to D36 are in [docs/DECISIONS.md](docs/DECISIONS.md). **From D37 on, one file per decision** in `docs/decisions/`,
 named `Dxx-short-name.md`, with the same format: context, choice, consequence, limit, alternatives rejected. Two open
-pull requests can then add a decision without conflict. Take the next free number, the open branches included, and
-give the ticket id.
+pull requests can then add a decision without conflict. Take the highest number plus one, the branches not merged yet
+included, and give the ticket id. If two pull requests took the same number, the second one merged changes its own.
+A card that says « in docs/DECISIONS.md » means this folder.
 
 ## Local checks before pushing
 
@@ -135,7 +150,7 @@ cd ..
 
 ## Secrets
 
-- Never commit an API key or a token. Use `.env` (ignored by git) and keep `.env.example` up to date, with empty values.
+- Never commit an API key or a token. Use `.env` (ignored by git) and keep `.env.example` up to date, with empty keys.
 - If a key is pushed by mistake, revoke it immediately. Removing it from the repository is not enough.
 - No new dependency without the agreement of the team.
 
