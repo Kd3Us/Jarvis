@@ -9,6 +9,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, askChat, getChat, resetChat } from '../api'
 import { chatError, UNEXPECTED_CODE } from '../errors'
+import { joinDraft } from '../voice/recording'
+import { useDictation } from '../voice/useDictation'
+import { DictationStatus, MicButton } from './Dictation'
 import { useT } from '../i18n/useT'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
@@ -133,8 +136,14 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
 
   const max = state?.max_chars ?? 1000
   const question = draft.trim()
+  // VOI-02: the dictated text joins the draft; it is read, then sent like a typed one
+  const dictation = useDictation(open && !!state?.available && !disabled && !sending, (text) => {
+    setDraft((typed) => joinDraft(typed, text))
+    window.setTimeout(() => field.current?.focus(), 0)
+  })
   const tooLong = question.length > max
   const canSend = !!state?.available && !disabled && !sending && quotaLeft <= 0 && question.length > 0 && !tooLong
+    && dictation.phase === 'idle'
 
   async function send() {
     if (!canSend) return
@@ -314,6 +323,8 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
               </div>
             )}
 
+            <DictationStatus dictation={dictation} onCancel={() => field.current?.focus()} />
+
             <form className="chat__form" onSubmit={(event) => {
               event.preventDefault()
               void send()
@@ -335,10 +346,11 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault()
-                      void send()
+                      if (!event.repeat) void send()
                     }
                   }}
                 />
+                <MicButton dictation={dictation} disabled={disabled || sending} />
                 <button type="submit" className="chat__send" disabled={!canSend}
                   aria-label={quotaLeft > 0 ? t.chat.resendIn(quotaLeft) : t.chat.send}>
                   {quotaLeft > 0 ? `${quotaLeft} s` : <SendIcon />}

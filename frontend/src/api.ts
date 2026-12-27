@@ -42,7 +42,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-function post<T>(path: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<T> {
+export function post<T>(path: string, headers: Record<string, string> = {}, body?: BodyInit): Promise<T> {
   return call<T>(path, { method: 'POST', headers: { 'X-Echo': '1', ...headers }, body })
 }
 

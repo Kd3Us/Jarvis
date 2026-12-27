@@ -215,6 +215,8 @@ text only, no streaming). The panel is not modal: the note and the toolbar stay 
 draft and a pending question; an answer that arrives while it is closed is signalled on the
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished
 analysis ») and docs/DECISIONS.md (D14).
+A question can also be dictated, in French, with the microphone of the field: the text is shown
+first, to be read and corrected ([D41](docs/decisions/D41-dictation-screen.md)).
 
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
   run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record

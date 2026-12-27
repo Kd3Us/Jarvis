@@ -1,0 +1,104 @@
+/* Dictation in the chat panel (VOI-02) */
+.dictation__mic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--page);
+  color: var(--sea);
+  cursor: pointer;
+}
+
+.dictation__mic:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--side);
+}
+
+.dictation__mic:disabled,
+.dictation__mic[aria-disabled='true'] {
+  border-color: var(--rule);
+  color: #6f7d78;
+  cursor: not-allowed;
+}
+
+/* Also under the pointer: the hover above would leave a white square on white */
+.dictation__mic.is-recording,
+.dictation__mic.is-recording:hover:not(:disabled) {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #ffffff;
+}
+
+.dictation__status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--side);
+}
+
+.dictation__text {
+  flex: 1;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.dictation__time {
+  font-family: var(--font-mono);
+}
+
+.dictation__dot {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--bad);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dictation__dot {
+    animation: dictation-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes dictation-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.dictation__cancel {
+  flex: none;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dictation__added {
+  color: var(--good);
+}
+
+.dictation__stub {
+  color: var(--warn);
+}
+
+/* A dictated question comes in one block: the field grows so that it can be read */
+.chat__field {
+  field-sizing: content;
+  min-height: 3.1rem;
+  max-height: 10rem;
+}
+
+/* Empty, it takes no row of the footer */
+.dictation__live:empty {
+  position: absolute;
+}
