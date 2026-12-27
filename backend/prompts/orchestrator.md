@@ -14,6 +14,7 @@ Tes outils sont les agents ; donne à chacun une mission précise et courte. App
 - Agent en échec ou « incomplet » : continue.
 - Ne parle jamais de l'export du rapport.
 - Un constat dont la source commence par « DONNÉES FICTIVES » ne décrit pas l'entreprise : jamais dans les trois sections (le code le signale dans « Limites »).
+- Un constat ne va que dans la section de son type.
 - Aucune question à l'utilisateur, ni gras ni backtick.
 </regles>
 

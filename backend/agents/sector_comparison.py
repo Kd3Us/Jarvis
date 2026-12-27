@@ -18,6 +18,10 @@ The reserve of each margin is written by the code at the end of the text of the 
 to the model. With a normalized balance sheet (v2), ``compare`` computes the company value (indicator
 library, DAT-05), the gap to the median and the position in the quartiles, and
 ``comparison_chiffre`` writes the line with the year of the sector data.
+
+Good or bad (INT-01, ``sector_side``): for both margins higher is better, so a margin under the median is
+« mauvais », else « bon ». Checked only for the screen analysis (``by_median``): a real analysis had recorded
+« bon » for a gross margin under the median, next to « mauvais » for its fall.
 """
 
 from __future__ import annotations
@@ -32,8 +36,9 @@ from indicators.base import COMPUTED
 from tools.sector_benchmark import INDICATORS, SOURCE_NAME
 
 from agents.calculator_tool import Inputs, checked_compute
-from agents.evidence import indicator_sources, sector_evidence, unique
+from agents.evidence import Evidence, indicator_sources, sector_evidence, unique
 from agents.findings import FINDING_TYPES, FINDINGS_SCHEMA, Finding
+from agents.text_numbers import PERCENT, POINTS
 
 COMPARABLE: dict[str, str] = {
     "marge_brute_pct": "profitability.gross_margin_pct",
@@ -66,6 +71,8 @@ NOT_COMPARED_REFUSAL = ("{indicator} n'est pas comparable au secteur (définitio
                         "aucun constat dessus, renvoie les autres.")
 NO_LINE_REFUSAL = ("{indicator} : aucune ligne de comparaison calculée par le code (indicateur de "
                    "l'entreprise non calculable ou ratio du secteur absent) : renvoie les autres constats.")
+WRONG_SIDE_REFUSAL = ("{indicator} : {line}. Par rapport au secteur, ce constat est « {side} » : renvoie tous les "
+                      "constats, avec ce type et un texte qui va dans ce sens.")
 
 
 # --- comparison computed by the code -------------------------------------------------------------
@@ -147,6 +154,11 @@ def comparison_chiffre(line: ComparisonLine) -> str:
     text = (f"{_french(line.company)} % contre une médiane de {_french(line.median)} % "
             f"(exercice {line.data_year}), écart {sign}{_french(line.gap)} points")
     return f"{text}, {line.position}" if line.position else text
+
+
+def sector_side(line: ComparisonLine) -> str:
+    """« mauvais » under the median of the sector, « bon » from the median up (INT-01)."""
+    return "mauvais" if line.company < line.median else "bon"
 
 
 def comparisons_for_model(lines: list[ComparisonLine]) -> list[dict[str, str]]:
@@ -236,11 +248,25 @@ def _median_source(output: dict[str, Any], indicator: str) -> list[dict[str, Any
             if source["locator"].endswith(field_name)]
 
 
-def sector_v2_findings_builder(outputs: dict[str, dict], balance_sheet: dict[str, Any],
-                               blocked: Inputs | None) -> Callable[[list, str], list[Finding]]:
+def comparison_evidence(output: dict[str, Any], balance_sheet: dict[str, Any],
+                        blocked: Inputs | None = None) -> list[Evidence]:
+    """The numbers of the comparison lines the sector reading does not hold (INT-01): the company value
+    (its balance sheet lines) and the gap (the median and those lines)."""
+    found = []
+    for line in compare(output, balance_sheet, blocked):
+        company = indicator_sources(line.indicator_id, balance_sheet)
+        found += [Evidence(line.company, PERCENT, tuple(company), line.indicator_id),
+                  Evidence(line.gap, POINTS, tuple(unique([*_median_source(output, line.indicator), *company])),
+                           line.indicator_id)]
+    return found
+
+
+def sector_v2_findings_builder(outputs: dict[str, dict], balance_sheet: dict[str, Any], blocked: Inputs | None,
+                               by_median: bool = False) -> Callable[[list, str], list[Finding]]:
     """v2: the model sends type, texte and indicateur_secteur; the code fills chiffre, source, sources.
 
     ``outputs``: agent name -> its last successful sector reading (``RunState.sector_outputs``).
+    ``by_median`` (INT-01): refuse a type that contradicts ``sector_side``.
     """
     def build(constats: list, agent: str) -> list[Finding]:
         output = outputs.get(agent)
@@ -256,6 +282,9 @@ def sector_v2_findings_builder(outputs: dict[str, dict], balance_sheet: dict[str
             if indicator not in lines:
                 raise ValueError(NO_LINE_REFUSAL.format(indicator=indicator))
             line = lines[indicator]
+            if by_median and item["type"] not in (ACTION, sector_side(line)):
+                raise ValueError(WRONG_SIDE_REFUSAL.format(indicator=indicator, line=comparison_chiffre(line),
+                                                           side=sector_side(line)))
             sources = unique([*_median_source(output, indicator),
                               *indicator_sources(line.indicator_id, balance_sheet)])
             found.append(Finding(item["type"], with_reserve(texte, indicator), source,
@@ -281,9 +310,11 @@ __all__ = [
     "any_margin_computable",
     "compare",
     "comparison_chiffre",
+    "comparison_evidence",
     "comparisons_for_model",
     "position",
     "sector_findings_builder",
+    "sector_side",
     "sector_v2_findings_builder",
     "with_reserve",
 ]

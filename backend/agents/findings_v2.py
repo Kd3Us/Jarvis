@@ -1,7 +1,7 @@
 """Findings in the CTR-02 format (DAT-09, DAT-08).
 
-No route serves CTR-02 yet (``docs/API_CONTRACT.md``): the v1 screen, report and saved file do
-not use this module. ``id`` is the position of the finding in the analysis (``F1``, ``F2``…, in
+Served by the API on request (``analysis_v2``, INT-01); v1, the report and the saved file do not use
+this module. ``id`` is the position of the finding in the analysis (``F1``, ``F2``…, in
 recording order, so it stays the same after a saved analysis is reloaded); ``origin`` is the
 property of ``Finding`` deduced by the code, never given by the model.
 

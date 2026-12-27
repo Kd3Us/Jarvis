@@ -18,10 +18,12 @@ from agents.findings import Finding, is_fictitious
 from agents.journal import api_error_code, attempts
 from agents.loop import EVENT_BLOCKED, EVENT_ERROR, STATUS_APPROVED
 from agents.orchestrator import (
+    INDICATOR_PROMPT_KEY,
     ORCHESTRATOR_NAME,
     AnalysisResult,
     load_orchestrator_prompt,
 )
+from agents.readable_text import readable_text
 from agents.saved_analysis import SAVED_NOTICE
 from agents.specialists import ACTIVE_SPECIALISTS
 from providers.base import LLMProvider
@@ -110,9 +112,10 @@ def _is_fictitious_finding(result: AnalysisResult, finding: Finding) -> bool:
 
 
 def _finding_row(result: AnalysisResult, finding: Finding) -> dict:
+    """``Chiffre`` is made readable here only: the recorded figure stays as it was written (INT-01)."""
     return {
         "Constat": finding.texte,
-        "Chiffre": finding.chiffre,
+        "Chiffre": readable_text(finding.chiffre),
         "Formule": finding.formule,
         "Source": finding.source,
         "Agent": finding.agent,
@@ -276,6 +279,10 @@ class ProgressLLM(LLMProvider):
     settings of the wrapped provider (``params``, ``final_max_tokens``,
     ``request_token_limit``...) are read through the wrapper.
 
+    INT-01: ``wrap(other, agent=...)`` names the agent instead of recognising it (the extraction of
+    the balance sheet is not a specialist). The prompt a specialist gets with a normalized balance
+    sheet (``prompt_avec_bilan``) is recognised like its usual one.
+
     ``on_tools`` (optional): called once the model answered, with the call number and
     the names of the tools it asked for, kept only if they were offered to that call
     (a name made up by the model is dropped). Read only, like ``on_progress``: nothing
@@ -284,9 +291,10 @@ class ProgressLLM(LLMProvider):
 
     def __init__(self, llm: LLMProvider, on_progress: Callable[[str, int], None],
                  specialists: list[dict] | None = None, _shared: ProgressLLM | None = None,
-                 on_tools: Callable[[int, list[str]], None] | None = None) -> None:
+                 on_tools: Callable[[int, list[str]], None] | None = None, _agent: str | None = None) -> None:
         self.llm = llm
         self.on_progress = on_progress
+        self._agent = _agent
         self._counter = _shared._counter if _shared is not None else [0]
         if _shared is not None:
             self.on_tools = _shared.on_tools
@@ -294,7 +302,8 @@ class ProgressLLM(LLMProvider):
             return
         self.on_tools = on_tools
         specs = ACTIVE_SPECIALISTS if specialists is None else specialists
-        self._agents = {spec["system_prompt"]: spec["name"] for spec in specs}
+        self._agents = {spec[prompt]: spec["name"] for spec in specs
+                        for prompt in ("system_prompt", INDICATOR_PROMPT_KEY) if prompt in spec}
         try:
             self._agents[load_orchestrator_prompt()] = ORCHESTRATOR_NAME
         except OSError:
@@ -304,9 +313,10 @@ class ProgressLLM(LLMProvider):
     def calls(self) -> int:
         return self._counter[0]
 
-    def wrap(self, llm: LLMProvider) -> ProgressLLM:
-        """The same progress report around ``llm`` (provider of another model role)."""
-        return ProgressLLM(llm, self.on_progress, _shared=self)
+    def wrap(self, llm: LLMProvider, agent: str | None = None) -> ProgressLLM:
+        """The same progress report around ``llm`` (provider of another model role). ``agent``: the
+        name reported for all its calls."""
+        return ProgressLLM(llm, self.on_progress, _shared=self, _agent=agent)
 
     def __getattr__(self, name: str):
         # Only called for attributes the wrapper does not have: the wrapped provider's settings
@@ -327,6 +337,8 @@ class ProgressLLM(LLMProvider):
         return self.llm.stream(messages, params=params)
 
     def _agent_of(self, messages) -> str:
+        if self._agent is not None:
+            return self._agent
         first = messages[0] if messages else None
         if not isinstance(first, dict) or first.get("role") != "system":
             return UNKNOWN_AGENT

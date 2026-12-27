@@ -18,7 +18,8 @@ is never replaced by 0 nor by a candidate: the check becomes unverifiable. The i
 read, and no exception is raised on an invalid document.
 
 Used by ``run_analysis`` (DAT-07): ``faulty_inputs`` gives the (field, period) pairs that no
-indicator may read. Not wired into the extraction nor the API (INT-01).
+indicator may read. Also used by ``services.balance_sheet_reader`` (INT-01), to know whether at least
+one indicator is computable.
 """
 
 from __future__ import annotations

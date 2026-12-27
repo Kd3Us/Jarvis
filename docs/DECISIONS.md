@@ -38,6 +38,7 @@ French, as in the code.
 | D32 | Sector data dated by the code, local copy of real data when the source fails, incomplete exercices set aside |
 | D34 | Demo company aligned with the persona: Sorvenac Distribution, NAF 46.39B typed, tests adapted to the new data |
 | D35 | Plain language: indicator texts and glossary in the screen dictionary, optional `indicator_id` in v1, plain assumptions, finding sentences and limits |
+| D36 | End-to-end analysis: balance sheet read before the agents, CTR-02 served on request, findings completed by the code |
 
 ---
 
@@ -663,8 +664,8 @@ French, as in the code.
   result, profit-sharing, an asset or debt line the extraction did not map) breaks an identity
   and can block indicators that are right. The model still writes the numbers quoted in
   `texte` (copied from `calculer`, not checked by the code). Typed `sources` are DAT-08, `id`
-  and `origin` DAT-09; no route passes a balance sheet until INT-01, so the screen still runs
-  the prompt without one (DAT-12 applies there). `extraction.validation` is the only
+  and `origin` DAT-09. The API gives a balance sheet since INT-01 (D36); the prompt without one
+  stays for Streamlit and for a failed reading (DAT-12 applies there). `extraction.validation` is the only
   `extraction` module the agents may import (`test_balance_extraction.py`).
 - **Alternatives rejected**: computing the blocked indicators with a warning (a figure would
   still rest on a line at fault); one limit sentence per indicator when the unit is not read
@@ -699,7 +700,7 @@ French, as in the code.
     position, stable after a reload), `agent`, `kind` (`bon` / `mauvais` / `action` → `good` /
     `bad` / `action`), `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
     `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
-    no route serves CTR-02 (the v1 screen, report and saved `findings` entries are unchanged);
+    no route served CTR-02 until D36 (the v1 screen, report and saved `findings` entries are unchanged);
   - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
     anomaly of `extraction.validation`, text = the « Incohérence du bilan : … »
     sentence, `fields` = the CTR-01 line of the check, no cap of 5. Kept in
@@ -786,8 +787,9 @@ French, as in the code.
   unrelated 45,9); the indicator and exact-match priorities reduce it, ambiguity is shown only when
   two different values match. Matching is in absolute value: « +12 % » matches −12. A free formula
   using a number the model rounded itself is not evidence. Without a normalized balance sheet the
-  Bilan reads the PDF text (no page and label per number): its numbers are `no_source` until
-  INT-01. A reloaded `ctr02` block is trusted as in D23. No route serves CTR-02 yet.
+  Bilan reads the PDF text (no page and label per number): its numbers are `no_source` (since INT-01,
+  only in Streamlit or when the reading of the PDF fails, D36). A reloaded `ctr02` block is trusted as in
+  D23. CTR-02 is served on request since INT-01 (D36).
 - **Alternatives rejected**: letting the model fill `sources` or name the findings it relies on
   (a choice the code could only partly check); searching sums or differences of evidence the code
   did not compute (false matches); a tolerance in percent (accepts « 80 » for 79,06); refusing a
@@ -1149,7 +1151,7 @@ French, as in the code.
   `extraction.document_company`, `extraction.validation` or `agents.orchestrator` loads neither
   `extraction.builder` nor `extraction.llm_mapping`. The only existing test changed, with the user's
   agreement: `test_extraction_is_not_wired_into_agents_or_api` (`test_balance_extraction.py`) now allows
-  `extraction.document_company` next to `extraction.validation`; the pipeline stays unwired.
+  `extraction.document_company` next to `extraction.validation`; the pipeline stayed unwired until D36.
 - **Limit**: the Sirene code is the declared main activity, not checked against the balance sheet. The
   SIRET « La Poste » exception to the Luhn key (sum of digits multiple of 5) is not handled: such a SIRET
   is refused, its SIREN works. A 429 is not retried (`Retry-After` not read): the message asks to try
@@ -1269,7 +1271,7 @@ French, as in the code.
     the two margins; a « bon » or « mauvais » without it, or on a delay, is refused) and the code appends
     the reserve of that margin to its text, exactly once. Each reserve says the sector formula is
     « déduite » of the company-level dataset and carries no number;
-  - **v1** (no normalized balance sheet, the real API path, INT-01 not wired): the real Benchmark tool is
+  - **v1** (no normalized balance sheet: since INT-01, Streamlit or a failed reading, D36): the real Benchmark tool is
     built with `comparable_only=True` (as `load_copy` in D32: the default tool still returns the four
     indicators) and returns the two margins only, with `definitions` « délais clients et fournisseurs non
     comparés (INPI : bases TTC et 360 jours) ». The model still reads, compares and uses `calculer`; the
@@ -1416,3 +1418,86 @@ French, as in the code.
   `validate` that no screen shows (`SCHEMA_INVALID`, `IDENTITY_UNVERIFIABLE`,
   `UNIT_MULTIPLIER_NOT_REPORTED`) keep the technical names; an analysis saved before this change
   keeps its former limits; the Markdown export and the chat are not covered by the glossary.
+
+## D36. End-to-end analysis: balance sheet read before the agents, CTR-02 served on request, findings completed by the code
+
+- **Context**: INT-01 (P0). `POST /api/analysis` never gave a normalized balance sheet to `run_analysis`: the
+  extraction (DAT-01, DAT-02), the indicators computed by the code (D22), their limits and the Benchmark with
+  a balance sheet (D33) ran only in the tests. A real analysis of the demo company also showed six defects:
+
+  | Defect | Cause | Answer |
+  |---|---|---|
+  | Gross margin (25 % then 20 %) in no finding, nor compared to the sector | The model picks its ratios, nothing required that one; the comparison copied the figures of the Bilan findings | Required indicators, written by the code when the model leaves them out |
+  | Current ratio in « Ce qui va bien » and in « Ce qui va mal » | Recorded twice: above 1 (« bon ») and falling (« mauvais ») | One indicator has one side, a second one is refused |
+  | Discounts and the 38 % client absent from the synthesis | Intended: this data is fictitious (D5) and the prompt keeps it out of the three sections | Kept as is, with the user: shown in their findings, marked « Fictif » |
+  | « 0.9 % », « 1.33 ratio », « 809900 EUR vs 192300 EUR » | The model copies the numbers of the tool results | Rewritten by the code |
+  | A `.md` file name in a sentence | The model quotes the reference given by `rechercher_rag` | Taken out of the sentence by the code, kept in the source |
+  | Actions written twice | The Bilan and the Synthèse both wrote some | Only the Synthèse may record an action |
+
+- **Choice** (plan agreed with the user):
+  - **the balance sheet is read before the agents, by the API only**
+    ([balance_sheet_reader.py](../backend/services/balance_sheet_reader.py), the only caller of the
+    extraction; [api_session.py](../backend/api_session.py)): one model call, two at most, on the model of the
+    specialists. It is the first step of the progress (`extraction`), its calls and tokens are in the totals.
+    `create_app(sheet_reader=…)` injects another reader; without real providers there is none, so the
+    existing tests and Streamlit behave as before;
+  - **a failed reading never loses the analysis**: `read_balance_sheet` never raises. It gives one of seven
+    closed reasons (`scanned_pdf`, `no_statement_table`, `model_unavailable`, `model_answer_unreadable`,
+    `invalid_output`, `no_computable_indicator`, `read_failed`), the agents read the document as before, and
+    « Limites » say it in plain words (code `balance_sheet_not_used`, added at the end of the list). A balance
+    sheet on which no indicator is computable counts as a failure: the Bilan would have nothing to record;
+  - **v2 on request, v1 by default**: `?contract=2` on the routes that return the analysis
+    ([analysis_v2.py](../backend/analysis_v2.py)). The React screen asks for it: only v2 gives each computed
+    figure as a number, with its formula, its inputs and their page in the PDF, which the detail of a
+    finding shows. v1 does not change, and answers instead of v2 when v2 would say less (no computed
+    value, or a limit without code).
+    Optional `figure_text` in the schema: the figure of a finding without structured value, refused next to
+    a value;
+  - **rules on the findings** ([finding_rules.py](../backend/agents/finding_rules.py), given by the API only):
+    six required indicators (growth, gross, operating and net margin, current ratio, receivables in days)
+    and the comparable margins. What the model leaves out is written by the code and recorded through the
+    tool of the model, so with the same value, sources and trace. Good or bad comes from the direction and
+    the threshold of the Bilan prompt (a test compares the two tables); for the Benchmark, from the median:
+    « mauvais » under it, « bon » from it up;
+  - **readable texts** ([readable_text.py](../backend/agents/readable_text.py)): decimal comma, thousands, « € »,
+    « contre », no « ratio » after a decimal number, no `.md`, `.csv` or `.json` name in a sentence. Applied when a
+    finding is recorded, to the final answer and to the figures shown. Only the writing changes: when the
+    values read before and after differ, the line keeps its numbers as written.
+- **Found by the real analyses, then fixed** (tests first):
+  - the first one still had the gross margin in both sections, « bon » for the Benchmark although it was
+    under the median: hence the side of the median, said to the model with each comparison line;
+  - with 12 Bilan findings, the result shown to the orchestrator passed its 4 000 characters and lost the last
+    two, precisely those added by the code: the required indicators now come first in that result;
+  - in v2 an internal finding lists one source per cell read (52 on a real one): the screen shows eight at most,
+    beyond that the first six, then « Voir les N autres sources ».
+- **Measured on 2026-12-27**, two real analyses of `data/bilan.pdf` (code 46.39B typed), with
+  `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017` and `thinkingmachines/Inkling-2-Small` for the internal data:
+
+  | | Calls | Tokens (in + out) | Duration | Cost |
+  |---|---|---|---|---|
+  | No. 1, API just started | 18 | 70 162 + 11 446 | 118 s, of which 70 s waiting for the internal search model | about $0.034 |
+  | No. 2, final code | 18 | 81 559 + 10 353 | 42 s | about $0.036 |
+
+  The reading of the balance sheet is 1 of these calls: about 2 900 tokens, 3.5 s, $0.002. Cost computed from the
+  public Together prices of that day, per million tokens: $0.30 in and $1.20 out for DeepSeek, $0.30 and $1.00 for
+  Inkling. Not measured again with the default model of D18.
+- **Checked** on the real screen: [CHECKLIST_INT-01.md](CHECKLIST_INT-01.md), 21 points.
+- **Tests (written first)**: `test_balance_sheet_reader.py`, `test_readable_text.py`, `test_finding_rules.py`,
+  `test_result_v2.py`, `test_end_to_end_integration.py`, `frontend/tests/unit/report-figure-text.test.ts`,
+  `frontend/tests/components/screen-contract.test.tsx`. **Existing tests changed, with the user's agreement**, no check
+  removed: `test_balance_extraction.py` (the extraction is called by its reader only, no longer by nobody),
+  `test_benchmark_comparable.py` (exact list of limit codes, with the new one at the end),
+  `test_analysis_contract_v2.py` (the contract says « served on request »).
+- **Limit**:
+  - on the English screen, the computed numbers and the labels are in English, but the sentences and the
+    figures sent as text (Benchmark, internal data, actions) stay in French, marked as such for screen readers;
+  - Streamlit does not read the balance sheet; the sector comparison covers year N only; `finding_ids` is always
+    empty; a scanned PDF is still refused at upload (no text recognition);
+  - a required indicator that cannot be computed gets a limit, not a finding; one without a previous year
+    gets a finding only when it passes the risk threshold;
+  - the first analysis after the API starts can wait for the internal search model (loaded in 24 s and 105 s
+    in the two runs);
+  - the model still chooses its other findings and writes its sentences: two analyses differ in their wording.
+- **Alternatives rejected**: v2 by default (breaks every v1 reader); a separate v2 route (two routes to keep in
+  step); stopping the analysis when the reading fails; asking for the gross margin in the prompt only (nothing
+  guarantees it); one more model call to remove duplicate actions; putting the fictitious data in the synthesis.

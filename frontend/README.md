@@ -7,7 +7,8 @@ How to run it: see the root [README](../README.md). API: [docs/API_CONTRACT.md](
 ```
 src/
   App.tsx            state, polling while an analysis runs, layout
-  api.ts             calls to the API (X-Echo header on every POST)
+  api.ts             calls to the API (X-Echo header on every POST; `?contract=2` on those that return the
+                     analysis: the API answers in v2, or in v1 when v2 would say less, INT-01)
   types.ts           JSON types of the contract
   labels.ts          Bon / Mauvais / À faire labels
   components/        drop zone, progress, results, findings ledger, validation, trace

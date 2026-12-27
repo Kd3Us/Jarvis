@@ -23,6 +23,10 @@ by the model), when the Benchmark recorded a finding: the local copy used, then 
 
 BEN-04 (D33): a NAF class absent from the INPI ratios (``RunState.sector_missing``, never a source
 failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``.
+
+INT-01 (D36): when the extraction gave no balance sheet, one sentence says why (closed codes of
+``services.balance_sheet_reader``), also a CTR-02 limit ``balance_sheet_not_used``. ``split_limits`` takes
+the section off an answer: v2 has it in ``limits``, never in ``answer`` (``agents.limits_v2``).
 """
 
 from __future__ import annotations
@@ -70,6 +74,20 @@ SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
 
 BALANCE_SHEET_INVALID_LINE = ("Les données lues dans le bilan n'ont pas la forme attendue : elles n'ont pas "
                               "été utilisées, aucun indicateur n'a été calculé par le code.")
+# INT-01: the extraction gave no balance sheet; reason codes of services.balance_sheet_reader
+BALANCE_SHEET_NOT_USED_LINE = ("Tableaux du bilan non exploités ({cause}) : les indicateurs ne sont pas calculés "
+                               "par le code, les chiffres viennent de la lecture du document par l'agent Bilan.")
+NOT_USED_DEFAULT_CAUSE = "la lecture a échoué"
+NOT_USED_CAUSES: dict[str, str] = {
+    "scanned_pdf": "PDF sans texte lisible",
+    "no_statement_table": "aucun tableau de montants reconnu",
+    "model_unavailable": "modèle d'extraction indisponible",
+    "model_answer_unreadable": "réponse du modèle d'extraction illisible",
+    "invalid_output": "données lues non conformes",
+    "no_computable_indicator": "aucun indicateur calculable avec les lignes lues",
+    "read_failed": NOT_USED_DEFAULT_CAUSE,
+}
+BALANCE_SHEET_NOT_USED_CODE = "balance_sheet_not_used"
 INCONSISTENCY_PREFIX = "Incohérence du bilan : "
 CHECK_WARNING_PREFIX = "Point à vérifier dans le bilan : "
 INDICATORS_UNIT_LINE = ("Aucun indicateur calculé : l'unité des montants du bilan n'est pas lue "
@@ -85,6 +103,7 @@ LIMIT_CODES: tuple[str, ...] = (
     *NAF_LIMIT_CODES,   # BEN-01, added at the end
     SECTOR_STALE_CODE, SECTOR_COPY_CODE,   # BEN-03, added at the end
     SECTOR_CLASS_MISSING_CODE,             # BEN-04, added at the end
+    BALANCE_SHEET_NOT_USED_CODE,           # INT-01, added at the end
 )
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
@@ -151,6 +170,8 @@ class AnalysisLimits:
     sector_reading: SectorReading | None = None
     # BEN-04: NAF class of the Benchmark absent from the INPI ratios (RunState.sector_missing)
     sector_class_missing: str | None = None
+    # INT-01: why the extraction gave no balance sheet (closed code), "" when it did or was not run
+    balance_sheet_reason: str = ""
 
 
 def _benchmark_findings(findings: list[Finding]) -> list[Finding]:
@@ -180,6 +201,14 @@ def class_missing_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
         return []
     return [{"code": SECTOR_CLASS_MISSING_CODE,
              "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)}]
+
+
+def not_used_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
+    """CTR-02 limit of a balance sheet the extraction could not give (INT-01)."""
+    if not limits.balance_sheet_reason:
+        return []
+    cause = NOT_USED_CAUSES.get(limits.balance_sheet_reason, NOT_USED_DEFAULT_CAUSE)
+    return [{"code": BALANCE_SHEET_NOT_USED_CODE, "text": BALANCE_SHEET_NOT_USED_LINE.format(cause=cause)}]
 
 
 def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
@@ -219,6 +248,7 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
 
 def _balance_sheet_sentences(limits: AnalysisLimits) -> list[str]:
     sentences = [BALANCE_SHEET_INVALID_LINE] if limits.balance_sheet_invalid else []
+    sentences += [limit["text"] for limit in not_used_limits(limits)]
     shown = limits.inconsistencies[:MAX_INCONSISTENCY_LINES]
     sentences += [INCONSISTENCY_PREFIX + message for message in shown]
     if len(limits.inconsistencies) > len(shown):
@@ -242,6 +272,19 @@ def drop_model_limits(answer: str) -> str:
     return answer
 
 
+def split_limits(answer: str) -> tuple[str, list[str]]:
+    """The answer without the section of the code, and its sentences (``add_limits`` in reverse).
+
+    The section is the last ``LIMITS_TITLE`` with no title after it, one sentence per paragraph (« - » in
+    an older saved analysis), as the screen reads it (frontend/src/report/model.ts). None: ``[]``."""
+    lines = answer.splitlines()
+    starts = [index for index, line in enumerate(lines) if line.rstrip() == LIMITS_TITLE]
+    if not starts or any(line.startswith("#") for line in lines[starts[-1] + 1:]):
+        return answer, []
+    sentences = [re.sub(r"^[-*]\s+", "", line.strip()) for line in lines[starts[-1] + 1:]]
+    return "\n".join(lines[:starts[-1]]).rstrip(), [sentence for sentence in sentences if sentence]
+
+
 def add_limits(answer: str, limits: AnalysisLimits) -> str:
     """The answer, its model « Limites » block removed, followed by the section of the code."""
     answer = drop_model_limits(answer)
@@ -253,6 +296,8 @@ def add_limits(answer: str, limits: AnalysisLimits) -> str:
 
 __all__ = [
     "BALANCE_SHEET_INVALID_LINE",
+    "BALANCE_SHEET_NOT_USED_CODE",
+    "BALANCE_SHEET_NOT_USED_LINE",
     "CHECK_WARNING_PREFIX",
     "INCOMPLETE_LINE",
     "INCONSISTENCY_CODE",
@@ -265,6 +310,7 @@ __all__ = [
     "NAF_LINE",
     "NOT_CALLED_LINE",
     "NOT_COMPUTABLE_CODE",
+    "NOT_USED_CAUSES",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
     "SECTOR_CLASS_MISSING_CODE",
@@ -285,6 +331,8 @@ __all__ = [
     "limits_section",
     "limits_sentences",
     "more_inconsistencies_line",
+    "not_used_limits",
     "partial_agent_line",
     "sector_limits",
+    "split_limits",
 ]

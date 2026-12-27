@@ -14,7 +14,7 @@ import { indicatorTexts } from '../i18n/indicators'
 import { useT } from '../i18n/useT'
 import { inputRow, hasFigure, unverifiedNumbers } from '../report/detail'
 import { sourceLine } from '../report/format'
-import type { ReportFinding } from '../report/model'
+import type { ReportFinding, SourceRef } from '../report/model'
 import { Formula } from './Formula'
 import { GlossaryText } from './Glossary'
 
@@ -72,6 +72,33 @@ function NamedList({ title, className, children }: { title: string; className?: 
       <p className="finding-detail__title" id={id}>{title}</p>
       <ul className="finding-detail__list" aria-labelledby={id}>{children}</ul>
     </div>
+  )
+}
+
+// A yearly total read month by month has dozens of sources: above this number, only the first ones are
+// listed, and the others stay one click away (nested native <details>). None is dropped.
+const MAX_SOURCES = 8
+const FIRST_SOURCES = 6
+
+function Sources({ sources }: { sources: SourceRef[] }) {
+  const { t, lang } = useT()
+  const shown = sources.length > MAX_SOURCES ? sources.slice(0, FIRST_SOURCES) : sources
+  const others = sources.slice(shown.length)
+  const line = (source: SourceRef, i: number) => (
+    <li key={i} lang="fr" className={source.type === 'none' ? 'finding-detail__no-source' : undefined}>
+      {sourceLine(source, lang)}
+    </li>
+  )
+  return (
+    <>
+      <NamedList title={t.detail.sources}>{shown.map(line)}</NamedList>
+      {others.length > 0 && (
+        <details className="finding-detail__more">
+          <summary>{t.detail.moreSources(others.length)}</summary>
+          <ul className="finding-detail__list">{others.map(line)}</ul>
+        </details>
+      )}
+    </>
   )
 }
 
@@ -139,13 +166,7 @@ export function FindingDetail({ finding, open }: { finding: ReportFinding; open:
         </NamedList>
       )}
 
-      <NamedList title={t.detail.sources}>
-        {finding.sources.map((source, i) => (
-          <li key={i} lang="fr" className={source.type === 'none' ? 'finding-detail__no-source' : undefined}>
-            {sourceLine(source, lang)}
-          </li>
-        ))}
-      </NamedList>
+      <Sources sources={finding.sources} />
 
       <Numbers finding={finding} />
 

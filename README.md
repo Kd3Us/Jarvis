@@ -17,10 +17,14 @@ backend/
   api_session.py      The one analysis (and its chat conversation) kept in memory by the API
   app.py              Streamlit analysis screen (fallback)
   analysis_view.py    What the screens show, as pure functions
+  analysis_v2.py      The result in the CTR-02 format, asked for by the React screen (?contract=2)
+  extraction/         Tables of the PDF to a normalized balance sheet (CTR-01)
+  indicators/         Indicators computed by the code from that balance sheet
   config.py           LLM provider, model per role, max_tokens per role (the only place naming a model)
   providers/          LLM providers: Together (default), Groq (alternative), factory per role
   prompts/            System prompts of the orchestrator, the Bilan agent and the chat
-  services/           Error translation, generation parameters, history, retry helpers
+  services/           Error translation, generation parameters, history, retry helpers, company lookup,
+                      reading of the balance sheet before the agents (balance_sheet_reader.py)
   externals_api/      HTTP clients of public APIs (standard library, no key)
   tools/              Tools given to the agents (tables, RAG, calculator, sector benchmark)
   llm_agent.py        Groq conversation agent of the part 1 Streamlit chat (kept for now)
@@ -100,9 +104,9 @@ fictitious data.
 the agents' internal search (`rechercher_rag`).
 The multilingual model (about 470 MB) is downloaded on the first search:
 run one search before the demo so it is cached. The API (`python backend/api.py`)
-starts loading it in the background as soon as it starts (about 25 s with the model
-cached; log line `rag_preload_done duration_ms=…`). A search that arrives before the
-preload ends waits for it, so start the API a minute before the first analysis.
+starts loading it in the background as soon as it starts (24 s and 105 s in two real runs with the
+model cached; log line `rag_preload_done duration_ms=…`). A search that arrives before the
+preload ends waits for it, so start the API two minutes before the first analysis.
 Once it is cached, set `ECHO_EMBEDDINGS_OFFLINE=1` in `.env` (see `.env.example`):
 the model is then read from the local cache only, with no request to huggingface.co.
 The former name `JARVIS_EMBEDDINGS_OFFLINE` is still read when `ECHO_EMBEDDINGS_OFFLINE`
@@ -151,10 +155,14 @@ Notes:
 
 - Use http://127.0.0.1:5173 or http://localhost:5173: the API refuses any other origin.
 - One analysis takes about 2 minutes on Together (measured: about 100 to 130 s, about 21
-  model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17; docs/DECISIONS.md, D18). It
-  is never retried automatically. If the provider limit is reached, wait a moment and start
+  model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17; docs/DECISIONS.md, D18). With
+  `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`: 18 calls, less than $0.04, 42 s (118 s right after
+  the start of the API; D36). It is never retried automatically. If the provider limit is reached, wait a moment and start
   it again yourself, or click « Charger une analyse » in the top bar to show a saved
   analysis (no model call).
+- The analysis starts by reading the amounts of the balance sheet in the tables of the PDF (INT-01, D36):
+  the model says which line is which, the code reads the numbers and computes the indicators. If this
+  reading fails, the analysis goes on from the text of the PDF and « Limites » say why.
 - The uploaded PDF is never written to disk. Its extracted text stays in the API memory
   until the next analysis, until another analysis is loaded, or until the API stops, so the
   chat can read it again. That text is sent to the LLM provider (Together, and through it the
@@ -174,8 +182,9 @@ Notes:
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
     2 points forts et 2 actions proposées. »), with one button per count that opens its tab.
     While an analysis runs: the elapsed time.
-- **Analysis running**: one sentence in client words for what Echo does now (« Je lis votre
-  bilan… », « Je consulte les données internes… »), built only from the real progress events
+- **Analysis running**: one sentence in client words for what Echo does now (first « Je relève les
+  montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », « Je consulte
+  les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
   readable title, message and action per error code, partial analysis, refused file), so
@@ -183,7 +192,8 @@ Notes:
   not alerts. Then the report in four tabs (UX-01, D26): « Ce qui va mal » (open first),
   « Ce qui va bien », « Quoi faire » and « Rapport final » (the synthesis). Each finding shows
   the essential first, its figure in the margin, its sentence and the « Fictif » badge on
-  findings from demo data; « Voir le détail » opens its source, formula and agent. The tabs
+  findings from demo data. « Vérifier ce chiffre » opens the detail: for a figure « Calculé » by the code,
+  its formula, the amounts used and their page in the PDF; for the others, the source and the agent. The tabs
   follow the WAI-ARIA pattern (←/→, Home/End) and scroll sideways on a narrow screen.
   Under the tabs, whatever the tab, « Limites »; then « Détails techniques », folded by default: the trace of the
   agents and tools, with the errors in the trace. « Détails techniques » is shown only when
@@ -233,6 +243,9 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
   2M-10M, N entreprises ». The exercice is the latest one that has the company's revenue band;
   the data is several years older than the balance sheet.
+- When the balance sheet was read from the PDF (D36), the comparison is made by the code (D33): the
+  margins of the company, their gap to the median, their place in the quartiles and the side of the
+  finding (« Ce qui va mal » under the median). The model only writes the sentence.
 - **Source unavailable** (timeout, network, HTTP error, unreadable answer, class absent): there
   is no fictitious fallback. The agent records no comparison and says so in its summary; the
   analysis is not marked incomplete. The log gets `benchmark_unavailable reason=<code>`
@@ -256,7 +269,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 1209 tests, no network, no key
+.\.venv\Scripts\python.exe -m pytest -q     # 3396 tests, no network, no key
 cd frontend
 npm run lint
 npm run build
@@ -298,8 +311,12 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
   configured; their endpoints come with the next tickets.
 - The code, not the model, gives the Benchmark agent the revenue N and writes the « Limites »
   section; the technical trace is hidden unless `?debug=1` (D20).
-- The report screen is in tabs and reads both the v1 result served today and the v2 contract,
-  through one display model; the v2 fixture is shown only in development (`?fixture=v2`, D26).
+- The report screen is in tabs and reads both formats of the result, v1 (the default) and v2 (asked for
+  by the screen, `?contract=2`, D36), through one display model; the v2 fixture is shown only in
+  development (`?fixture=v2`, D26).
+- The balance sheet is read before the agents; the code computes the indicators, writes the required
+  findings the model leaves out and makes the sentences readable; a failed reading never loses the
+  analysis (D36).
 - React screen: a thin FastAPI layer over the existing analysis code, local only
   (127.0.0.1, CORS and Origin limited to the local frontend, `X-Echo` header on POST).
   Human approval is enforced by the API. See docs/API_CONTRACT.md.
@@ -315,6 +332,8 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
+- [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
+  from the PDF to the report, with the evidence of each point
 - [backend/agents/README.md](backend/agents/README.md): how to write a tool or an agent
 
 ## Contributing

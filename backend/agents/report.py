@@ -13,6 +13,7 @@ is ever written without content of its own.
 from __future__ import annotations
 
 from agents.orchestrator import AnalysisResult
+from agents.readable_text import readable_text
 
 REPORT_FILE_NAME = "rapport_echo.md"
 
@@ -22,7 +23,7 @@ __all__ = ["REPORT_FILE_NAME", "build_report_markdown"]
 def _finding_line(finding, fictitious: bool) -> str:
     line = f"- [{finding.agent} / {finding.type}] {finding.texte}"
     if finding.chiffre:
-        line += f" Chiffre : {finding.chiffre}."
+        line += f" Chiffre : {readable_text(finding.chiffre)}."
     if finding.formule:
         line += f" Formule : {finding.formule}."
     line += f" Source : {finding.source}."
