@@ -24,8 +24,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket QUA-05.
   deletes alone the analysis, the lookups and its files, the files of other programs stay),
   `tests/components/privacy.test.tsx` (the screen, after a sleep, with a wrong date, with the server stopped).
 - **Limit**: the promise is about the React screen and its API, not about the Streamlit fallback. **The provider applies its
-  own rules**, and the default model probably prevents zero data retention (PRIVACY.md): to be settled in the settings of
-  the account.
+  own rules.** On our account « Prompt storage » stays off (decided by the project lead on 2026-12-28), so the provider keeps neither
+  the prompts nor the answers: by its documentation, not by a check of ours (PRIVACY.md).
 - **Alternatives rejected**: a check only when a request arrives (the data would stay for a user who never comes back); a
   delay that restarts at each question; deleting every file named `echo_*` of the temporary folder (it could belong to
   another program).

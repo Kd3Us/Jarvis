@@ -8,8 +8,9 @@ the button that sends the document (`GET /api/privacy`).
 
 - Echo keeps the data in memory, **24 hours at most**, then deletes it. It writes nothing on the disk.
 - **The text of the balance sheet leaves the computer**: it is sent to the provider of the models, whose rules apply.
-- **With the default model, the promise probably stops at the door of Echo**: see
-  [below](#make-the-promise-true-at-the-provider-too). To be settled by the project lead, in the account of the provider.
+- **A photo attached to a question of the chat leaves it too**: it goes to the same provider (ticket REV-02).
+- **On our account, the storage of the prompts at the provider stays off**: the project lead decided it on 2026-12-28. The
+  provider then keeps neither the prompts nor the answers, by its own documentation. How to check it: [below](#make-the-promise-true-at-the-provider-too).
 - Echo is a student project: use a fictitious balance sheet.
 
 ## What Echo keeps
@@ -35,7 +36,7 @@ result is deleted as soon as it is ready. The sector figures are public and are 
 | To | What | When |
 |---|---|---|
 | The provider of the text models: Together AI, or Groq with `LLM_PROVIDER=groq` | The text and the name of the PDF, the findings and figures, the questions and the last 3 exchanges of the chat | During the analysis, and for each question |
-| The same provider, for an image (ticket REV-02) | The image, drawn again and made smaller by the browser (its hidden place and date do not leave), and the last 3 questions about images with their answers | With each question, while it is attached |
+| The same provider, for a photo or a capture attached to a question (ticket REV-02) | **The image itself**, drawn again and made smaller by the browser (its hidden place and date do not leave), and the last 3 questions about images with their answers | With each question, while it is attached |
 | Together AI, for the voice (tickets VOI-01 to VOI-05) | The recording, or the text to read aloud | When the user dictates or listens to an answer |
 | recherche-entreprises.api.gouv.fr (public service) | The SIREN or SIRET typed by the user, or the SIREN read in the PDF | With the « Rechercher » button; also during the analysis, unless a NAF code is typed or the PDF says that the company is fictitious |
 | data.economie.gouv.fr (public service) | The activity class (4 digits) | For the comparison with the sector |
@@ -63,21 +64,23 @@ use, mostly on four days of June and July 2026. Together advises zero data reten
 
 ## Make the promise true at the provider too
 
-The default model of the agents, `Qwen/Qwen4-Max`, only accepts streamed requests
-([announcement](https://www.together.ai/blog/qwen4-max)). The documentation of Together gives this as the rule of its
-« passthrough » models. So this model is **probably** run by another company, « Prompt storage » is then on, and
-Together keeps the prompts. No page says it for this model by name, and Together also runs other models of the same author
-itself: only the settings of the account can confirm it.
+**Decided by the project lead on 2026-12-28: « Prompt storage » stays off on the Together account of the project.** What the
+users send matters more than a model.
 
-What the project lead can do, in this order:
+The price of this choice is a model. On 2026-12-28 the first one of Echo, `Qwen/Qwen4-Max`, answered error 403 on this account
+(« Accès au service d’analyse refusé » on the screen). It only accepts streamed requests ([announcement](https://www.together.ai/blog/qwen4-max)), which
+the documentation of Together gives as the rule of its « passthrough » models, those that need the storage on. So it is
+**probably** one of them: no page says it by name. If it stays refused, the default model becomes
+`deepseek-ai/DeepSeek-V4.1-Flash-1017`, the one of the last two real analyses (D36, ticket QUA-07). **If it answers one day, look
+at the setting first**: the storage may have been turned on.
 
-1. in the Together account, « Organization settings », « Privacy »: set « Prompt storage » to off;
-2. run one analysis. If the calls answer 403 (« Accès refusé au modèle »), the model was a passthrough one: choose
-   another one in the `.env`, for example `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`, already measured on two
-   analyses (D36). The choice between the models is the subject of QUA-07;
-3. turning the storage off only counts for the next requests. To remove what is already kept, use « Delete data » in the
-   settings of the profile (up to 30 days);
-4. until this is done, use only a fictitious balance sheet, as the screen says.
+What is left to do, by hand:
+
+1. in the Together account, « Organization settings », « Privacy »: check that « Prompt storage » is off;
+2. if it was on one day, remove what was kept then: « Delete data », in the settings of the profile (up to 30 days). Turning the
+   storage off only counts for the next requests;
+3. whoever runs Echo with another account has to make the same setting;
+4. use only a fictitious balance sheet, as the screen says.
 
 ## Limits
 
