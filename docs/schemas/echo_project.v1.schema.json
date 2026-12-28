@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Echo project file v1",
+  "description": "CTR-03. The JSON file a user downloads to keep an analysis and load it again: the normalized balance sheet (CTR-01), the analysis and the chat. No route writes or reads it yet (UX-05). Refers to balance_sheet.schema.json and analysis_v2.schema.json, in this folder. Rules a schema cannot express: see docs/schemas/echo_project.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "created_at",
+    "expires_at",
+    "not_exported",
+    "balance_sheet",
+    "balance_sheet_reason",
+    "analysis",
+    "chat"
+  ],
+  "properties": {
+    "format": { "const": "echo-project" },
+    "version": {
+      "description": "Any change of the structure raises it, even one more optional field, the definitions of CTR-01 and CTR-02 included once UX-05 writes such files. A reader refuses the whole file when it does not know the version.",
+      "type": "integer",
+      "const": 1
+    },
+    "created_at": { "description": "When this file was written, in UTC.", "$ref": "#/$defs/utc_date" },
+    "expires_at": {
+      "description": "When Echo deletes its own copy, in UTC (24 h at most after created_at; the deletion is QUA-05). The file itself does not expire.",
+      "$ref": "#/$defs/utc_date"
+    },
+    "not_exported": {
+      "description": "What this file does not hold, written in the file itself: the uploaded PDF, the text read in it, and the approval or rejection of an action.",
+      "const": ["original_pdf", "document_text", "human_decisions"]
+    },
+    "balance_sheet": {
+      "description": "The normalized balance sheet as it was read, or null when there is none.",
+      "anyOf": [{ "type": "null" }, { "$ref": "balance_sheet.schema.json" }]
+    },
+    "balance_sheet_reason": {
+      "description": "Why balance_sheet is null; null when there is one.",
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/balance_sheet_reason" }]
+    },
+    "analysis": { "$ref": "#/$defs/saved_analysis" },
+    "chat": {
+      "description": "The last exchanges of the chat, oldest first; empty when nothing was asked.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/exchange" },
+      "maxItems": 10
+    }
+  },
+  "if": { "properties": { "balance_sheet": { "type": "null" } }, "required": ["balance_sheet"] },
+  "then": { "properties": { "balance_sheet_reason": { "type": "string" } } },
+  "else": { "properties": { "balance_sheet_reason": { "type": "null" } } },
+  "$defs": {
+    "utc_date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$"
+    },
+    "balance_sheet_reason": {
+      "description": "The reasons of backend/services/balance_sheet_reader.py, and not_kept: the analysis comes from an older saved file, which never held its balance sheet.",
+      "enum": [
+        "scanned_pdf",
+        "no_statement_table",
+        "model_unavailable",
+        "model_answer_unreadable",
+        "invalid_output",
+        "no_computable_indicator",
+        "read_failed",
+        "not_kept"
+      ]
+    },
+    "saved_analysis": {
+      "description": "The saved analysis of Echo (backend/agents/saved_analysis.py), every key required: loads_analysis() reads this object as it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "saved_at",
+        "answer",
+        "findings",
+        "trace",
+        "pending",
+        "usage",
+        "llm_calls",
+        "usage_by_agent",
+        "calls_by_agent",
+        "documents",
+        "fictitious_agents",
+        "ctr02"
+      ],
+      "properties": {
+        "format": { "const": "echo-analyse-enregistree" },
+        "version": { "type": "integer", "const": 1 },
+        "saved_at": {
+          "description": "Local date and time, as Echo shows them.",
+          "type": "string",
+          "pattern": "^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4} ([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "answer": { "description": "The answer of the analysis in Markdown, with its « Limites » section.", "type": "string" },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding_v1" } },
+        "trace": { "type": "array", "items": { "$ref": "#/$defs/trace_step" } },
+        "pending": { "type": "array", "items": { "$ref": "#/$defs/pending_action" } },
+        "usage": { "$ref": "#/$defs/usage" },
+        "llm_calls": { "type": "integer", "minimum": 0 },
+        "usage_by_agent": { "type": "object", "additionalProperties": { "$ref": "#/$defs/usage" } },
+        "calls_by_agent": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "documents": {
+          "type": "array",
+          "items": {
+            "description": "A document: never its text.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "pages", "parts", "size_bytes"],
+            "properties": {
+              "name": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+              "pages": { "type": "integer", "minimum": 0 },
+              "parts": { "type": "integer", "minimum": 0 },
+              "size_bytes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "fictitious_agents": {
+          "type": "array",
+          "items": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+          "uniqueItems": true
+        },
+        "ctr02": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["findings", "limits"],
+          "properties": {
+            "findings": {
+              "description": "One entry per entry of findings, in the same order.",
+              "type": "array",
+              "items": { "$ref": "#/$defs/finding_ctr02" }
+            },
+            "limits": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/limit" } }
+          }
+        }
+      }
+    },
+    "finding_v1": {
+      "description": "A finding in the v1 format (French field names, as shown to the model).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "texte", "source", "chiffre", "formule", "agent"],
+      "properties": {
+        "type": { "enum": ["bon", "mauvais", "action"] },
+        "texte": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+        "source": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+        "chiffre": { "type": "string" },
+        "formule": { "type": "string" },
+        "agent": { "type": "string" }
+      }
+    },
+    "finding_ctr02": {
+      "description": "What the code added to the finding at the same position of findings (CTR-02 fields, an empty text for none). Without value: no formula and no input.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "indicator_id",
+        "period",
+        "value",
+        "formula_latex",
+        "inputs",
+        "assumptions",
+        "sources",
+        "text_numbers"
+      ],
+      "properties": {
+        "indicator_id": { "anyOf": [{ "const": "" }, { "$ref": "analysis_v2.schema.json#/$defs/indicator_id" }] },
+        "period": { "enum": ["", "n", "n_minus_1"] },
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "analysis_v2.schema.json#/$defs/value" }] },
+        "formula_latex": { "anyOf": [{ "const": "" }, { "$ref": "analysis_v2.schema.json#/$defs/latex" }] },
+        "inputs": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/input" } },
+        "assumptions": { "type": "array", "items": { "type": "string" } },
+        "sources": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/source" } },
+        "text_numbers": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/text_number" } }
+      },
+      "if": { "properties": { "value": { "type": "null" } }, "required": ["value"] },
+      "then": { "properties": { "formula_latex": { "const": "" }, "inputs": { "maxItems": 0 } } },
+      "else": {
+        "properties": {
+          "indicator_id": { "$ref": "analysis_v2.schema.json#/$defs/indicator_id" },
+          "inputs": { "minItems": 1 }
+        }
+      }
+    },
+    "trace_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "event", "tool", "arguments", "duration_ms", "error_code"],
+      "properties": {
+        "agent": { "type": "string" },
+        "event": { "enum": ["ok", "erreur", "bloqué", "en attente", "approuvée", "rejetée"] },
+        "tool": { "type": "string" },
+        "arguments": {
+          "description": "Summary of the arguments (QUA-01), never their raw content.",
+          "type": "object"
+        },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "error_code": { "type": "string" }
+      }
+    },
+    "pending_action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "tool", "arguments", "tool_call_id", "status", "result"],
+      "properties": {
+        "agent": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+        "tool": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+        "arguments": { "type": "object" },
+        "tool_call_id": { "type": "string" },
+        "status": {
+          "description": "Always to be decided again: a decision is never kept in the file.",
+          "const": "en attente"
+        },
+        "result": { "type": "null" }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prompt_tokens", "completion_tokens"],
+      "properties": {
+        "prompt_tokens": { "type": "integer", "minimum": 0 },
+        "completion_tokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "exchange": {
+      "description": "One question and its complete answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "answer", "tools"],
+      "properties": {
+        "question": { "type": "string", "maxLength": 1000, "pattern": "\\S" },
+        "answer": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
+        "tools": {
+          "description": "The tools that answered, in order of first use.",
+          "type": "array",
+          "items": { "enum": ["lire_document", "calculer", "rechercher_rag"] },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}
