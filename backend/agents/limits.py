@@ -22,7 +22,8 @@ by the model), when the Benchmark recorded a finding: the local copy used, then 
 2 years before the year of the analysis. Each sentence is also a CTR-02 limit (``sector_limits``).
 
 BEN-04 (D33): a NAF class absent from the INPI ratios (``RunState.sector_missing``, never a source
-failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``.
+failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``. BEN-02: the
+sentence proposes the closest other classes, to type in « Code NAF ».
 
 INT-01 (D36): when the extraction gave no balance sheet, one sentence says why (closed codes of
 ``services.balance_sheet_reader``), also a CTR-02 limit ``balance_sheet_not_used``. ``split_limits`` takes
@@ -35,6 +36,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from services.naf_neighbours import close_classes, naf_label
 from tools.sector_benchmark import ORIGIN_LOCAL_COPY
 
 from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
@@ -71,6 +73,8 @@ SECTOR_COPY_CODE = "sector_local_copy"
 # BEN-04
 SECTOR_CLASS_MISSING_LINE = "Comparaison sectorielle non réalisée : classe NAF {naf} absente des ratios INPI."
 SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
+# BEN-02. « Code NAF » is on the first screen only: the user has to start an analysis again
+CLOSE_CLASSES_LINE = " Activités proches à essayer dans « Code NAF », avant une nouvelle analyse : {codes}."
 
 BALANCE_SHEET_INVALID_LINE = ("Les données lues dans le bilan n'ont pas la forme attendue : elles n'ont pas "
                               "été utilisées, aucun indicateur n'a été calculé par le code.")
@@ -196,11 +200,15 @@ def sector_limits(reading: SectorReading | None) -> list[dict[str, str]]:
 
 
 def class_missing_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
-    """CTR-02 limit of a NAF class absent from the INPI ratios (BEN-04)."""
+    """CTR-02 limit of a NAF class absent from the INPI ratios (BEN-04), with the codes of the closest other classes
+    (BEN-02): the user can type one and start again. Echo never compares with another activity by itself."""
     if not limits.sector_class_missing:
         return []
+    close = [f"{code} ({naf_label(code).replace(' (commerce interentreprises)', '')})"      # a code alone says nothing
+             for code in close_classes(limits.sector_class_missing)]
     return [{"code": SECTOR_CLASS_MISSING_CODE,
-             "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)}]
+             "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)
+             + (CLOSE_CLASSES_LINE.format(codes=" ; ".join(close)) if close else "")}]
 
 
 def not_used_limits(limits: AnalysisLimits) -> list[dict[str, str]]:

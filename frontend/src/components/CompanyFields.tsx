@@ -7,6 +7,7 @@ import { useId, useState } from 'react'
 import { ApiError, lookupCompany } from '../api'
 import { nafToPrefill, normalizeCompanyId, type CompanyProfile } from '../company'
 import { useT } from '../i18n/useT'
+import { NafActivity } from './NafActivity'
 
 interface Props {
   siren: string
@@ -101,6 +102,7 @@ export function CompanyFields({ siren, naf, disabled, onSiren, onNaf }: Props) {
         <label htmlFor={`${id}-naf`}>{t.company.nafLabel}</label>
         <input id={`${id}-naf`} type="text" autoComplete="off" spellCheck={false} placeholder="00.00A"
           value={naf} disabled={disabled} onChange={(event) => onNaf(event.target.value)} />
+        <NafActivity naf={naf} />
       </div>
     </fieldset>
   )

@@ -157,6 +157,11 @@ const fr = {
     ceased: 'Entreprise cessée selon Sirene',
     source: (date: string) => `Répertoire Sirene, consulté le ${date}`,
     unknown: 'non renseigné',
+    // BEN-02
+    close: (count: number) => count > 1 ? `${count} activités proches` : '1 activité proche',
+    compared: (naf: string) => `L’analyse compare votre entreprise à toute la classe ${naf}. Pour une autre comparaison, saisissez `
+      + 'le code d’une activité d’une autre classe.',
+    noClose: 'Echo n’a pas trouvé d’activité proche.',
   },
   drop: {
     oneFile: 'Déposez un seul fichier PDF à la fois.',
@@ -510,6 +515,10 @@ const en: Dictionary = {
     ceased: 'Company ceased according to Sirene',
     source: (date: string) => `Sirene register, consulted on ${date}`,
     unknown: 'not given',
+    close: (count: number) => count > 1 ? `${count} close activities` : '1 close activity',
+    compared: (naf: string) => `The analysis compares your company with the whole class ${naf}. For another comparison, type `
+      + 'the code of an activity of another class.',
+    noClose: 'Echo found no close activity.',
   },
   drop: {
     oneFile: 'Drop only one PDF file at a time.',

@@ -238,6 +238,10 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   its four-digit class; the findings say « code NAF proposé par l'agent d'après l'activité du
   bilan (non officiel) ». A code typed in « Code NAF » (D31) is used instead, as in the demo:
   the demo company, Sorvenac Distribution SAS (fictitious, DAT-11), is typed `46.39B` (class 4639).
+- Under « Code NAF » the screen shows what the code means and the closest activities, each one with its reason
+  (BEN-02, [D56](docs/decisions/D56-close-activities.md)): same class, same group, or same division with a word in
+  common. The comparison stays on the class of the code. When the source has nothing for this class, « Limites » proposes
+  up to three codes of other classes to try.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
   one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
