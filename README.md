@@ -341,6 +341,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
   from the PDF to the report, with the evidence of each point
 - [docs/HUMAN_VALIDATION_AUDIT.md](docs/HUMAN_VALIDATION_AUDIT.md): what needs an approval, what never writes, and the proof
 - [backend/agents/README.md](backend/agents/README.md): how to write a tool or an agent
+- [docs/VOICE_SCENARIO.md](docs/VOICE_SCENARIO.md): why Echo has a voice, and the ten questions of the voice tests
 
 ## Contributing
 
