@@ -362,6 +362,18 @@ def test_the_memory_shows_the_last_exchanges_of_both_conversations():
     assert memory.exchanges()[-1] == ("nouvelle", "réponse", ["calculer"])
 
 
+@pytest.mark.unit
+def test_an_exchange_the_format_does_not_know_never_prevents_the_export():
+    """Version 1 only knows the tools of the chat. An answer read in an image (REV-02), for example, stays out of the file:
+    without this, its mark would make the whole export fail."""
+    memory = ChatMemory()
+    memory.add("q1", "r1", ["calculer"])
+    memory.add("q2", "r2", ["image"])
+    memory.add("q3", "r3")
+    assert [question for question, _answer, _tools in memory.exchanges()] == ["q1", "q3"]
+    assert [message["text"] for message in memory.display() if message["role"] == "user"] == ["q1", "q2", "q3"]
+
+
 # --- 4. what is refused, without changing the screen --------------------------------------------------------------------
 
 
