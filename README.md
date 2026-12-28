@@ -327,6 +327,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Documentation
 
+- [docs/PERSONA.md](docs/PERSONA.md): who Echo is for, what it brings, its weaknesses
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
