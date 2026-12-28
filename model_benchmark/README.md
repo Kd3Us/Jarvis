@@ -89,7 +89,9 @@ Then:
 1. read the answers in the file of results. The rules are simple: a right answer written in an unusual way can be counted
    wrong, and the opposite is possible too;
 2. copy the table below, commit the file of results, and complete the decision in D50;
-3. if the choice changes, change `backend/config.py` (one line per role).
+3. if the choice changes, change `backend/config.py` (one line per role). If one model gets every role, name another one as the
+   fallback (`TOGETHER_FALLBACK_MODEL`): a model never replaces itself, so no role would have one
+   ([D64](../docs/decisions/D64-default-model.md)).
 
 ## Results
 

@@ -15,7 +15,8 @@ The rule of [D50](D50-model-benchmark.md), which will choose the final one, does
 - **This choice is provisional.** The model was taken because it works, not because it won. The paid comparison of D50 decides.
 - **The fallback model.** It was the same DeepSeek, and a model cannot replace itself. When it fails, the research model
   (`thinkingmachines/Inkling-2-Small`) answers once instead. The research role keeps DeepSeek as its fallback, and `LLM_FALLBACK_MODEL` still
-  decides when it names another model, or none.
+  decides when it names another model, or none. If one model had every role, nobody would answer in its place: another fallback would
+  have to be named.
 - **The comparison only counts the models that the account can use.**
   - Three candidates: the two models of Echo, and `deepseek-ai/DeepSeek-V4.1-Flash-1214`, a newer version of the first one, 20 % cheaper.
     Echo has never used it, so its access is not known.
