@@ -12,6 +12,7 @@ import copy
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -431,6 +432,10 @@ def row(model, quality=0.9, usd=0.1, seconds=60, succeeded=3, lowest=0.8):
     ([row("a", 0.95, 0.03, succeeded=2), row("b", 0.92, 0.15)], "b"),       # an analysis failed
     ([row("a", 0.95, 0.03, lowest=0.4), row("b", 0.92, 0.15)], "b"),        # very bad at one task
     ([row("a", 0.95, 0.100, 90), row("b", 0.95, 0.105, 40)], "b"),          # same price: the fastest
+    # The limits themselves, set by the project lead before the run: 60 points, 5 points, 10 %
+    ([row("a", 0.95, 0.15), row("b", 0.90, 0.03)], "b"), ([row("a", 0.95, 0.15), row("b", 0.89, 0.03)], "a"),
+    ([row("a", 0.92, 0.15), row("b", 0.92, 0.03, lowest=0.6)], "b"), ([row("a", 0.92, 0.15), row("b", 0.92, 0.03, lowest=0.59)], "a"),
+    ([row("a", 0.95, 0.100, 90), row("b", 0.95, 0.109, 40)], "b"), ([row("a", 0.95, 0.100, 90), row("b", 0.95, 0.111, 40)], "a"),
     ([row("a", succeeded=0), row("b", lowest=0.1)], None), ([], None),
     ([row("a", usd=None)], None),
 ])
@@ -485,7 +490,7 @@ def test_the_run_stops_when_the_limit_is_reached_and_keeps_what_it_has(fake_task
     assert "INCOMPLETE" in capsys.readouterr().out
 
 
-def paid_run(monkeypatch, tmp_path, *outcomes, calls=1, models=("a/un",), max_usd=5.0):
+def paid_run(monkeypatch, tmp_path, *outcomes, calls=1, models=("a/un",), max_usd=5.0, repeat=1):
     """The real provider on a fake transport. One task, of ``calls`` calls; $100 per million tokens written."""
     from providers import together_provider
     from test_together_provider import FakeTransport
@@ -499,7 +504,7 @@ def paid_run(monkeypatch, tmp_path, *outcomes, calls=1, models=("a/un",), max_us
     monkeypatch.setattr(tasks, "TASKS", {"search": task})
     monkeypatch.setenv("TOGETHER_API_KEY", "compte-de-test")
     file = tmp_path / "r.json"
-    entries = run.measure(list(models), 1, max_usd, file, {name: {"input": 0, "output": 100.0} for name in models})
+    entries = run.measure(list(models), repeat, max_usd, file, {name: {"input": 0, "output": 100.0} for name in models})
     saved = json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
     return entries, saved, len(transport.payloads)
 
@@ -535,6 +540,122 @@ def test_no_more_credit_stops_the_run_instead_of_giving_zeros(monkeypatch, tmp_p
     run.print_report(entries, saved["prices"], saved["models"], saved["repeat"])
     out = capsys.readouterr().out
     assert "402" in out and "INCOMPLETE" in out and "The rule gives" not in out
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_model_that_the_account_cannot_use_is_left_out(monkeypatch, tmp_path, capsys, status):
+    """Zeros would say that the model is bad. One call shows it, nothing is asked again, and the others are compared."""
+    from test_together_provider import error
+
+    entries, saved, sent = paid_run(monkeypatch, tmp_path, error(status), *[said() for _ in range(4)], repeat=2,
+                                    models=("a/un", "b/deux", "c/trois"))
+    assert sent == 5 and [e["model"] for e in entries] == ["b/deux", "c/trois", "b/deux", "c/trois"]
+    assert saved["left_out"] == {"a/un": f"HTTP {status}"} and saved["models"] == ["a/un", "b/deux", "c/trois"]
+    run.print_report(entries, saved["prices"], saved["models"], saved["repeat"], saved["left_out"])
+    out = capsys.readouterr().out
+    assert f"a/un: left out, the account cannot use it (HTTP {status})" in out and "INCOMPLETE" not in out
+
+
+@pytest.mark.integration
+def test_the_command_compares_the_models_that_are_left(fake_tasks, tmp_path, monkeypatch, capsys):
+    """The rule speaks for the two others: it does not wait for a model that will never answer."""
+    whole = tasks.TASKS["extraction"]
+
+    def refused(llm_for_role):
+        if llm_for_role("agents").model == run.CANDIDATES[0]:
+            raise measures.Refused("HTTP 403")
+        return whole(llm_for_role)
+
+    monkeypatch.setattr(tasks, "TASKS", {**tasks.TASKS, "extraction": refused})
+    assert run.main(["--repeat", "1", "--output", str(tmp_path / "r.json")]) == 0
+    out = capsys.readouterr().out
+    assert out.count(f"{run.CANDIDATES[0]}: left out") == 2 and "INCOMPLETE" not in out and "The rule gives" in out
+    entries = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))["entries"]
+    assert {entry["model"] for entry in entries} == set(run.CANDIDATES[1:])      # not asked the three other tasks either
+    assert run.main(["--report", str(tmp_path / "r.json")]) == 0      # the same table, later, from the file
+    assert "left out" in capsys.readouterr().out
+
+
+@pytest.mark.integration
+def test_no_model_that_the_account_can_use(monkeypatch, tmp_path, capsys):
+    from test_together_provider import error
+
+    entries, saved, sent = paid_run(monkeypatch, tmp_path, error(403), error(403), models=("a/un", "b/deux"))
+    assert (entries, saved, sent) == ([], None, 2)      # no file: the same command can be run again
+    assert capsys.readouterr().out.count("left out") == 2
+
+
+@pytest.mark.integration
+def test_the_last_model_refused_is_in_the_file_too(monkeypatch, tmp_path, capsys):
+    """Nothing is measured after it: the file is written once more, or its table would wait for this model."""
+    from test_together_provider import error
+
+    entries, saved, sent = paid_run(monkeypatch, tmp_path, said(), error(403), models=("a/un", "b/deux"))
+    assert sent == 2 and [e["model"] for e in entries] == ["a/un"] and saved["left_out"] == {"b/deux": "HTTP 403"}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("status", [400, 429, 500])
+def test_another_error_is_left_to_the_provider(monkeypatch, status):
+    """A request that the model does not understand counts against it, and a busy provider is asked again."""
+    from providers import together_provider
+    from test_together_provider import FakeTransport, error
+
+    monkeypatch.setattr(together_provider, "http_transport", FakeTransport(error(status)))
+    guard = run.Guard(5.0, {"a/un": {"input": 0, "output": 1.0}})
+    guard.model = "a/un"
+    assert guard("https://un.test", b'{"max_tokens": 10}', {}, None).status == status
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("status", "why"), [(401, measures.Stopped), (402, measures.Stopped), (403, measures.Refused), (404, measures.Refused)])
+def test_a_refusal_closes_its_connection(monkeypatch, status, why):
+    from providers import together_provider
+    from test_together_provider import FakeTransport, error
+
+    stream = error(status)
+    monkeypatch.setattr(together_provider, "http_transport", FakeTransport(stream))
+    guard = run.Guard(5.0, {"a/un": {"input": 0, "output": 1.0}})
+    guard.model = "a/un"
+    with pytest.raises(why, match=str(status)):
+        guard("https://un.test", b'{"max_tokens": 10}', {}, None)
+    assert stream.closed
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("why", [measures.Stopped, measures.Refused])
+@pytest.mark.parametrize("task", ["extraction", "workflow", "search", "conversation"])
+def test_no_task_goes_on_after_the_account_is_refused(task, why):
+    """A task gives 0 to a call that fails, and asks the next one. Here it would give 0 to a model that never answered."""
+    class Closed(FakeLLMProvider):
+        def complete(self, messages, params=None, tools=None):
+            raise why("HTTP 403")
+
+    with pytest.raises(why):
+        tasks.TASKS[task](one_model(Closed()))
+
+
+@pytest.mark.integration
+def test_a_model_refused_in_the_middle_of_a_task_stops_the_run(monkeypatch, tmp_path, capsys):
+    from test_together_provider import error
+
+    entries, saved, sent = paid_run(monkeypatch, tmp_path, said(), error(403), said(), calls=2, models=("a/un", "b/deux"))
+    assert (entries, saved, sent) == ([], None, 2)
+    out = capsys.readouterr().out
+    assert "a/un is now refused (HTTP 403)" in out and "left out" not in out and "$0.10 spent" in out
+
+
+@pytest.mark.integration
+def test_a_model_refused_after_an_answer_stops_the_run(monkeypatch, tmp_path, capsys):
+    """Something has changed on the account: what is missing must not be taken for a model that was left out."""
+    from test_together_provider import error
+
+    entries, saved, sent = paid_run(monkeypatch, tmp_path, said(), said(), error(403), said(), repeat=2, models=("a/un", "b/deux"))
+    assert sent == 3 and [e["model"] for e in entries] == ["a/un", "b/deux"] and saved["left_out"] == {}
+    run.print_report(entries, saved["prices"], saved["models"], saved["repeat"], saved["left_out"])
+    out = capsys.readouterr().out
+    assert "b/deux" in out and "403" in out and "INCOMPLETE" in out
 
 
 @pytest.mark.integration
@@ -590,12 +711,14 @@ def test_the_candidates_are_the_models_of_the_settings_and_have_a_price():
     import config
 
     defaults = config.DEFAULT_MODELS[config.PROVIDER_TOGETHER]
-    assert set(run.CANDIDATES) == {defaults["agents"], defaults["recherche"], defaults["repli"]}
+    assert {defaults["agents"], defaults["recherche"], defaults["repli"]} <= set(run.CANDIDATES)
+    assert len(run.CANDIDATES) == len(set(run.CANDIDATES)) == 3      # two roles have the same model: it is measured once
+    assert "Qwen/Qwen4-Max" not in run.CANDIDATES                    # the account cannot use it (D64)
     prices = run.read_prices()
     assert set(run.CANDIDATES) <= set(prices)
     page = (ROOT / "model_benchmark" / "README.md").read_text(encoding="utf-8")
-    for name in run.CANDIDATES:
-        assert name in page
+    for name in run.CANDIDATES:                                      # the cost and the limit are counted with these prices
+        assert re.search(rf"\| `{re.escape(name)}` \|.*\| {prices[name]['input']:.2f} / {prices[name]['output']:.2f} \|", page), name
 
 
 @pytest.mark.unit
