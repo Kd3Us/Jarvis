@@ -253,6 +253,12 @@ class CompanyLookup:
             return False, None
         return True, entry[1]
 
+    def _store(self, key: tuple[str, str], profile: CompanyProfile | None) -> None:
+        self._cache[key] = (self._clock(), profile)
+        self._cache.move_to_end(key)
+        while len(self._cache) > MAX_CACHE_ENTRIES:
+            self._cache.popitem(last=False)
+
     def drop_expired(self, max_age_s: float = CACHE_SECONDS) -> int:
         """Forget the lookups older than ``max_age_s``, 24 hours at most (QUA-05), even if nobody asks for them again."""
         limit = self._clock() - min(max_age_s, CACHE_SECONDS)
@@ -260,12 +266,6 @@ class CompanyLookup:
         for key in expired:
             self._cache.pop(key, None)
         return len(expired)
-
-    def _store(self, key: tuple[str, str], profile: CompanyProfile | None) -> None:
-        self._cache[key] = (self._clock(), profile)
-        self._cache.move_to_end(key)
-        while len(self._cache) > MAX_CACHE_ENTRIES:
-            self._cache.popitem(last=False)
 
     def lookup(self, raw: Any) -> CompanyProfile:
         """Raises InvalidIdentifier (no call) or CompanyLookupError (with its message)."""
