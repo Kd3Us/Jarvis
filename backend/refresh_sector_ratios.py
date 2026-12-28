@@ -19,6 +19,7 @@ from pathlib import Path
 
 from externals_api.base_api import ExternalApiError
 from externals_api.data_economie import fetch_dataset_info, fetch_sector_ratios
+from services.output_file import json_file
 from tools.sector_copy import COPY_CLASSES, COPY_PATH, refresh_copy
 
 
@@ -27,6 +28,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--naf", nargs="+", default=list(COPY_CLASSES), help="classes NAF à 4 chiffres")
     parser.add_argument("--out", type=Path, default=COPY_PATH, help="fichier de la copie")
     arguments = parser.parse_args(argv)
+    try:
+        json_file(arguments.out)
+    except ValueError as exc:
+        parser.error(str(exc))
     try:
         copy = refresh_copy(arguments.out, fetch_sector_ratios, fetch_dataset_info, date.today(),
                             tuple(arguments.naf))
