@@ -4,8 +4,8 @@
 
 import type { ReportKind } from '../report/model.ts'
 import type { TabId } from '../report/tabs.ts'
-import type { AmountId, Lever } from '../simulation.ts'
 import type { FindingType } from '../types.ts'
+import type { AmountId, Lever } from '../simulation.ts'
 import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
 import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
 
