@@ -335,6 +335,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
+- [docs/INJECTION_TESTS.md](docs/INJECTION_TESTS.md): prompt injection, what was tried and what stays possible
 - [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
   from the PDF to the report, with the evidence of each point
 - [backend/agents/README.md](backend/agents/README.md): how to write a tool or an agent

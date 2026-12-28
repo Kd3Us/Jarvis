@@ -72,7 +72,8 @@ Rules:
   keywords: `type`, `enum`, `properties`, `required`, `additionalProperties: false`, `items`.
 - A tool with a side effect (send, write, delete) must set
   `requires_confirmation=True`: it is **never run by the loop**. It is put in
-  `state.pending` and the model is told it awaits human validation.
+  `state.pending` and the model is told it awaits human validation. One request
+  per tool and per analysis: the next ones are blocked (`REPEATED_CALL`, D45).
 - Do not name a tool `enregistrer_constats`: that name is reserved (see below).
 
 ## 2. Declare an agent
