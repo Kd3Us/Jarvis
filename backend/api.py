@@ -15,8 +15,9 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   thread at start (MVP-20); ``create_app()`` alone does not (tests).
 - Voice (CTR-04): ``/api/voice/transcribe`` (raw audio body) and ``/api/voice/speak`` (JSON).
   ``VOICE_STUB=1`` serves fixed answers marked ``stub: true``; otherwise the injected
-  ``voice_provider_factory`` or ``501 not_implemented``, before the body is read. Neither the
-  audio nor any text is logged or written to disk.
+  ``voice_provider_factory``, else the real provider of the route (``backend/voice/``), else
+  ``501 not_implemented`` before the body is read. Neither the audio nor any text is logged or
+  written to disk.
 - Company (BEN-01): ``POST /api/company`` with ``{"id": "…"}`` (in the body, never in the URL)
   looks a SIREN / SIRET up in the API Recherche d'entreprises (codes and INSEE labels, never a
   name); ``POST /api/analysis`` accepts the
@@ -66,6 +67,7 @@ from analysis_view import (
     FICTITIOUS_LABEL,
     FINDING_GROUPS,
     GENERIC_ERROR_MESSAGE,
+    TOGETHER_AUTH_MESSAGE,
     answer_text,
     auth_message,
     check_upload,
@@ -125,6 +127,7 @@ from voice.contract import (
     VoiceProvider,
     check_speak_text,
 )
+from voice.stt import build_transcriber
 from voice.stub import StubVoiceProvider
 
 log = logging.getLogger("echo.api")
@@ -215,8 +218,13 @@ def chat_provider_error(exc: Exception) -> ApiError:
     return ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
 
 
+# A recorder stopped at 60 s gives a little more than 60 s of sound
+AUDIO_MS_MARGIN = 1000
 VOICE_RATE_LIMIT_MESSAGE = "Le service vocal est très demandé : réessayez dans un instant."
 VOICE_UNAVAILABLE_MESSAGE = "La voix n'est pas encore disponible."
+# The voice is always on Together, whatever LLM_PROVIDER is: its errors name its own variables
+VOICE_MODEL_MESSAGE = ("Modèle vocal introuvable : vérifiez STT_MODEL (dictée) et TTS_MODEL (lecture) "
+                       "dans le fichier .env.")
 
 
 def voice_provider_error(exc: Exception) -> ApiError:
@@ -225,7 +233,9 @@ def voice_provider_error(exc: Exception) -> ApiError:
     if error.code == ErrorCode.RATE_LIMIT:
         return ApiError(429, "rate_limited", VOICE_RATE_LIMIT_MESSAGE)
     if error.code == ErrorCode.AUTH_INVALID:
-        return ApiError(502, "provider_error", auth_message())
+        return ApiError(502, "provider_error", TOGETHER_AUTH_MESSAGE)
+    if error.code == ErrorCode.MODEL_NOT_FOUND:
+        return ApiError(502, "provider_error", VOICE_MODEL_MESSAGE)
     if error.code in ACCOUNT_ERROR_CODES:
         return ApiError(502, "provider_error", error.user_message)
     if error.code == ErrorCode.PROVIDER_TIMEOUT:
@@ -403,7 +413,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
     the embeddings model when the server starts, without waiting for it.
     ``voice_provider_factory`` builds the voice provider of a call when ``VOICE_STUB`` is not
-    ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501.
+    ``1`` (CTR-04). By default each voice route builds its own real one (VOI-01, VOI-03), like
+    ``sheet_reader`` with the real providers only: with an injected ``llm_factory``, 501.
     ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport).
     ``sheet_reader`` (INT-01): reads the balance sheet of the PDF before the agents. By default the real
     extraction with the real providers; none with an injected ``llm_factory``."""
@@ -641,17 +652,22 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         session.reset_chat()
         return {"messages": []}
 
-    add_voice_routes(app, voice_provider_factory)
+    add_voice_routes(app, voice_provider_factory, real_voice=llm_factory is None)
     return app
 
 
 # --- voice (CTR-04) ---------------------------------------------------------------------------
 
 
-def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoiceProvider] | None) -> None:
+def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoiceProvider] | None,
+                     real_voice: bool = False) -> None:
     """``POST /api/voice/transcribe`` and ``POST /api/voice/speak``. Logs carry numbers and
-    identifiers only: never the audio, the transcription, the text to speak or the base64."""
+    identifiers only: never the audio, the transcription, the text to speak or the base64.
+    ``real_voice``: a route without injected provider uses its own real one, if it has one."""
     env_loaded = False
+
+    def factory_of(real_factory: Callable[[], Any]) -> Callable[[], Any] | None:
+        return voice_provider_factory or (real_factory if real_voice else None)
 
     def stub_enabled() -> bool:
         nonlocal env_loaded
@@ -662,16 +678,16 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             env_loaded = True
         return voice_stub_enabled()
 
-    def ensure_available(stub: bool) -> None:
+    def ensure_available(stub: bool, factory: Callable[[], Any] | None = voice_provider_factory) -> None:
         """501 before the body is read: without the stub nor a provider, never a fake answer."""
-        if not stub and voice_provider_factory is None:
+        if not stub and factory is None:
             raise ApiError(501, "not_implemented", VOICE_UNAVAILABLE_MESSAGE)
 
-    def build_provider(stub: bool) -> VoiceProvider:
+    def build_provider(stub: bool, factory: Callable[[], Any] | None = voice_provider_factory) -> VoiceProvider:
         if stub:
             return StubVoiceProvider()
         try:
-            return voice_provider_factory()
+            return factory()
         except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
             log.warning("voice_setup_failed error=%s", type(exc).__name__)
             raise ApiError(503, "setup_error", setup_error_message(exc)) from None
@@ -681,7 +697,8 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             return await run_in_threadpool(function, *args)
         except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
             error = voice_provider_error(exc)
-            log.warning("voice_failed error=%s code=%s", type(exc).__name__, error.code)
+            log.warning("voice_failed error=%s status=%s code=%s", type(exc).__name__,
+                        getattr(exc, "status", "-"), error.code)
             raise error from None
 
     def elapsed_ms(started: float) -> int:
@@ -711,8 +728,14 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             log_refused("voice_speak", exc, stub, started)
             raise
 
+    def check_audio_length(duration_ms: int | None) -> None:
+        if duration_ms is not None and duration_ms > MAX_AUDIO_MS:
+            raise ApiError(422, "audio_too_long",
+                           f"Enregistrement trop long : {MAX_AUDIO_MS // 1000} secondes au plus.")
+
     async def transcribe_checked(request: Request, language: str | None, stub: bool, started: float) -> dict[str, Any]:
-        ensure_available(stub)
+        factory = factory_of(build_transcriber)
+        ensure_available(stub, factory)
         mime_type = media_type(request.headers.get("content-type", ""))
         if not is_accepted_type(mime_type):
             raise ApiError(415, "unsupported_media_type",
@@ -731,11 +754,12 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
                 measured_ms = wav_duration_ms(data)
             except AudioFormatError:
                 raise ApiError(415, "unsupported_media_type", "Fichier WAV illisible.") from None
-            if measured_ms > MAX_AUDIO_MS:
-                raise ApiError(422, "audio_too_long",
-                               f"Enregistrement trop long : {MAX_AUDIO_MS // 1000} secondes au plus.")
-        provider = build_provider(stub)
+            check_audio_length(measured_ms)
+        provider = build_provider(stub, factory)
         transcript = await call_provider(provider.transcribe, data, mime_type, LANGUAGE)
+        # WebM, Ogg and MP4 have no other measure; a WAV that is not plain PCM lies about its own
+        if transcript.duration_ms is not None:
+            check_audio_length(transcript.duration_ms - AUDIO_MS_MARGIN)
         duration_ms = transcript.duration_ms if transcript.duration_ms is not None else measured_ms
         log.info("voice_transcribe status=200 stub=%d mime=%s bytes=%d duration_ms=%s total_ms=%d",
                  stub, mime_type, len(data), duration_ms, elapsed_ms(started))
