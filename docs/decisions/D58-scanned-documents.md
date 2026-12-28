@@ -20,15 +20,18 @@ Echo reads 305 of them and computes 45 indicators.
 
 | Image | Tesseract 5.3.4, French | RapidOCR 1.4.4, with its own models |
 |---|---|---|
-| clean scan, 300 dpi | **301 right**, 15 not read, 0 wrong; 45 indicators | 264 right, 46 not read, 6 wrong; 11 indicators |
-| office scan, 200 dpi, turned by 0.7°, grain, JPEG | **303 right**, 13 not read, 0 wrong; 45 indicators | 270 right, 40 not read, 6 wrong; no indicator |
-| photo with a phone: perspective, shadow, blur | 246 right, 70 not read, 0 wrong; 19 indicators | 252 right, 57 not read, 7 wrong; 12 indicators |
+| clean scan, 300 dpi | **301 right**, 15 not read, 0 wrong; 45 indicators | 264 right, 48 not read, 4 wrong; 11 indicators |
+| office scan, 200 dpi, turned by 0.7°, grain, JPEG | **303 right**, 13 not read, 0 wrong; 45 indicators | 270 right, 42 not read, 4 wrong; no indicator |
+| photo with a phone: perspective, shadow, blur | 246 right, 70 not read, 0 wrong; 19 indicators | 252 right, 61 not read, 3 wrong; 12 indicators |
 | poor scan, 100 dpi, black and white | 31 right, 281 not read, **4 wrong**; no indicator | 155 right, 152 not read, **9 wrong**; 7 indicators |
 | Time for a page (two processor cores) | about 1 second | about 5 seconds |
 
-Of these 32 wrong values, 18 are amounts. Ten come from an amount printed on two lines, of which one was lost (« - 40 000 », the
-variation of stock, for 5 760 000 of purchases); the others from digits misread or lost (« 80 000 » for « 50 000 », « 620 000 » for
-« 820 000 »). The 14 others are the name of the company, 13 times, most often with its spaces lost, and one date. No indicator was wrong.
+Of these 24 wrong values, 10 are amounts. Two come from an amount printed on two lines, of which one was lost (the reserves of the
+booklet, on the poor scan); the others from digits misread or lost (« 80 000 » for « 50 000 », « 620 000 » for « 820 000 »). The 14
+others are the name of the company, 13 times, most often with its spaces lost, and one date. No indicator was wrong.
+
+There were 32 before the rule of DAT-03 on amounts printed on several lines. It refuses eight wrong amounts more, all of the booklet
+read by RapidOCR: « - 40 000 », the variation of stock, given for 5 760 000 of purchases, or social charges for the staff costs.
 
 RapidOCR was tried with the models it comes with, made for Chinese and English, not with a French one. It never writes « € », and
 loses many spaces and accents: in 11 of its 16 files Echo then does not find the unit of the amounts, and computes nothing. Another
@@ -36,7 +39,7 @@ model could change this column (to validate).
 
 - **The image has to be cleaned first** (even light, straight lines: a few lines of code with OpenCV). Without it, Tesseract
   gives 4 right amounts and **23 wrong ones** on the photo, an amount taken from the line above for example.
-- **The consistency checks (DAT-02) are not enough**: they stopped 6 of the 18 wrong amounts of the table, and none of the 25
+- **The consistency checks (DAT-02) are not enough**: they stopped 6 of the 10 wrong amounts of the table, and none of the 25
   read without cleaning. A sum with an unread line cannot be checked.
 - **A rule that would protect**: an amount of a scan counts only if a total printed in the document confirms it. On the same
   images it lets **no wrong amount** through. With Tesseract it keeps 248 of 282 right amounts of the clean scan and 38 of the 45
