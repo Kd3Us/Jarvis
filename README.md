@@ -78,7 +78,7 @@ The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.
 
 | Role | Variable | Default on Together |
 |---|---|---|
-| Agents (Bilan, Benchmark) | `LLM_MODEL` | `Qwen/Qwen4-Max` |
+| Agents (Bilan, Benchmark) | `LLM_MODEL` | `deepseek-ai/DeepSeek-V4.1-Flash-1017`; when it fails, the research model answers ([D64](docs/decisions/D64-default-model.md)) |
 | Orchestrator, Synthèse, chat | `LLM_MODEL_ORCHESTRATEUR`, `LLM_MODEL_SYNTHESE`, `LLM_MODEL_CHAT` | same as `LLM_MODEL` |
 | Research (Interne agent) | `LLM_MODEL_RECHERCHE` | `thinkingmachines/Inkling-2-Small` |
 | Image (next ticket) | `LLM_MODEL_IMAGE` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
@@ -99,7 +99,8 @@ Durations are logged the same way: `tool_call tool=… agent=… duration_ms=…
 **Privacy: prompts go to third parties.** Together serves some models as « passthrough »
 models: the request (prompt, extracted PDF text, tool results) is forwarded to the third-party
 provider that hosts the model. The organization must allow passthrough models in its Together
-settings (otherwise every call gets HTTP 403, shown as « Accès refusé au modèle »). Only upload
+settings (otherwise a call to one gets HTTP 403, « Accès au service d’analyse refusé » on the screen). The default models are
+chosen to work without it ([D64](docs/decisions/D64-default-model.md)). Only upload
 fictitious data.
 
 `backend\requirements-rag.txt` adds `sentence-transformers` (with PyTorch) for
@@ -156,10 +157,10 @@ npm run preview
 Notes:
 
 - Use http://127.0.0.1:5173 or http://localhost:5173: the API refuses any other origin.
-- One analysis takes about 2 minutes on Together (measured: about 100 to 130 s, about 21
-  model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17; docs/DECISIONS.md, D18). With
-  `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`: 18 calls, less than $0.04, 42 s (118 s right after
-  the start of the API; D36). It is never retried automatically. If the provider limit is reached, wait a moment and start
+- One analysis takes from 42 s to 2 minutes on Together (two analyses measured on 2026-12-27: 42 s, and 118 s right
+  after the start of the API; 18 model calls, 82 000 and 92 000 tokens, less than $0.04 each; docs/DECISIONS.md, D36).
+  The former default model took 100 to 130 s and cost $0.13 to $0.17 (D18). An analysis is never
+  retried automatically. If the provider limit is reached, wait a moment and start
   it again yourself, or click « Charger une analyse » in the top bar to show a saved
   analysis (no model call).
 - The analysis starts by reading the amounts of the balance sheet in the tables of the PDF (INT-01, D36):

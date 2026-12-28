@@ -317,7 +317,7 @@ class ParamsLLM(LLMProvider):
 
 def chat_params(llm: LLMProvider) -> GenerationParams:
     """Chat settings: ``CHAT_PARAMS``; on Together, max_tokens of the chat role (2048 by default:
-    Qwen4 Max spends max_tokens on its reasoning). The temperature stays ``CHAT_TEMPERATURE``."""
+    a model may spend max_tokens on its reasoning). The temperature stays ``CHAT_TEMPERATURE``."""
     params = getattr(llm, "params", None)
     if getattr(llm, "overrides_spec_max_tokens", False) and isinstance(params, GenerationParams):
         return dataclasses.replace(CHAT_PARAMS, max_tokens=params.max_tokens)
