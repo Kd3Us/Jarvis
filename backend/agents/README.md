@@ -235,6 +235,9 @@ Pending statuses: `en attente`, `approuvée`, `rejetée`.
 | After the retries | One call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by default, empty = none) on an availability error (not on 429), logged `llm_fallback` | No fallback |
 | Specific | Time limits: connection 10 s, 60 s before the first fragment and between fragments, 180 s in total | `tool_use_failed` retried once; `reasoning_effort` from `LLM_REASONING_EFFORT` (default `none`, empty = not sent); on 413 / 429, log `groq_limit_error` with the numbers only |
 
+A model is never its own fallback: the agents, the orchestrator, the synthesis and the chat already use DeepSeek, so the
+research model answers in its place ([D64](../../docs/decisions/D64-default-model.md)).
+
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 
@@ -428,9 +431,9 @@ Durations are logged: `tool_call tool=… agent=… duration_ms=… ok=…` per 
 `agent_done agent=… duration_ms=… llm_calls=…` per agent run, and
 `analysis_done llm_calls=… tokens=… … duration_ms=…` per analysis.
 
-Measured on Together (docs/DECISIONS.md, D18): a full analysis takes about 100 to
-130 s, about 21 model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17. With
-`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`: 18 calls, 82 000 and 92 000 tokens, less than $0.04 (D36).
+Measured on Together with the default models (docs/DECISIONS.md, D36): 18 calls, 82 000 and 92 000 tokens, less
+than $0.04 per analysis, 42 s (118 s right after the start of the API). The former default model: about 21 calls,
+100 to 130 s, $0.13 to $0.17 (D18).
 
 `python backend/try_orchestrator.py` (live end-to-end check) still runs only on the
 alternative provider Groq (needs `GROQ_KEY`): `--document data/bilan.pdf`
