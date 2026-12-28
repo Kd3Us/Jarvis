@@ -2,7 +2,7 @@
 
 Schema: docs/schemas/echo_project.v1.schema.json (with CTR-01 and CTR-02 by reference). Guide:
 docs/schemas/echo_project.md. Fixture: jarvis_tests/fixtures/echo_project_v1.json, built from the demo
-company with a fake model (make_project_fixture.py). No route reads or writes it yet: UX-05.
+company with a fake model (make_project_fixture.py). The routes that write and read it: test_project_file.py.
 
 What a JSON schema cannot say (dates in order, no text of the PDF in the file, an analysis Echo can really
 load) is checked here on the fixture, and each check is tried on a broken copy.
