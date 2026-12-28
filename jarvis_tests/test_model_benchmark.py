@@ -12,6 +12,7 @@ import copy
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -716,8 +717,8 @@ def test_the_candidates_are_the_models_of_the_settings_and_have_a_price():
     prices = run.read_prices()
     assert set(run.CANDIDATES) <= set(prices)
     page = (ROOT / "model_benchmark" / "README.md").read_text(encoding="utf-8")
-    for name in run.CANDIDATES:
-        assert name in page
+    for name in run.CANDIDATES:                                      # the cost and the limit are counted with these prices
+        assert re.search(rf"\| `{re.escape(name)}` \|.*\| {prices[name]['input']:.2f} / {prices[name]['output']:.2f} \|", page), name
 
 
 @pytest.mark.unit
