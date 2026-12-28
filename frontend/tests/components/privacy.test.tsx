@@ -70,6 +70,13 @@ describe('the upload screen says what happens to the data', () => {
     expect(link.getAttribute('rel')).toContain('noopener')
   })
 
+  test.each<[Lang, RegExp]>([['fr', /Envoyés à Together AI : .*PDF.*questions.*image/], ['en', /Sent to Together AI: .*PDF.*questions.*image/]])(
+    'in %s: the image attached to a question is among what is sent (REV-02)', async (lang, sentence) => {
+      const t = open(lang)
+      const notice = await screen.findByRole('region', { name: t.privacy.title })
+      await waitFor(() => expect(notice.textContent).toMatch(sentence))
+    })
+
   test('the details list what is kept and what is sent', async () => {
     const t = open()
     const notice = await screen.findByRole('region', { name: t.privacy.title })
