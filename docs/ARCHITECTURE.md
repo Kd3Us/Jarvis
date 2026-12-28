@@ -96,11 +96,10 @@ While the analysis runs, the screen builds its « En ce moment » sentence only 
 answered, the tools it asked for (`tools`, see [API_CONTRACT.md](API_CONTRACT.md)). No
 provider name, no call count, nothing announced in advance.
 
-Measured on Together: about 100 to 130 s per analysis, about 21 model calls, 70 000 to
-95 000 tokens, about $0.13 to $0.17
-([D18](DECISIONS.md#d18-together-ai-as-default-provider-one-model-per-role-streamed-calls)). With
-`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`, two analyses measured on 2026-12-27: 18 calls, 82 000
-and 92 000 tokens, less than $0.04 each, 42 s (118 s right after the start of the API) ([D36](DECISIONS.md)).
+Measured on Together on 2026-12-27, with the default models: two analyses, 18 calls each, 82 000 and 92 000
+tokens, less than $0.04 each, 42 s (118 s right after the start of the API) ([D36](DECISIONS.md)). The former
+default model took 100 to 130 s and cost $0.13 to $0.17
+([D18](DECISIONS.md#d18-together-ai-as-default-provider-one-model-per-role-streamed-calls)).
 
 ## 3. The agents
 
@@ -120,16 +119,17 @@ balance sheet » means this case, and Streamlit.
 
 | Agent | Role | Tools | Data | Model role (Together default) | Max turns |
 |---|---|---|---|---|---|
-| Orchestrator | Chooses the agents and their missions, writes the answer in 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Results of the agents | `orchestrateur` (`Qwen/Qwen4-Max`) | 8 (no final mode: it has no findings tool) |
-| Bilan | Asks the code for the indicators and writes one sentence for each: the code fills the value, the formula, the amounts and the source, and adds the required indicators it left out ([finding_rules.py](../backend/agents/finding_rules.py)). Without a balance sheet: reads the PDF, picks its ratios, computes them | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | The uploaded PDF, really read (for the demo, `data/bilan.pdf`: Sorvenac Distribution SAS, fictitious company, the same as the internal data, DAT-11) | `agents` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
+| Orchestrator | Chooses the agents and their missions, writes the answer in 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Results of the agents | `orchestrateur` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8 (no final mode: it has no findings tool) |
+| Bilan | Asks the code for the indicators and writes one sentence for each: the code fills the value, the formula, the amounts and the source, and adds the required indicators it left out ([finding_rules.py](../backend/agents/finding_rules.py)). Without a balance sheet: reads the PDF, picks its ratios, computes them | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | The uploaded PDF, really read (for the demo, `data/bilan.pdf`: Sorvenac Distribution SAS, fictitious company, the same as the internal data, DAT-11) | `agents` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
 | Interne | Explains the figures with the internal data: sales, discounts, customers, payment delays, emails and notes | `lire_table`, `rechercher_rag`, `calculer` (6 per answer), `enregistrer_constats` | **Fictitious**: tables and documents of `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | `recherche` (`thinkingmachines/Inkling-2-Small`) | 8, last turn in final mode |
-| Benchmark | Proposes a NAF code from the activity written in the balance sheet, compares its two margins (gross, net) to the sector ratios; delays not compared, INPI bases TTC and 360 days ([D33](DECISIONS.md#d33-benchmark-compares-only-the-two-margins-figures-computed-by-the-code-reserves-written-by-the-code)). Real tool built with `comparable_only=True`; each finding names its `indicateur_secteur` and the code appends its reserve (`constats_secteur`). With a normalized balance sheet (`prompt_avec_bilan`), the code reads the sector, writes the comparison lines and gives their side (« mauvais » under the median); the model writes the sentences | `lire_activite`, `lire_reference_secteur`, `calculer` (4 per answer), `enregistrer_constats` | **Real**: INPI-BCE sector ratios of data.economie.gouv.fr, one row per call ([sector_benchmark.py](../backend/tools/sector_benchmark.py), `donnees_fictives: False`). Revenue N given by the code (`ca_n_requis`, [revenue.py](../backend/agents/revenue.py)). Source unavailable: no finding, no fictitious fallback ([D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now)) | `agents` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
-| Synthèse | Turns the findings into actions (the only agent that may record one in an analysis of the API), asks for the export | `enregistrer_constats` (removed without a non-fictitious finding), `exporter_rapport` (human validation) | Non-fictitious findings already recorded | `synthese` (`Qwen/Qwen4-Max`) | 8, last turn in final mode |
+| Benchmark | Proposes a NAF code from the activity written in the balance sheet, compares its two margins (gross, net) to the sector ratios; delays not compared, INPI bases TTC and 360 days ([D33](DECISIONS.md#d33-benchmark-compares-only-the-two-margins-figures-computed-by-the-code-reserves-written-by-the-code)). Real tool built with `comparable_only=True`; each finding names its `indicateur_secteur` and the code appends its reserve (`constats_secteur`). With a normalized balance sheet (`prompt_avec_bilan`), the code reads the sector, writes the comparison lines and gives their side (« mauvais » under the median); the model writes the sentences | `lire_activite`, `lire_reference_secteur`, `calculer` (4 per answer), `enregistrer_constats` | **Real**: INPI-BCE sector ratios of data.economie.gouv.fr, one row per call ([sector_benchmark.py](../backend/tools/sector_benchmark.py), `donnees_fictives: False`). Revenue N given by the code (`ca_n_requis`, [revenue.py](../backend/agents/revenue.py)). Source unavailable: no finding, no fictitious fallback ([D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now)) | `agents` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
+| Synthèse | Turns the findings into actions (the only agent that may record one in an analysis of the API), asks for the export | `enregistrer_constats` (removed without a non-fictitious finding), `exporter_rapport` (human validation) | Non-fictitious findings already recorded | `synthese` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
 
 The only list of active agents is `ACTIVE_SPECIALISTS`
 ([specialists/\_\_init\_\_.py](../backend/agents/specialists/__init__.py)). The fallback model
-(`LLM_FALLBACK_MODEL`, `deepseek-ai/DeepSeek-V4.1-Flash-1017` by default) is used once after
-the retries of an availability error, on Together only.
+(`LLM_FALLBACK_MODEL`, `deepseek-ai/DeepSeek-V4.1-Flash-1017` by default; the research model for a role
+that already uses it, [D64](decisions/D64-default-model.md)) is used once after the retries of an availability
+error, on Together only.
 
 ### Chat about the report (read-only)
 
@@ -186,6 +186,7 @@ summarized arguments, attempt, error code.
 | One decision per action: deciding twice raises `ApprovalNotPendingError`. | [agent.py](../backend/agents/agent.py), `approve` / `reject` | `test_agents_agent.py` |
 | No report until `exporter_rapport` is approved (API: 403 `approval_required`). | [api.py](../backend/api.py), [analysis_view.py](../backend/analysis_view.py) `report_available` | `test_api.py`, `test_api_security.py` |
 | A reloaded analysis puts every action back « en attente », even if the file says « approuvée ». | [saved_analysis.py](../backend/agents/saved_analysis.py) | `test_saved_analysis_decisions.py` |
+| A project file is refused as a whole, and the screen stays as it was: unknown version, wrong form, an amount used by a calculation that is not the one of its balance sheet, or a content that cannot be shown. Its past conversation is shown, never given to the model ([D61](decisions/D61-project-export-import.md)). | [project_file.py](../backend/agents/project_file.py), [chat.py](../backend/agents/chat.py) `ChatMemory` | `test_project_file.py`, `test_project_format.py` |
 | A finding without `texte` or `source`, or with an unknown `type`, is refused, and the whole batch with it. | [findings.py](../backend/agents/findings.py) | `test_agents_findings.py` |
 | Control characters (except line break and tab) are refused. | [findings.py](../backend/agents/findings.py) | `test_findings_control_chars.py` |
 | The source of a fictitious agent is prefixed « DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ». | [agent.py](../backend/agents/agent.py) | `test_fictitious_guard.py` |
@@ -302,8 +303,8 @@ List to update with every fix.
   button « Essayer avec l'exemple fictif ». Its trace still shows the tool `lire_poste_bilan`,
   which no longer exists, and the old `indicateur` argument of `lire_reference_secteur`.
 - **One analysis at a time, kept in memory by the API**: restarting the API clears it.
-- **About 2 minutes and about $0.13 to $0.17 per analysis on Together** (D18; less than $0.04 with the
-  model measured in D36); a 402 stops the analysis when the credits run out.
+- **From 42 s to 2 minutes, and less than $0.04, per analysis on Together** (D36, measured twice); a 402 stops
+  the analysis when the credits run out.
 - **No authentication**: the API is for local use only.
 - **Live scripts on Groq only**: `try_agent.py` and `try_orchestrator.py` need `GROQ_KEY`;
   on Together the check is a real analysis from the screen and the `llm_call` logs.

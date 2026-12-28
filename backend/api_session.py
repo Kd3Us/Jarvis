@@ -10,7 +10,8 @@
   model once, on the first question, by ``chat_llm_factory``. With ``role_llms_factory``
   (JAR-02, real providers only), the orchestrator and each specialist use the model of
   their role (``run_analysis(llm_for_role=...)``), built at the same time.
-- The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ».
+- The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ». A loaded project
+  (UX-05) brings its past conversation back, on the screen only: the model never reads it.
 - No automatic retry: a failed analysis stays failed until the user starts a new one.
 - BEN-01: ``start`` may get a typed SIREN / SIRET and a typed NAF code (checked by the API before).
   The worker reads the SIREN and the « Entreprise fictive » flag of the PDF, then chooses the NAF
@@ -30,7 +31,7 @@ from collections.abc import Callable
 from typing import Any
 
 import config
-from agents.chat import ChatMemory
+from agents.chat import ChatMemory, Exchange
 from agents.documents import Document, load_document
 from agents.finding_rules import SCREEN_RULES
 from agents.naf_choice import NafChoice, choose_naf
@@ -242,8 +243,9 @@ class AnalysisSession:
 
     # --- saved analysis and decisions ---------------------------------------------------------
 
-    def load(self, result: AnalysisResult, name: str | None = None) -> None:
-        """Show a saved analysis (no model call). It has no document text to read again."""
+    def load(self, result: AnalysisResult, name: str | None = None, exchanges: list[Exchange] | None = None) -> None:
+        """Show a saved analysis (no model call), with the past conversation of a project (UX-05). It has no document
+        text to read again."""
         with self._lock:
             self._check_idle()
             self.status = STATUS_DONE
@@ -253,6 +255,14 @@ class AnalysisSession:
             self.documents = []
             self.memory.reset()
             self._started = self._finished = time.monotonic()
+            self.memory.restore(exchanges or [])
+
+    def exchanges(self, result: AnalysisResult) -> list[Exchange]:
+        """The conversation about ``result`` (UX-05). Raises ``Busy`` if another analysis has just taken its place."""
+        with self._lock:
+            if self.result is not result:
+                raise Busy()
+            return self.memory.exchanges()
 
     def decide(self, decision: Callable[[Any, int], Any], index: int) -> AnalysisResult | None:
         """Apply ``approve`` or ``reject`` to the current result. Returns None if there is none."""
