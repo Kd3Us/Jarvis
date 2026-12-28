@@ -1,5 +1,6 @@
 // BEN-02: under the « Code NAF » field, what the code means and which activities are close to it, with the reason of each
-// one. Nothing when the code is not complete or when the API does not answer: the field works without it.
+// one. Nothing when the code is not complete or when the API does not answer: the field works without it. Nothing for a code of
+// the NAF 2025 either (its last letter says so, no code of the NAF rév. 2 has it): BEN-06 converts it.
 
 import { useEffect, useId, useState } from 'react'
 import { ApiError } from '../api'
@@ -10,7 +11,8 @@ import type { NafProfile } from '../naf'
 import '../styles/naf.css'
 
 export function NafActivity({ naf }: { naf: string }) {
-  const code = cleanNafCode(naf)
+  const typed = cleanNafCode(naf)
+  const code = typed && !/[GHJKLY]$/.test(typed) ? typed : null
   const [found, setFound] = useState<{ code: string; profile: NafProfile | null; problem: string } | null>(null)
 
   useEffect(() => {

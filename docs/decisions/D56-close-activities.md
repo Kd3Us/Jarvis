@@ -28,6 +28,6 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket BEN-02. Completes D31 (co
     personnels ». Two divisions are never compared: a bakery (10.71C) does not get the bread shops (47.24Z);
   - 20 labels, five activities and three codes were set by looking at 17 activities: **to validate** by the team;
   - whether the sector data has the proposed codes is not known before trying them;
-  - from January 2027 the official codes are those of the NAF 2025: a code copied from a new document can be missing here.
+  - from January 2027 the official codes are those of the NAF 2025. They have no label here: BEN-06 converts them.
 - **Alternatives rejected**: a model or embeddings to compare the labels (no reason to show, and another answer from one day
   to the next); a table of close activities written by hand (one sector only, and nothing to justify it).

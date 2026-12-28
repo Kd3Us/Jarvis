@@ -39,11 +39,13 @@ when the source does not answer; its answer then says « copie locale du JJ/MM/A
 - **Origin**: INSEE, <https://www.insee.fr/fr/information/2120875>, read through the npm package `@socialgouv/codes-naf`
   1.1.1 (Apache-2.0), which copies it, on **2026-12-28**. Four double spaces and one non-breaking space (43.99) became
   one space, nothing else was changed. The package is not a dependency: only this file is used.
-- **To validate**: the terms of reuse of the INSEE, and a comparison with its own file (the tests check the structure and
-  the number of codes, not each label).
+- **Licence**: Licence Ouverte 2.0 (Etalab), [terms of the INSEE](https://www.insee.fr/fr/information/2008466).
+- **Compared with the INSEE itself**: the 732 labels of the sub-classes are those of its
+  [table between the two versions of the NAF](https://www.insee.fr/fr/information/8617910), read on 2026-12-28. The labels of the
+  divisions, groups and classes were not compared: that table does not have them.
 - **Until when**: the NAF 2025 replaces the NAF rév. 2 in January 2027
-  ([INSEE](https://www.insee.fr/fr/information/2406147)). The sector ratios are in NAF rév. 2, so these labels stay the right
-  ones for the comparison. Same limit as D31.
+  ([INSEE](https://www.insee.fr/fr/information/2406147)). The sector ratios stay in NAF rév. 2, so these labels stay the right
+  ones for the comparison. The conversion of a new code is the subject of BEN-06.
 - Made again with: `npm pack @socialgouv/codes-naf@1.1.1`, then `package/index.json`, one line per code.
 
 ## Refresh
