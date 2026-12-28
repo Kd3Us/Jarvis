@@ -73,6 +73,7 @@ analysis (« Charger une analyse ») works without any key.
 its key is required. Every role below runs on the chosen provider.
 Every model and `max_tokens` is set in `backend/config.py` and can be overridden in `.env`
 (all variables, with their default values: `.env.example`; details: docs/DECISIONS.md, D18).
+The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 | Role | Variable | Default on Together |
 |---|---|---|
