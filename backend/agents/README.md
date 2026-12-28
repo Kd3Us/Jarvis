@@ -171,8 +171,14 @@ results. Tools with side effects must use `requires_confirmation=True`.
   answered with its `tool_call_id`.
 - Unknown tool, unreadable or invalid arguments, exception in a tool: the
   error goes back to the model as the tool result.
-- The same tool with the same arguments is run **at most twice** per run;
-  further identical calls are refused.
+- **Loop guard** (QUA-03, [loop_guard.py](loop_guard.py)). The same tool with the same
+  arguments is run **at most twice** per run, and a cycle of two or three calls (A-B-A-B)
+  is stopped when it closes its second round; a call that failed may be made a second
+  time. The orchestrator calls each specialist
+  twice at most, whatever the words of the mission (`Tool.comparable_arguments = False`).
+  Refused calls get a readable error (`REPEATED_CALL` in the trace). After two turns in a
+  row whose calls were all refused, an agent that records findings can only record. The
+  orchestrator keeps its tools. Decision: [D51](../../docs/decisions/D51-loop-guard-and-rate-limit.md).
 - **Turns.** `run_analysis` gives **8 turns** (model calls) to every specialist
   (`DEFAULT_SPECIALIST_MAX_TURNS`) and **8** to the orchestrator
   (`DEFAULT_ORCHESTRATOR_MAX_TURNS`). An `Agent` built by hand defaults to 6.
@@ -231,6 +237,7 @@ Pending statuses: `en attente`, `approuvée`, `rejetée`.
 |---|---|---|
 | Calls | Always streamed and reassembled (text, tool calls, `finish_reason`, usage). Reasoning (`reasoning`, `reasoning_content`, `<think>`) is counted, never kept in the history, the answer or the logs | Not streamed |
 | Retries of a failed call | 429, 5xx, 524, 529, time limits, connection errors, cut stream: 3 retries (`TOGETHER_MAX_RETRIES`), 2 for the chat. Never 400, 401, 402, 403, 404 | Groq SDK: 429, 5xx, timeouts, 5 retries (`build_groq_client()`), 2 for the chat, following `retry-after` |
+| Requests per minute (QUA-03, `providers/rate_limiter.py`) | One token bucket for the account (agents, reading of the balance sheet, chat): 10 at once, then 60 a minute (`LLM_REQUESTS_PER_MINUTE`). After a 429, everybody waits: `retry-after` (30 s at most), else 1 s, 2 s, 4 s, then 8 s | The same bucket, in the HTTP client of the SDK |
 | After the retries | One call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by default, empty = none) on an availability error (not on 429), logged `llm_fallback` | No fallback |
 | Specific | Time limits: connection 10 s, 60 s before the first fragment and between fragments, 180 s in total | `tool_use_failed` retried once; `reasoning_effort` from `LLM_REASONING_EFFORT` (default `none`, empty = not sent); on 413 / 429, log `groq_limit_error` with the numbers only |
 

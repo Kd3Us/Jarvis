@@ -2,7 +2,8 @@
 
 - ``build_llm(role)``: ``LLM_PROVIDER`` = together -> ``TogetherLLMProvider`` (only
   ``TOGETHER_API_KEY`` required), groq -> ``GroqLLMProvider`` (only ``GROQ_KEY``).
-  Model, max_tokens, fallback, retries and time limits come from ``config``.
+  Model, max_tokens, fallback, retries and time limits come from ``config``. Every request goes
+  through the token bucket of the account (``providers/rate_limiter.py``, QUA-03).
 - ``RoleLLMs``: one provider per role, built once, for ``run_analysis(llm_for_role=...)``.
 
 Load the ``.env`` before calling (``api.py`` and ``app.py`` do it).
@@ -19,7 +20,13 @@ from services.params import GenerationParams
 
 from providers import groq_provider
 from providers.base import LLMProvider
-from providers.together_provider import StreamTimeouts, TogetherLLMProvider, Transport
+from providers.rate_limiter import limited, limiter_for
+from providers.together_provider import (
+    StreamTimeouts,
+    TogetherLLMProvider,
+    Transport,
+    http_transport,
+)
 
 
 def _params(role: str, provider_name: str) -> GenerationParams:
@@ -42,7 +49,7 @@ def build_together_llm(role: str, max_retries: int | None = None,
         final_max_tokens=config.max_tokens_for("final", name),
         request_token_limit=config.request_token_limit(),
         timeouts=StreamTimeouts(*config.together_timeouts()),
-        transport=transport,
+        transport=transport or limited(http_transport, limiter_for(name)),
     )
 
 

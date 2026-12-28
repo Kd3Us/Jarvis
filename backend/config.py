@@ -98,6 +98,9 @@ DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
 DEFAULT_TOGETHER_REQUEST_TOKEN_LIMIT = 32000
 # Together HTTP: retries of a failed call (agents; the chat uses agents.chat.CHAT_MAX_RETRIES)
 DEFAULT_TOGETHER_MAX_RETRIES = 3
+# Requests per minute to the provider account, all roles together (providers/rate_limiter.py). A choice of the team, not
+# a limit published by Together, which only says that it may answer 429 in case of high demand.
+DEFAULT_REQUESTS_PER_MINUTE = 60
 DEFAULT_TOGETHER_CONNECT_TIMEOUT_S = 10.0
 DEFAULT_TOGETHER_READ_TIMEOUT_S = 60.0     # between two fragments, and before the first one
 DEFAULT_TOGETHER_TOTAL_TIMEOUT_S = 180.0   # whole streamed answer
@@ -193,6 +196,10 @@ def request_token_limit() -> int:
 
 def together_max_retries() -> int:
     return _int_env("TOGETHER_MAX_RETRIES", DEFAULT_TOGETHER_MAX_RETRIES)
+
+
+def requests_per_minute() -> int:
+    return _int_env("LLM_REQUESTS_PER_MINUTE", DEFAULT_REQUESTS_PER_MINUTE)
 
 
 def together_timeouts() -> tuple[float, float, float]:
