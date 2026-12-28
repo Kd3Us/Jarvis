@@ -60,6 +60,26 @@ describe('the activity of the typed code', () => {
     expect(asked).toEqual(['46.39B'])
   })
 
+  test('a code of the NAF 2025 is not called wrong: these labels are those of the NAF rév. 2 (BEN-06 converts it)', async () => {
+    const { user, field } = show()
+    for (const letter of 'ghjkly') {
+      await user.clear(field)
+      await user.type(field, `46.39${letter}`)
+    }
+    expect(asked).toEqual([])
+    expect(document.querySelector('.company__message, .company__activity')).toBeNull()
+    await user.clear(field)
+    await user.type(field, '46.39B')
+    expect(await screen.findByText(LABEL, { exact: false })).toBeTruthy()
+  })
+
+  test('a letter of no version of the NAF is a typing mistake, and it is said', async () => {
+    reply = () => refusal(404, 'naf_not_found', 'Le code 46.39M n’existe pas dans la nomenclature NAF rév. 2.')
+    const { user, field } = show()
+    await user.type(field, '46.39M')
+    expect(await screen.findByText('Le code 46.39M n’existe pas dans la nomenclature NAF rév. 2.')).toBeTruthy()
+  })
+
   test('its label, then the close activities behind one click, each one with its reason', async () => {
     const { user, field } = show()
     await user.type(field, '46.39B')
