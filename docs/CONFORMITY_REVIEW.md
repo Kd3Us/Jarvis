@@ -4,6 +4,8 @@ Is Echo the assistant the DIA3 subject describes? Each requirement of the subjec
 multi-agent; grading grid) is checked against `develop` at commit `7d17806` (2026-12-27), with its evidence.
 Tickets merged after that commit are not counted.
 
+**Since then (REV-02, 2026-12-28)**: the image step is written, step 5 and gap G4 below say what is left to check.
+
 **Answer: part 2 yes, part 1 not yet.** The agents, the external service, the human approval and the defense
 documents are in place. In the application shown at the defense (React screen), the text chat works, without
 streaming and with a short memory (G2, G3); **voice, image and the display of the durations are missing**. Voice
@@ -34,7 +36,7 @@ names the first chat when it holds the only evidence.
 | | System prompt loaded from `prompts/system.md`, not written in the code | Met, other file | The chat of the product loads [prompts/chat.md](../backend/prompts/chat.md) (`test_chat.py`); [prompts/system.md](../backend/prompts/system.md) is still the one of the first chat | |
 | | Explain what happens when the history is too long | Met | Older exchanges are dropped, answers cut at 800 characters ([D14](DECISIONS.md)); agents: request forecast ([D15](DECISIONS.md)) | |
 | 4. Streaming | First words in less than a second, full answer kept afterwards | Missing | The model is called as a stream ([together_provider.py](../backend/providers/together_provider.py)), but the answer reaches the screen in one block ([D14](DECISIONS.md)) | G3 |
-| 5. Image | Right total on the photo of a receipt, photo over 5 MB resized, follow-up without sending it again, both choices (size, history) justified in the README | Missing | A model is configured (`LLM_MODEL_IMAGE`, [config.py](../backend/config.py)) and never called. The first chat sends an image, without resizing. The rule « keep only the last image » is written and tested, but unused ([history.py](../backend/services/history.py), `test_history.py`) | G4 |
+| 5. Image | Right total on the photo of a receipt, photo over 5 MB resized, follow-up without sending it again, both choices (size, history) justified in the README | Written, to try with a real model | A button of the chat (`POST /api/analysis/chat/image`). In our trial a photo of 8.5 MB was sent in 0.8 MB; the next questions are about the same image, both choices are in the [README](../README.md) and in [D62](decisions/D62-image-questions.md) (`test_image_chat.py`, `test_api_image.py`, `image-question.test.tsx`) | G4 |
 | 6. Dictation | A message spoken in French is transcribed, shown, and answered | Missing | `POST /api/voice/transcribe` answers 501 without the stub ([D29](DECISIONS.md)). The first chat transcribes, without giving the language | G5 |
 | 7. Speech | Option to read answers aloud, in French, without reading symbols | Missing | `POST /api/voice/speak` answers 501 without the stub ([D29](DECISIONS.md)) | G5 |
 | 8. Voice conversation | The three durations shown, less than 5 s before the audio answer | Missing | [latency.py](../backend/services/latency.py) measures the three steps and is tested, but nothing uses it | G5 |
@@ -85,7 +87,7 @@ names the first chat when it holds the only evidence.
 | G1 | Nothing shows the effect of the temperature | Decision [D37](decisions/D37-no-user-account-connection.md): the values are fixed on purpose |
 | G2 | The chat forgets after 3 exchanges and may refuse a question outside the analysis | **No ticket yet: to create** (proposal below) |
 | G3 | Streaming | UX-08. Its card accepts the first words in under 2 s, the subject asks for less than 1 s: measure it with a real model and note the difference |
-| G4 | Image, with the three checks of step 5 and the two choices to justify | REV-02: implement, or drop with a written reason |
+| G4 | The three checks of step 5 with a real model: the total of a real receipt, a photo over 5 MB, a second question | REV-02: done with a fake model, see [D62](decisions/D62-image-questions.md) |
 | G5 | Dictation, speech, conversation, durations | VOI-01 to VOI-06, then INT-02 |
 | G6 | Install tried by someone else | INT-03 |
 | G7 | Use shown to every user | Decision [D37](decisions/D37-no-user-account-connection.md): kept behind `?debug=1` |

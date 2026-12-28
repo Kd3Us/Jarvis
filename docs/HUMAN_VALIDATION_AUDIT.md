@@ -49,6 +49,7 @@ know, would still pass: the review of the pull request stays necessary.
 |---|---|
 | « Enregistrer » (`GET /api/analysis/saved-file`): the analysis in JSON | The user asks for it with a click, no agent can. **To be confirmed by the project lead**: it holds the same findings as the report. |
 | The text of the PDF, sent to the model provider | It is the analysis itself, started by the user who drops the file. |
+| An image attached to a question, sent to the model provider (REV-02) | The user attaches it and asks. The screen says that it goes to an outside service. |
 | The SIREN, typed or read in the PDF, sent to `recherche-entreprises.api.gouv.fr`; the NAF class, sent to `data.economie.gouv.fr` | Public services of the State, read only. They give the official activity and the figures of the sector. |
 | The search model (470 MB), downloaded from Hugging Face the first time, into the cache of the computer | Installation, not data of the user. It is the one file written on this path, and the tests use a small replacement for it. |
 | Printing or copying the screen | A page cannot prevent it. |

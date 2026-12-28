@@ -20,6 +20,7 @@ the results back until the model answers without calling a tool.
 | `calculator_tool.py` | `calculer` tool (wraps `tools/calculator.py`) |
 | `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
 | `chat.py` | read-only chat about a finished analysis (docs/DECISIONS.md, D14) |
+| `image_chat.py` | question about an image attached in the chat; its model never sees the analysis (docs/decisions, D62) |
 | `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
 | `report.py` | `build_report_markdown`: Markdown report, offered once the export is approved |
 | `approval.py` | `ApprovalGate` (single decision per request; only used by its tests) |

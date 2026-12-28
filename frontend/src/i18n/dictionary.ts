@@ -351,11 +351,28 @@ const fr = {
     save: 'Enregistrer l’analyse',
     saveTitle: 'Enregistrer cette analyse (fichier JSON)',
   },
+  // Question about an image, in the chat panel (REV-02)
+  image: {
+    attach: 'Joindre une image',
+    subtitle: 'Répond à partir de l’image jointe',
+    preparing: 'Préparation de l’image…',
+    attached: (name: string) => `Image jointe : ${name}`,
+    scope: 'Vos questions portent sur cette image, et non sur l’analyse.',
+    note: 'Elle est envoyée à un service d’IA extérieur.',
+    remove: 'Retirer',
+    placeholder: 'Posez une question sur l’image…',
+    problems: {
+      too_heavy: 'Cette image dépasse 30 Mo : choisissez-en une plus légère.',
+      unreadable: 'Votre navigateur ne peut pas ouvrir cette image. Enregistrez-la en JPEG ou en PNG, puis joignez-la de nouveau.',
+    },
+    refused: 'Le modèle n’a pas pu lire cette image. Essayez avec une autre photo, plus nette ou moins grande.',
+  },
   chat: {
     toolLabel: {
       lire_document: 'relecture du PDF',
       calculer: 'calculer',
       rechercher_rag: 'recherche interne (données fictives)',
+      image: 'lecture d’une image',
     } as Record<string, string>,
     suggestions: [
       'Quel est le point le plus préoccupant, et d’où vient son chiffre ?',
@@ -692,11 +709,27 @@ const en: Dictionary = {
     save: 'Save the analysis',
     saveTitle: 'Save this analysis (JSON file)',
   },
+  image: {
+    attach: 'Attach an image',
+    subtitle: 'Answers from the attached image',
+    preparing: 'Preparing the image…',
+    attached: (name: string) => `Attached image: ${name}`,
+    scope: 'Your questions are about this image, not about the analysis.',
+    note: 'It is sent to an outside AI service.',
+    remove: 'Remove',
+    placeholder: 'Ask a question about the image…',
+    problems: {
+      too_heavy: 'This image is over 30 MB: choose a lighter one.',
+      unreadable: 'Your browser cannot open this image. Save it as a JPEG or a PNG, then attach it again.',
+    },
+    refused: 'The model could not read this image. Try another photo, sharper or smaller.',
+  },
   chat: {
     toolLabel: {
       lire_document: 'PDF re-reading',
       calculer: 'calculate',
       rechercher_rag: 'internal search (fictitious data)',
+      image: 'reading of an image',
     },
     suggestions: [
       'What is the most worrying point, and where does its figure come from?',

@@ -69,7 +69,7 @@ DEFAULT_MODELS: dict[str, dict[str, str]] = {
     PROVIDER_GROQ: {
         ROLE_AGENTS: GROQ_DEFAULT_MODEL,
         ROLE_RESEARCH: GROQ_DEFAULT_MODEL,
-        ROLE_IMAGE: "",
+        ROLE_IMAGE: GROQ_DEFAULT_MODEL,   # reads images (REV-02)
         ROLE_FALLBACK: "",       # no fallback on Groq
         ROLE_SPEECH: "",
         ROLE_DICTATION: "",
@@ -84,12 +84,12 @@ DEFAULT_STT_LANGUAGE = "fr"
 # agents.request_budget.FINAL_MAX_TOKENS, chat = agents.chat.CHAT_MAX_TOKENS, recherche = interne SPEC).
 # On Groq the max_tokens of a SPEC (interne 1500, benchmark 1000) stay in force.
 MAX_TOKENS_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_RESEARCH, ROLE_SYNTHESIS,
-                                     ROLE_CHAT, "final")
+                                     ROLE_CHAT, ROLE_IMAGE, "final")
 DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
     PROVIDER_TOGETHER: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 4096,
-                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 2048},
+                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, ROLE_IMAGE: 2048, "final": 2048},
     PROVIDER_GROQ: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 1500,
-                    ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, "final": 900},
+                    ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, ROLE_IMAGE: 1024, "final": 900},
 }
 
 # Together: forecast (prompt + max_tokens) that a request of a budgeted agent never exceeds.

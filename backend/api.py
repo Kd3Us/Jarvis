@@ -46,6 +46,7 @@ if str(BACKEND) not in sys.path:  # `python backend/api.py` from the repo root
     sys.path.insert(0, str(BACKEND))
 
 import groq
+from agents import image_chat
 from agents.agent import approve, reject
 from agents.chat import (
     MAX_QUESTION_CHARS,
@@ -192,6 +193,14 @@ def build_default_chat_llm() -> LLMProvider:
 
     load_dotenv(REPO_ROOT / ".env")
     return build_chat_llm()
+
+
+def build_default_image_llm() -> LLMProvider:
+    """The provider of the questions about an image (REV-02): reads the .env on the first one."""
+    from dotenv import load_dotenv
+
+    load_dotenv(REPO_ROOT / ".env")
+    return image_chat.build_image_llm()
 
 
 # --- chat errors ------------------------------------------------------------------------------
@@ -398,7 +407,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                preload_rag: bool = False,
                voice_provider_factory: Callable[[], VoiceProvider] | None = None,
                company_lookup: CompanyLookup | None = None,
-               sheet_reader: SheetReader | None = None) -> FastAPI:
+               sheet_reader: SheetReader | None = None,
+               image_llm_factory: Callable[[], LLMProvider] | None = None) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
     the embeddings model when the server starts, without waiting for it.
@@ -406,7 +416,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501.
     ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport).
     ``sheet_reader`` (INT-01): reads the balance sheet of the PDF before the agents. By default the real
-    extraction with the real providers; none with an injected ``llm_factory``."""
+    extraction with the real providers; none with an injected ``llm_factory``.
+    ``image_llm_factory`` (REV-02): the model of the questions about an image, built on the first one."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -636,6 +647,8 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             raise ApiError(400, "invalid_request", "Requête invalide : « spoken » doit valoir true ou false.")
         return await run_in_threadpool(answer, question, spoken)
 
+    add_image_route(app, session, image_llm_factory or (lambda: build_default_image_llm()))
+
     @app.post("/api/analysis/chat/reset")
     def reset_chat() -> dict[str, Any]:
         session.reset_chat()
@@ -643,6 +656,71 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
 
     add_voice_routes(app, voice_provider_factory)
     return app
+
+
+# --- question about an image (REV-02) ---------------------------------------------------------
+
+MAX_IMAGE_REQUEST_BYTES = image_chat.MAX_IMAGE_CHARS + MAX_CHAT_BYTES   # an image and its question
+IMAGE_REFUSED_MESSAGE = "Le modèle n'a pas pu lire cette image. Essayez avec une autre photo, plus nette ou moins grande."
+IMAGE_REFUSED_STATUSES = frozenset({400, 413, 415, 422})
+
+
+def image_provider_error(exc: Exception) -> ApiError:
+    """The errors of the chat, and one more: the provider does not accept the image."""
+    status = getattr(exc, "status_code", None) or getattr(exc, "status", None)   # Groq, Together
+    if isinstance(exc, (groq.APIError, ProviderError)) and status in IMAGE_REFUSED_STATUSES:
+        return ApiError(502, "image_refused", IMAGE_REFUSED_MESSAGE)
+    return chat_provider_error(exc)
+
+
+def add_image_route(app: FastAPI, session: AnalysisSession, llm_factory: Callable[[], LLMProvider]) -> None:
+    """``POST /api/analysis/chat/image``: one question and its image. The rules are those of the chat (a finished
+    analysis, one question at a time, never resent), but the model is another one, which does not know the analysis."""
+    built: list[LLMProvider] = []   # once, on the first question; one question at a time, so no lock
+
+    def answer(question: str, image: str) -> dict[str, Any]:
+        session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
+        try:
+            try:
+                if not built:
+                    built.append(llm_factory())
+            except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
+                log.warning("image_setup_failed error=%s", type(exc).__name__)
+                raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+            try:
+                reply = image_chat.answer_about_image(question, image, built[0], session.memory)
+            except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
+                error = image_provider_error(exc)
+                log.warning("image_failed error=%s code=%s", type(exc).__name__, error.code)
+                raise error from None
+            messages = session.memory.display()
+        finally:
+            session.end_chat()
+        return {"answer": messages[-1], "messages": messages,
+                "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens}
+
+    @app.post("/api/analysis/chat/image")
+    async def ask_about_image(request: Request) -> dict[str, Any]:
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez la question en JSON : {"question": "…", "image": "…"}.')
+        data = await read_body(request, MAX_IMAGE_REQUEST_BYTES, "Image trop lourde : 4 Mo au plus une fois encodée.")
+        try:
+            body = json.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError):   # UnicodeDecodeError and JSONDecodeError are two ValueError
+            body = None
+        if not isinstance(body, dict):
+            raise ApiError(400, "invalid_request", 'Requête illisible : envoyez {"question": "…", "image": "…"} en JSON.')
+        try:
+            question = check_question(body.get("question"))
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        try:
+            image = image_chat.check_image(body.get("image"))
+        except image_chat.ImageTooHeavy as exc:
+            raise ApiError(413, "payload_too_large", str(exc)) from None
+        except ValueError as exc:
+            raise ApiError(400, "invalid_image", str(exc)) from None
+        return await run_in_threadpool(answer, question, image)
 
 
 # --- voice (CTR-04) ---------------------------------------------------------------------------

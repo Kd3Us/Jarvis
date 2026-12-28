@@ -1,0 +1,109 @@
+/* A question about an image in the chat panel (REV-02) */
+.image-question__attach {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--page);
+  color: var(--sea);
+  cursor: pointer;
+}
+
+.image-question__attach:hover:not(:disabled) {
+  background: var(--side);
+}
+
+.image-question__attach:disabled {
+  border-color: var(--rule);
+  color: #6f7d78;
+  cursor: not-allowed;
+}
+
+/* The box of the field leaves room for a text on its left: here, a button */
+.chat__box:has(.image-question__attach) {
+  padding-left: 0.35rem;
+}
+
+.image-question__attached {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--sea-2);
+  border-radius: 12px;
+  background: var(--side);
+}
+
+.image-question__attached img {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--page);
+}
+
+.image-question__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.image-question__name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-question__remove {
+  flex: none;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.image-question__remove:disabled {
+  color: #6f7d78;
+  cursor: not-allowed;
+}
+
+/* Empty, it takes no row of the form */
+.image-question__live:empty {
+  position: absolute;
+}
+
+/* What the chat says about the analysis is out of place with an image: the search in the internal data while waiting, and
+   the suggested questions, which would be sent with the image */
+.chat-panel__foot:has(.image-question__attached) .chat__waiting .small,
+.chat-panel:has(.image-question__attached, .image-question__preparing) .chat-suggest {
+  display: none;
+}
+
+/* Nothing is sent while the image is being prepared (Chat.tsx) */
+.chat-panel:has(.image-question__preparing) .chat__send {
+  background: #d6dfdc;
+  color: #6f7d78;
+  cursor: progress;
+}
+
+/* A phone on its side: the field and its button first */
+@media (max-height: 480px) {
+  .image-question__attached {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .image-question__attached img,
+  .image-question__text .muted {
+    display: none;
+  }
+}

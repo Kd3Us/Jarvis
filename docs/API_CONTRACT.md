@@ -9,6 +9,7 @@
 > that return the analysis take `?contract=2` (the React screen does). v1 stays the default.
 > The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
 > « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
+> Its image is **superseded** by « Question about an image (REV-02) » (`/api/analysis/chat/image`), same format and limit.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -205,6 +206,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
 | GET | `/api/analysis/report` | | `200` attachment `rapport_echo.md` (`text/markdown`) | `403 approval_required` |
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
+| POST | `/api/analysis/chat/image` | `{"question": "...", "image": "data:image/jpeg;base64,..."}`, `Content-Type: application/json`, 4 MB max | `200 ChatReply` | see « Question about an image (REV-02) » |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
 | POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
@@ -514,7 +516,7 @@ A failed question is not stored: the screen keeps it in the input field.
 | Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag`. Nothing else is registered: no tool records a finding, approves, rejects or exports |
 | Model calls per question | 3 at most (then a fixed message) |
 | Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
-| Memory sent to the model | last 3 exchanges, each answer cut to 800 characters |
+| Memory sent to the model | last 3 exchanges about the analysis, among the 10 kept, each answer cut to 800 characters |
 | Answer | `max_tokens` of the `chat` role on Together (2 048 by default, `LLM_MAX_TOKENS_CHAT`), 1 024 on Groq; `temperature` 0.2 |
 | Provider retries | 2 per model call (own provider, `chat` role). The application never resends a question |
 
@@ -528,6 +530,43 @@ A failed question is not stored: the screen keeps it in the input field.
 - `spoken` (CTR-04): optional boolean of the request, `false` by default, returned as is in
   `ChatReply` (`"spoken": true`). Any other value (text, number, `null`) gives `400 invalid_request`.
   It changes nothing else today: the prompt variant of a spoken question is VOI-04.
+
+---
+
+# Question about an image (REV-02)
+
+`POST /api/analysis/chat/image`, implemented in `backend/agents/image_chat.py` and `backend/api.py`, tested in
+`jarvis_tests/test_image_chat.py` and `jarvis_tests/test_api_image.py`. Decision:
+[D62](decisions/D62-image-questions.md). The answer joins the conversation of `GET /api/analysis/chat`, but **another model
+gives it, which does not know the analysis**, and the model of the chat never receives it.
+
+Request (`application/json`):
+
+```json
+{"question": "Quel est le total ?", "image": "data:image/jpeg;base64,/9j/4AAQ…"}
+```
+
+- `question`: as for the chat, 1 to 1 000 characters.
+- `image`: required **for every question, the next ones about the same image too**: the API keeps nothing of it. A data URL
+  of a JPEG or a PNG, 4 MB at most once encoded. The screen makes it smaller before (2,048 pixels at most, JPEG). An address
+  (`https://…`) is refused.
+
+Response `200`: `answer`, `messages`, `llm_calls` (1) and `total_tokens`, as for the chat. `tools` is `["image"]`: this is how
+the screen and the code recognize what was read in an image. The text ends with a reminder added by the code.
+
+Errors: those of the chat, and:
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_image` | Not a data URL, neither JPEG nor PNG, or bytes that are not those of its type |
+| 413 | `payload_too_large` | Image over 4 MB once encoded |
+| 502 | `image_refused` | The provider did not accept the image (its 400, 413, 415 or 422) |
+
+- The model receives its instructions (`backend/prompts/image.md`), the last 3 questions about images with their answers cut
+  to 800 characters, « [image envoyée précédemment] » in the place of their image, then the question and the image. No tool.
+- `max_tokens` of the `image` role (`LLM_MAX_TOKENS_IMAGE`: 2 048 on Together, 1 024 on Groq), `temperature` 0, one call,
+  2 retries of the provider, no fallback model.
+- The logs hold sizes and tokens only. No streaming.
 
 ---
 

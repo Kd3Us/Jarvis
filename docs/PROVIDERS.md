@@ -88,7 +88,7 @@ code; the messages of the API and of Streamlit name the provider for 401 and 429
 | Largest request of Interne and Benchmark (no limit for the others) | 32 000 tokens (`TOGETHER_REQUEST_TOKEN_LIMIT`) | 7 000: the free plan counts 8 000 tokens a minute (D9) |
 | `max_tokens` | 4 096; chat and last call of an agent 2 048 | 4 096; Interne 1 500, Benchmark 1 000, chat 1 024, last call 900 |
 | Time limits | 10 s to connect, 60 s between two fragments, 180 s in all | those of the SDK (5 s to connect, 60 s without data) |
-| Images | a model is chosen in `config.py`, not used yet | no model in `config.py`; the chat of part 1 sends its photos to `qwen/qwen3.8-27b` |
+| Images (REV-02, [D62](decisions/D62-image-questions.md)) | `deepseek-ai/DeepSeek-V4.1-Flash-1017`; billed 6 404 tokens at most each | `qwen/qwen3.8-27b`, like the chat of part 1; 2 048 tokens each |
 | French voice | Kokoro (speech) and Whisper (dictation), chosen in `config.py` | dictation: `whisper-large-v3-turbo`, in the chat of part 1 only. Speech: English and Arabic only, says the subject of the course (October 2026): **to validate** |
 | Price | paid per token, $0.13 to $0.17 per analysis with the default model (D18, measured before D36) | free plan, with quotas per minute and per day (D9, D18) |
 | Where the data goes | see « Privacy » in the [README](../README.md) | to Groq |

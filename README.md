@@ -81,14 +81,14 @@ The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.
 | Agents (Bilan, Benchmark) | `LLM_MODEL` | `Qwen/Qwen4-Max` |
 | Orchestrator, Synthèse, chat | `LLM_MODEL_ORCHESTRATEUR`, `LLM_MODEL_SYNTHESE`, `LLM_MODEL_CHAT` | same as `LLM_MODEL` |
 | Research (Interne agent) | `LLM_MODEL_RECHERCHE` | `thinkingmachines/Inkling-2-Small` |
-| Image (next ticket) | `LLM_MODEL_IMAGE` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
+| Question about an image (REV-02) | `LLM_MODEL_IMAGE` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
 | Fallback of a failed call | `LLM_FALLBACK_MODEL` (empty = no fallback) | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
 | Speech, dictation (next tickets) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` + `STT_LANGUAGE` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` + `fr` |
 
 `max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
-orchestrator, the research role and Synthèse, 2048 for the chat and for the final call of an
+orchestrator, the research role and Synthèse, 2048 for the chat, a question about an image and the final call of an
 agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). On Groq: 4096 for the
-agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat, 900 for the final call.
+agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat and an image, 900 for the final call.
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 Durations are logged the same way: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
@@ -97,7 +97,7 @@ Durations are logged the same way: `tool_call tool=… agent=… duration_ms=…
 `english_words_replaced agent=… count=…` the English words replaced in its text (D19).
 
 **Privacy: prompts go to third parties.** Together serves some models as « passthrough »
-models: the request (prompt, extracted PDF text, tool results) is forwarded to the third-party
+models: the request (prompt, extracted PDF text, tool results, attached image) is forwarded to the third-party
 provider that hosts the model. The organization must allow passthrough models in its Together
 settings (otherwise every call gets HTTP 403, shown as « Accès refusé au modèle »). Only upload
 fictitious data.
@@ -228,6 +228,23 @@ analysis ») and docs/DECISIONS.md (D14).
 - It uses its own provider (chat role): a failed call may be retried twice (Groq SDK or
   Together provider), the application never resends the question. If the provider limit is
   still reached, a readable message is shown and the question stays in the input field.
+
+### A question about an image (REV-02)
+
+The picture button of the field attaches a photo or a capture (JPEG, PNG or WebP, 30 MB at most). While it is attached, the
+questions are about it, and another model answers (`LLM_MODEL_IMAGE`), which does not know the analysis. **No figure of the
+analysis ever comes from an image**, and the chat about the analysis does not know what was read in one: the code separates
+them. Each answer ends with a reminder that a model can misread. Decision: [D62](docs/decisions/D62-image-questions.md).
+
+Two choices, with their reasons:
+
+- **Size**: the browser draws the image again before sending it, 2,048 pixels at most on its longest side, in JPEG. In our trial, a
+  photo of 8.5 MB became 0.8 MB. Together bills no more tokens than for 1,120 pixels, and the hidden data of the photo (place, date)
+  stays on the computer. This should suit a receipt or a part of a page (to check with a real model); for a whole page with
+  small print, take the photo closer.
+- **History**: one image only is sent, the one attached now. The earlier questions, three at most, are sent as text, with
+  « [image envoyée précédemment] » in the place of their image. The image stays in the page and comes with each question, so
+  the user never attaches it twice, and the API keeps nothing of it.
 
 ## External source: sector ratios (Benchmark agent)
 
