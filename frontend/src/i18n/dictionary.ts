@@ -343,6 +343,37 @@ const fr = {
     rejectedTitle: (label: string) => `${label} refusé : aucun rapport n’est créé`,
     heading: 'Votre validation',
   },
+  // UX-11: the report to print, or to save as a PDF, for the bank
+  bank: {
+    print: 'Imprimer ou enregistrer en PDF',
+    printHelp: 'Un rapport simple, à montrer à votre banque. Pour un fichier PDF, choisissez « Enregistrer au format PDF » '
+      + 'dans la fenêtre d’impression. Echo n’envoie ce rapport à personne.',
+    why: {
+      waiting: 'Pour votre banque. Approuvez d’abord le rapport, dans la barre « Votre accord est requis ».',
+      rejected: 'Vous avez refusé le rapport : il ne peut pas être imprimé d’ici.',
+      none: 'Cette analyse n’a pas demandé votre accord pour un rapport : il ne peut pas être imprimé d’ici.',
+    },
+    status: {
+      approved: 'Approuvé par l’utilisateur',
+      waiting: 'Non approuvé',
+      rejected: 'Refusé par l’utilisateur',
+      none: 'Sans approbation',
+    },
+    empty: 'Ce document est vide : le rapport n’est imprimé qu’une fois approuvé.',
+    fictitious: 'Contient des données fictives (démonstration)',
+    title: 'Rapport d’analyse du bilan',
+    document: (names: string) => `Document analysé : ${names}`,
+    printedOn: (date: string) => `Imprimé avec Echo le ${date}`,
+    figures: 'Chiffres clés',
+    columns: { name: 'Indicateur', value: 'Dernier exercice', source: 'Page du bilan' },
+    sector: 'Comparaison avec le secteur',
+    leftOut: 'Les constats tirés des données internes ne sont pas repris dans ce document.',
+    methodFigures: 'Les chiffres clés sont calculés par un programme, sur les lignes du bilan repérées par une intelligence '
+      + 'artificielle : vérifiez-les à la page indiquée.',
+    method: 'Les phrases, et les chiffres qu’elles citent, sont écrits par une intelligence artificielle : un '
+      + 'expert-comptable doit les relire avant toute décision.',
+    fileName: 'Rapport Echo',
+  },
   toolbar: {
     label: 'Dossier',
     home: 'Nouveau bilan',
@@ -683,6 +714,36 @@ const en: Dictionary = {
     rejected: 'Rejected',
     rejectedTitle: (label: string) => `${label} rejected: no report is created`,
     heading: 'Your approval',
+  },
+  bank: {
+    print: 'Print or save as PDF',
+    printHelp: 'A simple report to show to your bank. For a PDF file, choose “Save as PDF” in the print window. Echo sends '
+      + 'this report to nobody.',
+    why: {
+      waiting: 'For your bank. Approve the report first, in the bar “Your approval is required”.',
+      rejected: 'You rejected the report: it cannot be printed from here.',
+      none: 'This analysis did not ask for your approval of a report: it cannot be printed from here.',
+    },
+    status: {
+      approved: 'Approved by the user',
+      waiting: 'Not approved',
+      rejected: 'Rejected by the user',
+      none: 'Without approval',
+    },
+    empty: 'This document is empty: the report is printed only once it is approved.',
+    fictitious: 'Contains fictitious data (demo)',
+    title: 'Balance sheet analysis report',
+    document: (names: string) => `Document analysed: ${names}`,
+    printedOn: (date: string) => `Printed with Echo on ${date}`,
+    figures: 'Key figures',
+    columns: { name: 'Indicator', value: 'Latest financial year', source: 'Page of the balance sheet' },
+    sector: 'Comparison with the sector',
+    leftOut: 'The findings on the internal data are not in this document.',
+    methodFigures: 'The key figures are computed by a program, on the lines of the balance sheet found by an artificial '
+      + 'intelligence: check them on the page given.',
+    method: 'The sentences, and the figures they give, are written by an artificial intelligence: an accountant must '
+      + 'check them before any decision.',
+    fileName: 'Echo report',
   },
   toolbar: {
     label: 'File',

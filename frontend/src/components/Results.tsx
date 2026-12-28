@@ -9,6 +9,7 @@ import type { Report } from '../report/model'
 import { TAB_ORDER, tabId } from '../report/tabs'
 import type { TabId } from '../report/tabs'
 import type { AnyResult, FindingType, View } from '../types'
+import { BankReport } from './BankReport'
 import { Limits } from './Limits'
 import { ReportTabs } from './ReportTabs'
 import { Trace } from './Trace'
@@ -194,6 +195,7 @@ export function Results({ report, result, tab, onTab }: ResultsProps) {
     <>
       {showTabs && <ReportTabs report={report} tab={tab} onTab={onTab} />}
       <Limits limits={report.limits} />
+      <BankReport report={report} />
       {debugMode() && <Trace result={result} />}
     </>
   )

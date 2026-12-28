@@ -203,6 +203,10 @@ Notes:
   « Votre accord est requis pour générer le rapport », « Refuser » / « Approuver et
   générer ». Approved, it offers « Télécharger le rapport (Markdown) »;
   rejected, it says that no report is made. Below 900 px it comes after the note.
+- **Report for the bank** (UX-11, [D49](docs/decisions/D49-bank-report.md)): once the report is approved, « Imprimer ou
+  enregistrer en PDF », in « Rapport final », opens the print window of the browser on a simple A4 document. Nothing is
+  sent. The state of the approval and the mention of the fictitious data are on every page. Before the approval, a print
+  from the menu of the browser gives an empty document that says so.
 - While an analysis, a loading, a decision or a chat question runs, the same buttons as
   before are locked.
 

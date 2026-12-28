@@ -28,9 +28,11 @@ function parse(answer: string): Block[] {
   return blocks
 }
 
-// The text comes from the backend (agents, fixed « Limites » sentences), in French: lang="fr"
-export function Answer({ text }: { text: string }) {
+// The text comes from the backend (agents, fixed « Limites » sentences), in French: lang="fr".
+// `plain`: without the glossary, for the paper (UX-11)
+export function Answer({ text, plain = false }: { text: string; plain?: boolean }) {
   const { t } = useT()
+  const words = (part: string) => (plain ? part : <GlossaryText text={part} />)
   const blocks = parse(text)
   if (blocks.length === 0) return <p className="muted">{t.answer.empty}</p>
   return (
@@ -41,11 +43,11 @@ export function Answer({ text }: { text: string }) {
           return (
             <ul key={i}>
               {block.items.map((item, j) => (
-                <li key={j}><GlossaryText text={item} /></li>
+                <li key={j}>{words(item)}</li>
               ))}
             </ul>
           )
-        return <p key={i}><GlossaryText text={block.text} /></p>
+        return <p key={i}>{words(block.text)}</p>
       })}
     </div>
   )

@@ -63,6 +63,8 @@ export interface Report {
   totalTokens: number
   documents: { name: string; pages: number }[]
   fictitiousAgents: string[]
+  // The PDF says itself that its company is invented (limit `fictitious_document`, v2 only)
+  fictitiousDocument: boolean
   saved: boolean
   savedNotice: string | null
   error: { code: string; message: string } | null
@@ -175,7 +177,7 @@ function fromV1(raw: Result): Report {
     })
   }
   const { synthesis, limits } = splitLimits(raw.answer)
-  return { version: 1, findings, synthesis, limits, pending: raw.pending, ...common(raw) }
+  return { version: 1, findings, synthesis, limits, pending: raw.pending, fictitiousDocument: false, ...common(raw) }
 }
 
 const NUMBER_STATUSES: readonly unknown[] = ['sourced', 'no_source', 'ambiguous']
@@ -238,6 +240,7 @@ function fromV2(raw: ResultV2): Report {
     findings,
     synthesis: raw.answer,
     limits: raw.limits.map((limit) => limit.text),
+    fictitiousDocument: raw.limits.some((limit) => limit.code === 'fictitious_document'),
     pending,
     ...common(raw),
   }
