@@ -242,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
         up_to_date = args.output.is_file() and args.output.read_bytes() == data
         print(f"{args.output} : {'à jour' if up_to_date else 'différent du générateur'}")
         return 0 if up_to_date else 1
+    if args.output.exists() and args.output.resolve() != OUTPUT.resolve():   # QUA-06: maybe a real balance sheet
+        parser.error(f"{args.output.name} existe déjà : il n'est pas remplacé. Choisissez un autre nom.")
     args.output.write_bytes(data)
     print(f"{args.output} : {len(data)} octets écrits")
     return 0

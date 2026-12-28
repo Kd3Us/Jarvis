@@ -81,6 +81,7 @@ log = logging.getLogger(__name__)
 MAX_TOOL_RESULT_CHARS = 4000
 MAX_IDENTICAL_CALLS = 2
 PENDING_MESSAGE = "en attente de validation humaine"
+ALREADY_REQUESTED = "action déjà demandée, en attente de validation humaine : ne la redemande pas."
 INCOMPLETE_MESSAGE = (
     "Analyse incomplète : nombre maximal de tours atteint avant une réponse finale."
 )
@@ -411,6 +412,10 @@ class AgentLoop:
             ), REPEATED_CALL
 
         if tool.requires_confirmation:
+            # QUA-04: one request per tool for the whole analysis. A text read by the model (e-mail, PDF,
+            # finding) must not make it add others, with arguments of its own.
+            if any(action.tool.name == tool.name for action in result.pending):
+                return EVENT_BLOCKED, _error(ALREADY_REQUESTED), REPEATED_CALL
             # Raw arguments: they are executed if a human approves the action
             result.pending.append(PendingAction(self.agent_name, tool, dict(call.arguments), call.id))
             return STATUS_PENDING, json.dumps(
