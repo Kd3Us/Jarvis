@@ -1,26 +1,13 @@
-## Summary
+<!-- Title: type(TICKET-ID): short description. Base: develop, never main. In English. See CONTRIBUTING.md. -->
 
-<!-- What does this PR do, and why? -->
+## What
 
-## Related ticket
+<!-- What changes for the user or for the next developer. -->
 
-JAR-XX
+## Checks
 
-## Type of change
+<!-- The commands run and their result. Every existing test that was changed, with the reason. -->
 
-- [ ] feat
-- [ ] fix
-- [ ] chore / refactor
-- [ ] docs
-- [ ] test / ci
+## Limits
 
-## How to test
-
-<!-- Steps to verify the change locally -->
-
-## Checklist
-
-- [ ] Branch name and commits follow CONTRIBUTING.md
-- [ ] `ruff check .` and `pytest` pass locally
-- [ ] No secrets or `.env` content committed
-- [ ] Docs updated if needed
+<!-- What is not done, not tested or to be decided. -->
