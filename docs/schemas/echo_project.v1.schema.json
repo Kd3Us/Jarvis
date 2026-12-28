@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Echo project file v1",
-  "description": "CTR-03. The JSON file a user downloads to keep an analysis and load it again: the normalized balance sheet (CTR-01), the analysis and the chat. No route writes or reads it yet (UX-05). Refers to balance_sheet.schema.json and analysis_v2.schema.json, in this folder. Rules a schema cannot express: see docs/schemas/echo_project.md.",
+  "description": "CTR-03. The JSON file a user downloads to keep an analysis and load it again: the normalized balance sheet (CTR-01), the analysis and the chat. Written by GET /api/project/export and read by POST /api/project/import (UX-05). Refers to balance_sheet.schema.json and analysis_v2.schema.json, in this folder. Rules a schema cannot express: see docs/schemas/echo_project.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,7 +18,7 @@
   "properties": {
     "format": { "const": "echo-project" },
     "version": {
-      "description": "Any change of the structure raises it, even one more optional field, the definitions of CTR-01 and CTR-02 included once UX-05 writes such files. A reader refuses the whole file when it does not know the version.",
+      "description": "Any change of the structure raises it, even one more optional field, the definitions of CTR-01 and CTR-02 included: a test freezes them. A reader refuses the whole file when it does not know the version.",
       "type": "integer",
       "const": 1
     },
@@ -150,7 +150,7 @@
         "source": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" },
         "chiffre": { "type": "string" },
         "formule": { "type": "string" },
-        "agent": { "type": "string" }
+        "agent": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" }
       }
     },
     "finding_ctr02": {
@@ -173,7 +173,7 @@
         "value": { "anyOf": [{ "type": "null" }, { "$ref": "analysis_v2.schema.json#/$defs/value" }] },
         "formula_latex": { "anyOf": [{ "const": "" }, { "$ref": "analysis_v2.schema.json#/$defs/latex" }] },
         "inputs": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/input" } },
-        "assumptions": { "type": "array", "items": { "type": "string" } },
+        "assumptions": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/non_blank_string" } },
         "sources": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/source" } },
         "text_numbers": { "type": "array", "items": { "$ref": "analysis_v2.schema.json#/$defs/text_number" } }
       },

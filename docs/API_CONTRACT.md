@@ -204,6 +204,8 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `409 chat_busy`, `500 decision_failed` |
 | POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
 | GET | `/api/analysis/report` | | `200` attachment `rapport_echo.md` (`text/markdown`) | `403 approval_required` |
+| GET | `/api/project/export` | | `200` attachment `projet_echo.json` (UX-05) | see « Project file » below |
+| POST | `/api/project/import` | project JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | see « Project file » below |
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
@@ -222,8 +224,8 @@ Errors any route can return:
 | 500 | `internal_error` | Unexpected server error, no stack trace |
 
 - `?contract=1` or `?contract=2` (INT-01, DECISIONS.md D36), on every route that returns a `View`
-  (`GET` and `POST /api/analysis`, `/example`, `/saved`, `/pending/{index}/approve` and `/reject`): the
-  format of `result`. `1`, the default, is the v1 `result` described in « View » below; `2` asks for the
+  (`GET` and `POST /api/analysis`, `/example`, `/saved`, `/pending/{index}/approve` and `/reject`,
+  `/api/project/import`): the format of `result`. `1`, the default, is the v1 `result` described in « View » below; `2` asks for the
   CTR-02 format (last part of this document). Any other value: `400 invalid_request`. A request for `2`
   gets **v1** in the two cases where v2 would say less: no finding has a value computed by the code (no
   usable balance sheet, the example, an analysis saved before DAT-09), or a sentence of « Limites » has
@@ -473,6 +475,8 @@ Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) a
 - `document_readable`: `true` only after an analysis run by this API (its PDF text is
   kept). `false` for a saved analysis or the example: `lire_document` is then not offered.
 - `messages`: the last 10 exchanges, oldest first. `tools` lists the tools that succeeded.
+- `"restored": true` (UX-05) on a message that comes from a project file, absent on the others. These messages are shown
+  only: the model does not know them, and the screen should say so (UX-06).
 
 ### Ask (`POST /api/analysis/chat`)
 
@@ -528,6 +532,38 @@ A failed question is not stored: the screen keeps it in the input field.
 - `spoken` (CTR-04): optional boolean of the request, `false` by default, returned as is in
   `ChatReply` (`"spoken": true`). Any other value (text, number, `null`) gives `400 invalid_request`.
   It changes nothing else today: the prompt variant of a spoken question is VOI-04.
+
+## Project file (`/api/project/export` and `/api/project/import`, UX-05)
+
+The user keeps an analysis in one file and loads it again later: the balance sheet as it was read, the analysis and the
+conversation. Format: [echo_project.md](schemas/echo_project.md) (CTR-03). Implemented in
+[project_file.py](../backend/agents/project_file.py), tested in `jarvis_tests/test_project_file.py`,
+[D61](decisions/D61-project-export-import.md). The React screen has no button for it yet: UX-06.
+
+**`GET /api/project/export`** gives `projet_echo.json`, of a complete analysis only. A chat question may be running: its
+answer is not in the file.
+
+| HTTP | `code` | When |
+|---|---|---|
+| 409 | `nothing_to_export` | no analysis, an error, an incomplete analysis; or an older file, loaded before, that was changed so that its project could not be loaded again. The message says which, in French |
+| 409 | `analysis_running` | an analysis is running |
+
+**`POST /api/project/import`** checks the whole file, then replaces the analysis on the screen, as
+`/api/analysis/saved` does: every action waits for a new approval, the report starts with « Analyse enregistrée », and the
+chat cannot read the PDF again. **A file that is refused changes nothing.**
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `unknown_version` | the file comes from another version of Echo: « Ce fichier vient d'une autre version d'Echo (version 2) : il ne peut pas être chargé ici. » |
+| 400 | `invalid_project` | not a project of Echo (an older saved analysis has its own route), or a project that was damaged or changed: form, dates, an amount used by a calculation that is not the one of the balance sheet of the same file, an approval written in it, a content that Echo could not show |
+| 409 | `analysis_running`, `chat_busy` | an analysis or a question is running |
+| 413, 415 | `payload_too_large`, `unsupported_media_type` | |
+
+- **The past conversation is shown, and never given to the model**: anyone can edit the file. See `restored` above.
+- These two routes log nothing of the file: a refusal logs its code and the step that failed (`json`, `schema`,
+  `amounts`…).
+- **The file proves nothing**: it is not signed. Someone who changes a sentence or a result in it changes the report. Only
+  the amounts used by a calculation are compared with the balance sheet.
 
 ---
 
