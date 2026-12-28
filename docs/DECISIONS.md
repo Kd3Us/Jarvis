@@ -5,6 +5,9 @@ completed » marks information the team has not provided yet. Overall architectu
 [ARCHITECTURE.md](ARCHITECTURE.md). Screen labels and model-facing texts are quoted in
 French, as in the code.
 
+From D37 on, each decision has its own file in [decisions/](decisions/README.md), so that parallel pull requests do
+not conflict here.
+
 | No. | Decision |
 |---|---|
 | D1 | The specialists are tools of the orchestrator |
