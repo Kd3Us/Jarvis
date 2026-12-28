@@ -82,6 +82,9 @@ DAY_RECENT = date(2023, 6, 1)        # 2021 is exactly 2 years before 2023: not 
 SUFFIX_2021 = SOURCE_SUFFIX.format(year="2021", day="27/12/2026")
 STALE_TEXT = SECTOR_STALE_LINE.format(year="2021")
 CLASS_MISSING_TEXT = "Comparaison sectorielle non réalisée : classe NAF 4669 absente des ratios INPI."
+CLOSE_CLASSES_TEXT = (" Activités proches à essayer dans « Code NAF », avant une nouvelle analyse : "      # BEN-02
+                      "46.61Z (Commerce de gros de matériel agricole) ; 46.62Z (Commerce de gros de machines-outils) ; "
+                      "46.63Z (Commerce de gros de machines pour l'extraction, la construction et le génie civil).")
 
 # Mirabel (fixtures/balance_sheet_complete.json): CA 5 000 000, achats consommés 3 643 400, résultat net 67 200
 # -> marge brute 27,13 %, marge nette 1,34 %. ROW: marge brute 20 / 25 / 30, marge nette 1 / 2 / 3.
@@ -589,7 +592,7 @@ def test_v2_without_naf_code_the_activity_is_in_the_task_and_the_agent_proposes(
 @pytest.mark.unit
 def test_the_absent_class_sentence_comes_from_the_state_of_the_code():
     sentences = limits_sentences(AnalysisLimits(sector_class_missing="4669"))
-    assert sentences == [CLASS_MISSING_TEXT]
+    assert sentences == [CLASS_MISSING_TEXT + CLOSE_CLASSES_TEXT]
     assert limits_sentences(AnalysisLimits()) == []
 
 
