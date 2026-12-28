@@ -143,8 +143,8 @@ real tax return and no real accounts were tried, none may be stored in this publ
 | Only one year is filled in, with short titles on the left and numbers on the right (first year of a company, in a spreadsheet) | Ambiguous: the amounts could be those of either year |
 | Tax return (« liasse fiscale », forms 2050 to 2053): a letter code stands before each amount | No line is recognised. If there is no other table, Echo says so and gives no indicator |
 | Simplified tax return (form 2033): a box number stands before each amount | Every line is ambiguous: no indicator |
-| An amount printed on several lines | Ambiguous, see the booklet above. A line that prints their sum is read (« Coût d'achat des marchandises vendues ») |
-| Purchases in one line, with another line of purchases or a « Variation de stock » that does not add up to it | Ambiguous, even if the first line is right: the document does not say it clearly enough |
+| An amount printed on several lines | Ambiguous, see the booklet above. A line that prints their sum is read, if its name says that it counts the variation of stock (« Coût d'achat des marchandises vendues », « Achats consommés »; not « Total » alone) |
+| Purchases in one line, with another line of purchases or a « Variation de stock » that does not add up to it (« Achats divers » in a note, for example) | Ambiguous, even if the first line is right: the document does not say it clearly enough |
 | Titles of the columns printed on the first page of a table only | The lines of the next pages are ambiguous |
 | Two tables side by side without a title above the labels of the second one (« PASSIF ») | Not read, or ambiguous |
 | A label printed on two lines | The amount is read; its source shows only the part of the label beside the amounts |
@@ -183,12 +183,14 @@ The tables still read wrongly have one of these:
 
 Also possible, when the total of the charges cannot show it, because it is not printed or because another charge is not read either:
 
-- one line of a split amount whose words are not the usual ones (« Marchandises » and « (Dé)stockage »), or are printed without any
-  space;
-- the goods only, or the materials only, in a table of intermediate results printed without its income statement, for a company
-  that sells goods and also makes products: a margin stands between « Coût d'achat des marchandises vendues » and « Achats
-  consommés de matières premières »;
-- in thousands of euros, a line of purchases that is by chance the sum of the next ones, both years: it is taken for their total.
+- one line of a split amount, when the other one does not say what it is with the usual words (« (Dé)stockage », or « Matières premières »,
+  « Droits de douane », « Rabais obtenus » below « Achats de marchandises »), or when its words are printed without any space;
+- the purchases before their variation of stock, when it is printed after a result, more than four lines below (« Résultat avant variation
+  de stock »);
+- the goods only, or the materials only, of a company that sells goods and also makes products, in a table of intermediate results: a
+  margin stands between « Coût d'achat des marchandises vendues » and « Matières premières consommées ». Not when the document also
+  prints the variation of stock;
+- in thousands of euros, a line of purchases that is by chance the sum of its neighbours, both years: it is taken for their total.
 
 Not changed by this ticket: a second table on the same page whose only title is « 31/12/2024 » (2024 is then the
 most recent year of this table, so it is taken for N), or a table without titles under another one (it takes the titles above it).

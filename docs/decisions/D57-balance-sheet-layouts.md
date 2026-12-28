@@ -34,9 +34,11 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket DAT-03. Completes the ext
   - purchases and a variation of stock, several purchases, or wages and social charges: the amount is ambiguous, with these
     lines as candidates. No gross margin, no days of stock, no days of suppliers. Two lines go together when they are close
     (four lines apart at most) or when no result is printed between them: below the net income, a cash flow table has a
-    « Variation des stocks » of its own;
+    « Variation des stocks » of its own. The stocks printed above the turnover are left out too: they belong to a balance sheet
+    or to a cash flow table;
   - one line is accepted, the one that prints their sum (« Coût d'achat des marchandises vendues »). The code checks the sum,
-    and with a variation of stock the label must say it too: 5,760 = 5,800 - 40, but 5,800 = 5,760 + 40 as well;
+    and with a variation of stock the label must say it too: 5,760 = 5,800 - 40, but 5,800 = 5,760 + 40 as well. « Charges de
+    personnel » may be more than the wages and the social charges: it counts other lines, a bonus for example;
   - the two other amounts of the booklet that are split, tangible assets and reserves, have no such rule: when one line is
     missing, their printed total does not match and the checks (DAT-02) say so, if the other lines of this total are read. No
     indicator uses them.
@@ -44,7 +46,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket DAT-03. Completes the ext
   numbers, and never gives an amount that it added up. The request sent for `data/bilan.pdf` is the same, character for character.
 - **Tests (written first)**: `test_split_amounts.py`: with the booklet, every possible answer for the purchases (each line,
   each pair of lines, nothing, anything else) gives no margin; the words, the sums and the counter-examples; every word and every
-  condition of this code was changed in turn (359 changes): a test fails, except for two changes that give the same result.
+  condition of this code was changed in turn (457 changes): a test fails, except for one change that gives the same result.
   `test_layout_variants.py`: each rule alone with its counter-examples (every condition of `columns.py` was removed in turn: a
   test fails each time), the matrix, the known failures, 40 random layouts.
   One existing test changed its example of an unknown column: « Budget » instead of « Variation », which is now a known one.
@@ -53,9 +55,10 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket DAT-03. Completes the ext
   « Achats » and « Variation de stock » gives no gross margin. A few tables are
   [still read wrongly](../EXTRACTION_MATRIX.md#what-can-still-be-read-wrongly): 13 of the 9,040 drawn to deceive the reading,
   183 before. Not measured yet: the real model on every field of the three layouts.
-- **Limit of choice 3**: it knows the usual words, not all of them, and refuses a right line rather than give a doubtful one. It
-  covers the amounts that the code reads. If the balance sheet itself is not read (the same booklet without « Présentés en
-  euros », for example), the Bilan agent works on the text and can still calculate 19.44 % by itself, and so can the chat.
+- **Limit of choice 3**: it knows the usual words, not all of them (the cases that remain are in the same list), and it refuses a
+  right line rather than give a doubtful one. It covers the amounts that the code reads. If the balance sheet itself is not read
+  (the same booklet without « Présentés en euros », for example), the Bilan agent works on the text and can still calculate 19.44 %
+  by itself, and so can the chat.
 - **Alternatives rejected**: let the code add the lines up (a variation of stock is printed with one sign or the other, and a
   third line may have another name); ask the model in the prompt to give every line (it can still forget one); give the page
   to a vision model (it would read the amounts, which D22 leaves to the code); let the model say which column is N (a wrong
