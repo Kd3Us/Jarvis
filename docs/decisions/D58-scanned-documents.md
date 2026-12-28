@@ -5,7 +5,7 @@ Report of a spike, kept with the decisions ([DECISIONS.md](../DECISIONS.md)). Ti
 
 - **Question**: can Echo promise to read a scan or the photo of a balance sheet?
 - **Recommendation**: **no-go for the defence, go for the roadmap, scans before photos**. A clean scan is readable with a free
-  program that runs on the user's computer; a photo gives 25 of the 45 indicators only. It needs a new dependency, a rule against
+  program that runs on the user's computer; a photo gives 19 of the 45 indicators only. It needs a new dependency, a rule against
   misread digits, and trials on real scans.
 - **Until then**, a PDF made of images only is refused with a message, and no figure is given. **A scan that already has a text layer is
   not refused, and this is a risk today**: see below.
@@ -19,13 +19,13 @@ Echo reads 305 of them and computes 45 indicators.
 
 | Image | Tesseract 5.3.4, French | RapidOCR 1.4.4, with its own models |
 |---|---|---|
-| clean scan, 300 dpi | **301 right**, 15 not read, 0 wrong; 45 indicators | 273 right, 36 not read, 7 wrong; 11 indicators |
-| office scan, 200 dpi, turned by 0.7°, grain, JPEG | **303 right**, 13 not read, 0 wrong; 45 indicators | 277 right, 32 not read, 7 wrong; no indicator |
-| photo with a phone: perspective, shadow, blur | 250 right, 66 not read, 0 wrong; 25 indicators | 259 right, 50 not read, 7 wrong; 12 indicators |
-| poor scan, 100 dpi, black and white | 31 right, 281 not read, **4 wrong**; no indicator | 157 right, 150 not read, **9 wrong**; 7 indicators |
+| clean scan, 300 dpi | **301 right**, 15 not read, 0 wrong; 45 indicators | 264 right, 46 not read, 6 wrong; 11 indicators |
+| office scan, 200 dpi, turned by 0.7°, grain, JPEG | **303 right**, 13 not read, 0 wrong; 45 indicators | 270 right, 40 not read, 6 wrong; no indicator |
+| photo with a phone: perspective, shadow, blur | 246 right, 70 not read, 0 wrong; 19 indicators | 252 right, 57 not read, 7 wrong; 12 indicators |
+| poor scan, 100 dpi, black and white | 31 right, 281 not read, **4 wrong**; no indicator | 155 right, 152 not read, **9 wrong**; 7 indicators |
 | Time for a page (two processor cores) | about 1 second | about 5 seconds |
 
-Of these 34 wrong values, 20 are amounts. Ten come from an amount printed on two lines, of which one was lost (« - 40 000 », the
+Of these 32 wrong values, 18 are amounts. Ten come from an amount printed on two lines, of which one was lost (« - 40 000 », the
 variation of stock, for 5 760 000 of purchases); the others from digits misread or lost (« 80 000 » for « 50 000 », « 620 000 » for
 « 820 000 »). The 14 others are the name of the company, 13 times, most often with its spaces lost, and one date. No indicator was wrong.
 
@@ -34,12 +34,12 @@ loses many spaces and accents: in 11 of its 16 files Echo then does not find the
 model could change this column (to validate).
 
 - **The image has to be cleaned first** (even light, straight lines: a few lines of code with OpenCV). Without it, Tesseract
-  gives 4 right amounts and **29 wrong ones** on the photo, an amount taken from the line above for example.
-- **The consistency checks (DAT-02) are not enough**: they stopped 8 of the 20 wrong amounts of the table, and none of the 34
+  gives 4 right amounts and **23 wrong ones** on the photo, an amount taken from the line above for example.
+- **The consistency checks (DAT-02) are not enough**: they stopped 6 of the 18 wrong amounts of the table, and none of the 25
   read without cleaning. A sum with an unread line cannot be checked.
 - **A rule that would protect**: an amount of a scan counts only if a total printed in the document confirms it. On the same
   images it lets **no wrong amount** through. With Tesseract it keeps 248 of 282 right amounts of the clean scan and 38 of the 45
-  indicators; for the photo, 183 of 231 amounts and 19 indicators.
+  indicators; for the photo, 179 of 229 amounts and 18 indicators.
 - **A scan that already has a text layer** (some scanning apps add one) is not refused today. Tried with the layer that Tesseract
   writes, on the 16 files: the code reads no amount in it, so it computes nothing. But the analysis goes on (D36): the Bilan agent reads
   this text by itself, with its errors. On the poor scan it gets « 620 000 » for « 820 000 », and nothing stops it; « Limites » only say
