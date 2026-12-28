@@ -32,7 +32,7 @@ def build_together_llm(role: str, max_retries: int | None = None,
     if not key:
         raise ValueError("TOGETHER_API_KEY absente : ajoute-la dans le fichier .env")
     name = config.PROVIDER_TOGETHER
-    return TogetherLLMProvider(
+    llm = TogetherLLMProvider(
         key,
         config.model_for(role, name),
         _params(role, name),
@@ -45,6 +45,9 @@ def build_together_llm(role: str, max_retries: int | None = None,
         timeouts=StreamTimeouts(*config.together_timeouts()),
         transport=transport,
     )
+    if llm.fallback_model == llm.model:   # it would fail again: the research model answers instead (D64)
+        llm.fallback_model = config.model_for(config.ROLE_RESEARCH, name)
+    return llm
 
 
 def build_groq_llm(role: str, max_retries: int | None = None) -> groq_provider.GroqLLMProvider:

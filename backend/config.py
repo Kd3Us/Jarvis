@@ -29,7 +29,9 @@ DEFAULT_PROVIDER = PROVIDER_TOGETHER
 API_KEY_VARIABLES: dict[str, str] = {PROVIDER_TOGETHER: "TOGETHER_API_KEY", PROVIDER_GROQ: "GROQ_KEY"}
 
 GROQ_DEFAULT_MODEL = "qwen/qwen3.8-27b"
-TOGETHER_AGENTS_MODEL = "Qwen/Qwen4-Max"
+# Agents, orchestrator, synthesis and chat. The account of the project is refused Qwen/Qwen4-Max, the former default, probably
+# because it does not let the provider keep the prompts (docs/decisions/D64-default-model.md)
+TOGETHER_AGENTS_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 TOGETHER_RESEARCH_MODEL = "thinkingmachines/Inkling-2-Small"
 TOGETHER_IMAGE_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 TOGETHER_FALLBACK_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
@@ -79,7 +81,7 @@ DEFAULT_TTS_VOICE = "ff_siwis"
 DEFAULT_STT_LANGUAGE = "fr"
 
 # max_tokens per role. "final": the last call of an agent in final mode (only enregistrer_constats).
-# Together: Qwen4 Max spends max_tokens on its reasoning, so the Groq values would cut the findings.
+# Together: a model may spend max_tokens on its reasoning (seen with Qwen4 Max), so the Groq values would cut the findings.
 # Groq: today's values (agents = providers.groq_provider.AGENT_MAX_TOKENS, final =
 # agents.request_budget.FINAL_MAX_TOKENS, chat = agents.chat.CHAT_MAX_TOKENS, recherche = interne SPEC).
 # On Groq the max_tokens of a SPEC (interne 1500, benchmark 1000) stay in force.
