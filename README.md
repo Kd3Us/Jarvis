@@ -334,6 +334,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [docs/COST_MODEL.md](docs/COST_MODEL.md): what one year costs per type of user, and how the price is reasoned
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
+- [docs/VALUE_AND_IMPACT.md](docs/VALUE_AND_IMPACT.md): the tasks Echo takes over, what the time is for, what could go wrong
 - [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
   them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
