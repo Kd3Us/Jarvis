@@ -37,7 +37,7 @@ TOGETHER_FALLBACK_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 # Roles of the chat-completion models. "agents": bilan, benchmark (and the default of a SPEC).
 ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_SYNTHESIS = "agents", "orchestrateur", "synthese"
 ROLE_CHAT, ROLE_RESEARCH, ROLE_IMAGE, ROLE_FALLBACK = "chat", "recherche", "image", "repli"
-# Speech roles, used by the next tickets (dictation and speech endpoints)
+# Speech roles, used by backend/voice/ (always on Together)
 ROLE_SPEECH, ROLE_DICTATION = "voix", "dictee"
 MODEL_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_SYNTHESIS, ROLE_CHAT, ROLE_RESEARCH,
                                 ROLE_IMAGE, ROLE_FALLBACK, ROLE_SPEECH, ROLE_DICTATION)
@@ -140,6 +140,13 @@ def model_for(role: str, provider_name: str | None = None) -> str:
 
 def tts_voice() -> str:
     return _env("TTS_VOICE") or DEFAULT_TTS_VOICE
+
+
+def tts_fallback() -> tuple[str, str] | None:
+    """``(model, voice)`` tried when the speech model fails (VOI-03). None by default: both variables are
+    needed, because a voice belongs to its model."""
+    model, voice = _env("TTS_FALLBACK_MODEL"), _env("TTS_FALLBACK_VOICE")
+    return (model, voice) if model and voice else None
 
 
 def stt_language() -> str:

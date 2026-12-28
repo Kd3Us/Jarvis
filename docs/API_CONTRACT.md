@@ -533,11 +533,11 @@ A failed question is not stored: the screen keeps it in the input field.
 
 # Voice API (CTR-04)
 
-Version: 1.0. Implemented as **stubs** in `backend/api.py` (`add_voice_routes`) and
+Version: 1.1. Implemented in `backend/api.py` (`add_voice_routes`) and
 `backend/voice/` (`contract.py`: limits, `Transcript`, `Speech`, `Timing`, `VoiceProvider`;
-`audio.py`: type and duration checks; `stub.py`: fixed answers). Tested in
-`jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). No real provider is plugged in yet:
-VOI-01 (transcription) and VOI-03 (speech) will be.
+`audio.py`: type and duration checks; `stub.py`: fixed answers; `together_http.py`: the calls to
+Together). Tested in `jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). A route that has a
+real provider has a « Real provider » part below.
 
 The general rules of « Balance sheet analysis API (React screen) » apply: `Host`, `Origin`,
 `X-Echo: 1` on every `POST`, `nosniff`, `no-store`, the error body `{"error": {"code", "message"}}`
@@ -550,9 +550,10 @@ blocked by `analysis_running` or `chat_busy`.
   fixed data, `"stub": true`. The fixed transcription is « Transcription factice : la dictée n'est
   pas encore branchée. »; the fixed audio is a 0.6 s WAV tone (16 kHz, mono, 16 bits), generated in
   memory.
-- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`)
-  answers, `"stub": false`. Without one (today), both routes answer **`501 not_implemented`
-  before the body is read**: never a fake transcription, the audio is not even read.
+- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`), else
+  the real provider of the route, answers, `"stub": false`. A route without any answers
+  **`501 not_implemented` before the body is read**: never a fake transcription, the audio is not
+  even read.
 - The screen knows it gets a stub answer from the `stub` field of the body (always present), never
   from the text.
 - A provider that cannot be built gives `503 setup_error`.
@@ -608,13 +609,37 @@ Response `200`:
 - `audio`: the audio in base64 (standard alphabet, padded).
 - `timings`: one entry per sentence, ordered, `0 <= start_ms <= end_ms <= duration_ms`. A provider
   that gives none returns `[]`. In stub mode the duration is shared in proportion to the length.
-  With VOI-03 `text` is the cleaned sentence actually spoken.
+  With the real provider `text` is the cleaned sentence actually spoken, its figures in words.
+- A text without any word (`***`, emojis only) gives `400 invalid_request`: there is nothing to say.
+
+### Real provider (VOI-03)
+
+`voice/tts.py`, decision [D40](decisions/D40-speech-kokoro.md): model of the `voix` role (`TTS_MODEL`,
+`hexgrad/Kokoro-82M` by default) with its voice (`TTS_VOICE`) on Together, whatever `LLM_PROVIDER` is, with
+`TOGETHER_API_KEY` (`503 setup_error` without it). **The text leaves the computer**: it is sent to Together.
+
+- **Cleaning** (`voice/speech_text.py`, `voice/spoken_figures.py`): titles, lists and table lines become sentences;
+  bold, links and emojis disappear; amounts, percentages and dates are written as they are said (`20,00 %` is « vingt
+  pour cent »); a formula is « formule affichée à l'écran ». A list of allowed characters comes last: a symbol
+  without a rule is dropped, not pronounced.
+- **Calls**: sentences are grouped by 300 characters, 4 calls at most at the same time, and joined in order. The
+  timings are exact at the limits of a group and shared in proportion to the length inside it. A missing group
+  is an error, never a speech with a hole.
+- **Length**: over 12 000 characters once in words, the voice stops and says « La suite est à l'écran. »
+- **Fallback order**: with `TTS_FALLBACK_MODEL` **and** `TTS_FALLBACK_VOICE`, this second model speaks when the first
+  one fails, except when the account itself is refused (401, 402, 429): it is the same one. `voice` tells which one
+  spoke. A provider that failed is tried last for 60 s. None by default.
+- **Time limits** (`504`), for each call: 5 s to connect to an address of the service, 30 s to send the text, 30 s
+  without an answer, 45 s for an answer that keeps coming. One new attempt when the service says it is unavailable
+  (500, 502, 503, 529), cannot be reached or cuts its answer, and only if this took less than 10 s: the text is then
+  sent, and may be paid, twice. None after a quota, a refusal or a time limit. A long text makes several calls: the
+  screen asks for one short part at a time (VOI-05).
 
 ## Errors
 
 | HTTP | `code` | When |
 |---|---|---|
-| 400 | `invalid_request` | empty audio, language other than `fr`, empty or too long text, control character, unknown voice or format, unreadable JSON, `spoken` not a boolean |
+| 400 | `invalid_request` | empty audio, language other than `fr`, empty or too long text, text without any word, control character, unknown voice or format, unreadable JSON, `spoken` not a boolean |
 | 413 | `payload_too_large` | audio over 10 MB, speech JSON over 32 KB |
 | 415 | `unsupported_media_type` | type outside the list, content that does not match the declared type, unreadable WAV header, speech body not JSON |
 | 422 | `audio_too_long` | audio over 60 s |
@@ -633,7 +658,8 @@ Response `200`:
   total_ms=…`, `voice_speak status=200 stub=… chars=… bytes=… duration_ms=… total_ms=…`. A refused
   or failed call (any error of the table, 501 included) logs `voice_transcribe` or `voice_speak` with
   `status=… code=… stub=… total_ms=…` only: never the type, text or body sent by the client. A
-  provider failure also logs `voice_failed` with the exception type and the code only.
+  provider failure also logs `voice_failed` with the exception type, the HTTP status of the provider and the
+  code only; a new attempt logs `voice_retry` with the exception type.
 - Nothing is written to disk: the body is read into memory, the WAV is parsed in memory, the stub
   audio is generated in memory. A real provider keeps the audio in memory too; if a file is
   unavoidable, it goes through `TempFileManager.temp_file(...)` (`backend/services/temp_files.py`),
