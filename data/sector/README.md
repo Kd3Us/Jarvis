@@ -40,3 +40,21 @@ From the root of the repository (network needed, standard library only):
 Nothing is written when the source fails or a class comes back empty: the previous copy stays.
 After a refresh, update the dates above and the recorded answers of
 `jarvis_tests/fixtures/ratios_inpi_bce/` (the tests compare the copy with them).
+
+## From the NAF 2025 to the NAF rév. 2 (BEN-06, D63)
+
+`naf_2025_to_rev2.json`: the 747 codes of the NAF 2025, each one with its label and its codes in NAF rév. 2, and the labels of the 732
+codes of the NAF rév. 2.
+
+- **Source : Insee**, « table de correspondances inversée NAF 2025 -> NAF rév. 2 », edition of October 2026, page of 2026-12-02:
+  <https://www.insee.fr/fr/information/8617910>, read on **2026-12-28**. The other table of the page, in the other direction, has the same
+  1,243 pairs.
+- **Licence**: Licence Ouverte 2.0 (Etalab), [terms of the Insee](https://www.insee.fr/fr/information/2008466): the source and the date of
+  the data have to be given.
+- **What is copied**: the codes and the labels as they are written. Only double spaces and line breaks were cleaned, in 6 labels. The column
+  « contenu commun » is not copied.
+- **Made again** when the Insee publishes a new edition: download the file, then
+
+      python jarvis_tests/make_naf_2025.py Correspondances_inversees_NAF2025-NAFrev2.xlsx --edition "octobre 2026"
+
+  The hash of the file is in `sha256`: anyone can check that the table is the one of the Insee.

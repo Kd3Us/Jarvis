@@ -196,6 +196,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
+| GET | `/api/naf-2025` | `?code=46.39Y` | `200 Conversion` (BEN-06), see « Company » below | `400 invalid_naf`, `404 naf_not_found` |
 | GET | `/api/analysis` | | `200 View` | |
 | POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
@@ -252,7 +253,9 @@ Errors any route can return:
 - `X-Echo-Siren` and `X-Echo-Naf` (BEN-01, DECISIONS.md D31), both optional, checked before
   anything starts (no model built, no lookup): a SIREN (9 digits) or a SIRET (14 digits), spaces
   allowed, with a valid Luhn key, else `400 invalid_identifier`; a NAF code `00.00A` (spaces and
-  case cleaned), else `400 invalid_naf`. The server chooses the NAF code of the analysis itself,
+  case cleaned), else `400 invalid_naf`. BEN-06: a code of the NAF 2025 is converted (« Company »
+  below); `47.24Y>47.81Z` is one with the activity that the user picked among its `equivalents`, and
+  a pair that is not in the table of the Insee is refused too. The server chooses the NAF code of the analysis itself,
   in the analysis thread: typed code (no lookup), else the Sirene code of the typed SIREN / SIRET,
   else of the SIREN read in the PDF, else the Benchmark agent proposes one as before. A PDF that
   says « Entreprise fictive » gets no lookup and no Sirene data. A failed lookup never stops the
@@ -275,6 +278,7 @@ attempt, cache 24 h in memory (« not found » cached, failures never). No model
   "code_naf": "53.10Z",
   "nomenclature": "rév. 2",
   "naf_transmis": true,
+  "conversion": null,
   "forme_juridique": {"code": "5510", "libelle": "Société anonyme à conseil d'administration"},
   "effectif": {"code": "53", "libelle": "10 000 salariés et plus", "annee": "2024"},
   "region": {"code": "11", "libelle": "Île-de-France"},
@@ -286,9 +290,20 @@ attempt, cache 24 h in memory (« not found » cached, failures never). No model
 - Codes and INSEE labels only (legal categories level II, regions of the COG 2026, headcount bands
   `EFF_TR`, copied as written); an unknown code keeps its code with `libelle: null`. Never a name,
   an address nor a manager.
-- `nomenclature`: `rév. 2` for a consultation up to 2026-12-31, `non garantie` from 2027-01-01
-  (Sirene moves to NAF 2025). `naf_transmis`: true only for a valid code in `rév. 2`; a code
-  `non garantie` is shown but never given to the Benchmark, and the screen does not prefill it.
+- `nomenclature`: version of `code_naf`, read from the code itself: `rév. 2`, `2025` (Sirene moves to the NAF 2025
+  on 5-6 January 2027) or `inconnue`. `naf_transmis`: the comparison has its class without any choice, from a code
+  in `rév. 2` or converted to a single class. The screen prefills « Code NAF » with a code in `rév. 2` only.
+- `conversion` (BEN-06, [D63](decisions/D63-naf-2025.md)): `null` unless the code is of the NAF 2025. `equivalents`: its codes in NAF rév. 2,
+  in the order of the table of the Insee, empty when it gives none. `compared_class`: their class when there is only one, else `null`:
+  the user picks an activity (sent as `47.24Y>47.81Z` in `X-Echo-Naf`), or the Benchmark agent chooses among them. Same object for a typed code with `GET /api/naf-2025`; a code
+  of the NAF rév. 2 has nothing to convert (404). Labels are French.
+
+  ```json
+  {"code": "46.39Y", "label": "Commerce de gros non spécialisé de denrées, boissons et tabac",
+   "equivalents": [{"code": "46.39A", "label": "Commerce de gros (commerce interentreprises) de produits surgelés"},
+                   {"code": "46.39B", "label": "Commerce de gros (commerce interentreprises) alimentaire non spécialisé"}],
+   "compared_class": "46.39"}
+  ```
 - `code_naf`: `null` when the API gives a code of another format.
 - `active`: false when Sirene says the company ceased.
 - Errors: `400 invalid_identifier` (format or key, `id` missing, not a string or body unreadable; no

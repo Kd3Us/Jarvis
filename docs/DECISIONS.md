@@ -1160,8 +1160,8 @@ not conflict here.
   is refused, its SIREN works. A 429 is not retried (`Retry-After` not read): the message asks to try
   again or to type the code. The headcount labels are those of INSEE as written (« 1 à 2 », « 100 à 199
   salariés »).
-- **Next step (not done)**: a conversion table NAF 2025 -> NAF rev. 2, so that a Sirene code read from
-  2027 can be used by the Benchmark again. Until then such a code is never transmitted.
+- **Done since (BEN-06)**: the conversion table NAF 2025 -> NAF rev. 2, and the version read from the code itself instead
+  of the date: [D63](decisions/D63-naf-2025.md). It replaces what is said of the NAF 2025 above.
 - **Not covered by BEN-04** (which only covers the Benchmark agent and its prompt: comparable indicators
   only, year of the sector data shown, no NAF code handled), so still to be ticketed: the company card in
   the report (code, legal form, headcount, region); confirming or correcting on screen the SIREN read in

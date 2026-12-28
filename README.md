@@ -238,7 +238,9 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
 - The balance sheet gives no APE or NAF code: the agent reads the « Activité : » sentence
   (`lire_activite`) and proposes a NAF rev. 2 code. The tool checks its format and only sends
   its four-digit class; the findings say « code NAF proposé par l'agent d'après l'activité du
-  bilan (non officiel) ». A code typed in « Code NAF » (D31) is used instead, as in the demo:
+  bilan (non officiel) ». A code typed in « Code NAF », or read in the official directory from the SIREN (D31), is used
+  instead. A new code (NAF 2025, given by the directory from January 2027) is converted with the table of the Insee, and the
+  user picks his activity when it leads to several ([D63](docs/decisions/D63-naf-2025.md)). For example,
   the demo company, Sorvenac Distribution SAS (fictitious, DAT-11), is typed `46.39B` (class 4639).
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
   one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.

@@ -362,6 +362,8 @@ def file_name(request: Request) -> str:
 
 def company_headers(request: Request) -> tuple[str | None, str | None]:
     """``X-Echo-Siren`` and ``X-Echo-Naf`` (BEN-01), each optional; checked before anything starts."""
+    from agents.naf_choice import typed_naf_code
+
     raw_siren = request.headers.get(SIREN_HEADER, "").strip()
     raw_naf = request.headers.get(NAF_HEADER, "").strip()
     try:
@@ -369,7 +371,7 @@ def company_headers(request: Request) -> tuple[str | None, str | None]:
     except InvalidIdentifier as exc:
         raise ApiError(400, "invalid_identifier", str(exc)) from None
     try:
-        code_naf = validate_naf_code(raw_naf) if raw_naf else None
+        code_naf = typed_naf_code(raw_naf) if raw_naf else None
     except InvalidNafCode as exc:
         raise ApiError(400, "invalid_naf", str(exc)) from None
     return siren, code_naf
@@ -499,6 +501,19 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     def show_saved(result: AnalysisResult, contract: Contract) -> dict[str, Any]:
         session.load(result, result.documents[0].name if result.documents else None)
         return view_json(session, contract)
+
+    @app.get("/api/naf-2025")
+    def naf_2025(code: str) -> dict[str, Any]:
+        """BEN-06: what a code of the NAF 2025 is in the NAF rév. 2 of the sector ratios (table of the Insee, no call)."""
+        from services.activity_codes import convert
+
+        try:
+            conversion = convert(validate_naf_code(code))
+        except InvalidNafCode as exc:
+            raise ApiError(400, "invalid_naf", str(exc)) from None
+        if conversion is None:
+            raise ApiError(404, "naf_not_found", "Ce code n'est pas dans la nomenclature NAF 2025.")
+        return conversion.to_json()
 
     @app.post("/api/company")
     async def company(request: Request) -> dict[str, Any]:

@@ -100,6 +100,7 @@ from agents.language import replace_english_words
 from agents.limits import (
     BENCHMARK_AGENT,
     INDICATORS_UNIT_LINE,
+    NO_ACTIVITY_LINE,
     NO_SYNTHESIS_LINE,
     AnalysisLimits,
     add_limits,
@@ -120,7 +121,14 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
-from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
+from agents.naf_choice import (
+    NafChoice,
+    candidate_codes,
+    candidates_notice,
+    given_naf_code,
+    naf_available,
+    naf_notice,
+)
 from agents.readable_text import readable_text
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
 from agents.sector_comparison import (
@@ -468,6 +476,8 @@ class AgentTool(Tool):
         self.revenue_missing = False
         # True when the last run of a prompt_avec_bilan specialist had no computable indicator
         self.no_indicator = False
+        # BEN-06: True when the agent had to choose among activities without knowing the one of the company
+        self.no_activity = False
         self._revenue: str | None = None
         # BEN-04: Benchmark with a normalized balance sheet, and the sector result read by the code
         self._sector_v2 = False
@@ -500,6 +510,9 @@ class AgentTool(Tool):
         marks = _Marks(len(state.findings), len(state.pending), len(state.trace))
         outcome_before = state.agent_outcomes.get(name, False)
         shown: list[Finding] = []
+        self.no_activity = bool(self.spec.get(NAF_KEY, False) and candidate_codes()) and self._activity() is None
+        if self.no_activity:
+            return self._skip(NO_ACTIVITY_LINE)
         if self._sector_v2:
             marks.evidence = len(self._register())   # the reading of the code belongs to this call
             skip = self._prepare_sector()
@@ -617,6 +630,8 @@ class AgentTool(Tool):
         given = given_naf_code() if self.spec.get(NAF_KEY, False) else None
         if given is not None and self._preread is None:   # BEN-01: typed or Sirene code
             task = f"{task}\n\n{naf_notice(given.code)}"
+        elif self.spec.get(NAF_KEY, False) and candidates_notice():   # BEN-06: the agent chooses among these activities
+            task = f"{task}\n\n{candidates_notice()}"
         if self._sector_v2:
             block = self._sector_block(given is None)
             task = f"{task}\n\n{block}" if block else task
@@ -688,13 +703,19 @@ class AgentTool(Tool):
             return f"<{SECTOR_LINES_TAG}>\n{body}\n</{SECTOR_LINES_TAG}>\n{SECTOR_LINES_INSTRUCTION}"
         if not without_naf:
             return ""
+        activity = self._activity()
+        if activity is not None:
+            return f"<{ACTIVITY_TAG}>\n{_one_line(activity)}\n</{ACTIVITY_TAG}>\n{DATA_INSTRUCTION}"
+        return f"<{ACTIVITY_TAG}>\n{ACTIVITY_MISSING}\n</{ACTIVITY_TAG}>\n{NO_ACTIVITY_INSTRUCTION}"
+
+    @staticmethod
+    def _activity() -> str | None:
+        """The « Activité : » sentence of the document; None without it, or without a document."""
         try:
             read = make_lire_activite_tool().func()
-        except LookupError:   # no document in the analysis
-            read = {"trouve": False}
-        if read.get("trouve") is True:
-            return f"<{ACTIVITY_TAG}>\n{_one_line(read['activite'])}\n</{ACTIVITY_TAG}>\n{DATA_INSTRUCTION}"
-        return f"<{ACTIVITY_TAG}>\n{ACTIVITY_MISSING}\n</{ACTIVITY_TAG}>\n{NO_ACTIVITY_INSTRUCTION}"
+        except LookupError:
+            return None
+        return read["activite"] if read.get("trouve") is True else None
 
     def _skip(self, answer: str) -> dict:
         """Nothing to compare: no model call, a complete run without finding (BEN-04)."""
@@ -1025,6 +1046,7 @@ def run_analysis(
             limits.balance_sheet_reason = balance_sheet_reason
         if naf_choice is not None:
             limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
+            limits.naf_classes = naf_choice.candidate_classes
         limits.sector_reading = state.sector_readings.get(BENCHMARK_AGENT)
         limits.sector_class_missing = state.sector_missing.get(BENCHMARK_AGENT)
         answer = add_limits(answer, limits)
@@ -1181,7 +1203,8 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
     findings. QUA-02: specialists left partial and specialists never called."""
     synthesis_impossible = _synthesis_impossible(state, specialists)
     revenue_missing = _revenue_missing(orchestrator)
-    explained = set(revenue_missing) | set(_flagged_tools(orchestrator, "no_indicator"))
+    no_activity = _flagged_tools(orchestrator, "no_activity")
+    explained = set(revenue_missing) | set(_flagged_tools(orchestrator, "no_indicator")) | set(no_activity)
     if synthesis_impossible:
         explained |= set(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY))
     with_findings = {f.agent for f in state.findings}
@@ -1194,6 +1217,7 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
         not_called=[spec["name"] for spec in specialists if spec["name"] not in called],
         silent_agents=[name for name in called if name not in with_findings and name not in explained],
         revenue_missing=bool(revenue_missing),
+        no_activity=bool(no_activity),
         synthesis_impossible=synthesis_impossible,
         fictitious_agents=_fictitious_agents(state, specialists),
         findings=state.findings,
