@@ -68,7 +68,7 @@ and each answer has a limit:
   analysis costs credits. One analysis at a time, no account.
 
 **Grey zones**
-- Price, and whether he would pay: **to validate** (ticket PRD-02).
+- Price: €39 a month is a proposal ([COST_MODEL.md](COST_MODEL.md)). Whether he would pay it: **to validate**.
 - Who answers for a decision taken after a wrong sentence: **to validate**, no legal advice was taken.
 - Whether his bank accepts this report as a basis for discussion: **to validate**.
 - Voice, meant for a director with no time to read, is not available yet (tickets VOI-01 to VOI-06).
