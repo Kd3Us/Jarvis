@@ -72,7 +72,8 @@ Rules:
   keywords: `type`, `enum`, `properties`, `required`, `additionalProperties: false`, `items`.
 - A tool with a side effect (send, write, delete) must set
   `requires_confirmation=True`: it is **never run by the loop**. It is put in
-  `state.pending` and the model is told it awaits human validation.
+  `state.pending` and the model is told it awaits human validation. One request
+  per tool and per analysis: the next ones are blocked (`REPEATED_CALL`, D45).
 - Do not name a tool `enregistrer_constats`: that name is reserved (see below).
 
 ## 2. Declare an agent
@@ -408,7 +409,7 @@ they exist) and the documents analysed.
 ```python
 from agents.saved_analysis import dumps_analysis, load_analysis, loads_analysis, save_analysis
 
-save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
+save_analysis(result, "analyse_demo.json")      # a successful analysis, a .json file (ValueError otherwise)
 saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
 text = dumps_analysis(result)                   # same JSON as text: download, no temporary file
 saved = loads_analysis(uploaded.getvalue().decode("utf-8"))
