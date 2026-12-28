@@ -1,0 +1,352 @@
+# Questions about Echo, and our answers (PRD-03)
+
+One honest answer for each question of the first defense, short enough to be said aloud. The questions are those of
+section 20 of the notes taken that day: 35 of them, Q1 to Q35 in the order of that list.
+
+**State on 2026-12-28.** « Done »: on `develop`. « In review »: written and tested, its pull request is open. « Not
+done »: nothing exists, and we say so. Read every « In review » line again before the defense: if its ticket is not merged
+by then, the answer becomes « not done yet ».
+
+**For all the answers.** The last real analyses, on 27 December, used a cheaper model, on our demo balance sheet only
+([checklist](CHECKLIST_INT-01.md)). The time and the cost of an analysis with the default model were measured before the
+last large change ([D18](DECISIONS.md)).
+
+**Who answers.** The questions are in four parts, so that each member can take one. **To fill in by the team.**
+
+| Part | Questions | Who |
+|---|---|---|
+| A. Product, price and value | Q4, Q5, Q6, Q8, Q28, Q34, Q35 | to fill in |
+| B. Models and agents | Q1, Q2, Q3, Q7, Q9, Q10, Q16, Q17 | to fill in |
+| C. Figures and data | Q11 to Q15, Q18 to Q23 | to fill in |
+| D. Screen, storage and operation | Q24 to Q27, Q29 to Q33 | to fill in |
+
+## A. Product, price and value
+
+**Q4. Do the announced costs include the chat and an intensive use? What would a year really cost?**
+
+No. The €0.15 we announced is one analysis, without the chat. By our calculation, a question costs about €0.02. A director
+who runs two analyses and asks twenty questions a month costs €108 a year: €8 of AI, the rest is hosting and two hours of
+help. With two analyses and fifty heavy questions by voice every working day, €851: the chat needs a limit, or a cheaper
+model. These uses are assumptions.
+
+*In review: PRD-02, a page (`docs/COST_MODEL.md`) and its workbook.*
+
+**Q5. Who is the main user, and what does the product bring?**
+
+The director of a small company who is not a finance expert. He drops his balance sheet and reads, one to two minutes
+later, what is wrong, what works and what to do, in everyday French, with the origin of each computed figure. This
+director is invented: we interviewed nobody.
+
+*Done: [PERSONA.md](PERSONA.md).*
+
+**Q6. What is the strong point, the weak point, what is still unclear?**
+
+Strong: each computed indicator shows its formula, the amounts used and the page of the PDF. Weak: we only tried Echo
+on our own fictitious balance sheets, and the sector figures of the demo are those of 2021. Unclear: the price, who
+answers for a decision taken after a wrong sentence, and whether a bank would accept the report.
+
+*Done: [PERSONA.md](PERSONA.md), « Strengths, weaknesses, grey zones ».*
+
+**Q8. Which concrete use justifies the voice?**
+
+A director whose next meeting is in five minutes, with his analysis open on his computer. He asks « Quel est le montant de
+mon découvert ? » and listens while he gathers his papers. We wrote ten such questions with the expected answers. The voice
+is written, but not yet tried with the real service. The salesperson, your example, comes later: Echo would have to work
+without the customer's balance sheet.
+
+*Scenario done: [VOICE_SCENARIO.md](VOICE_SCENARIO.md). Voice in review: VOI-01 to VOI-05. Measure of its errors: not done,
+VOI-08.*
+
+**Q28. What is the real difference with a well-built Excel file?**
+
+For someone who masters Excel: the PDF is read for him, his margins are compared with public sector figures, every
+computed figure shows its formula and its page, and Echo proposes what to do. Our director does not have to know which
+ratios matter. Excel is more flexible, and with Excel the data stays on the computer. Echo does not yet join several
+sources, and its sector figures are old.
+
+*Done: [PERSONA.md](PERSONA.md), « What is different ». Simulation in review: UX-09.*
+
+**Q34. How does the tool move jobs towards more valuable work?**
+
+It takes over four tasks: copying the lines, computing the ratios, looking for the sector figures, writing a first
+summary. Our director does none of them, he waits for his accountant: for him Echo replaces a wait. The time saved is that
+of whoever prepares the figures, who can then call the customers or list the discounts to review. Echo proposes actions,
+people decide. We measured no time saved, so we announce none.
+
+*In review: PRD-04, a short page (`docs/VALUE_AND_IMPACT.md`).*
+
+**Q35. Which economic and social value does the product want to create?**
+
+Economic: a decision taken as soon as the balance sheet is there, on figures that anyone can check. Social: a director who
+is not an expert gets a first reading in everyday French, and comes prepared to his accountant. Both are what we aim at,
+not results we measured.
+
+*In review: PRD-04.*
+
+## B. Models and agents
+
+**Q1. How does the benchmark of the models measure quality, speed, cost and « agentic performance »?**
+
+The tool is ready, but we have no result yet: the paid run is still to be made. Each model gets the same five tasks with
+the real code of Echo: extraction, financial reasoning, synthesis, document search, conversation. Quality is the average of
+the five scores. The agentic performance is the share of whole analyses that succeed. Time, speed and cost are measured
+apart.
+
+*Tool done, result not done: [model_benchmark](../model_benchmark/README.md).*
+
+**Q2. Why these models and these providers? Which one is the best compromise?**
+
+By trial, before any comparable measure: it is a fair criticism. We left the free plan of Groq because of its quotas: an
+analysis took three minutes and could be refused. With Together it takes one to two minutes. We cannot name the best model
+yet, but the rule is written: 60 points at least on each task, five points at most under the best one, then the cheapest.
+
+*Choice of the provider done: [D18](DECISIONS.md). Choice of the model not done: [D50](decisions/D50-model-benchmark.md).
+Default today: Qwen4-Max. A cheaper one, DeepSeek V4.1 Flash, did two real analyses ([D36](DECISIONS.md)).*
+
+**Q3. What is an SDK, compared with an API? Can the provider be changed easily?**
+
+The API is the service itself, called over the network. An SDK is a library that makes these calls for us. Echo calls
+the API of Together directly and uses the SDK of Groq. Changing provider is two settings, its name and its key: in our
+tests the same analysis passes with both, with simulated answers. Formats, errors and quotas differ, and we listed the
+differences.
+
+*Done: [PROVIDERS.md](PROVIDERS.md). Limits: Groq was not called for real since the last changes, and the voice in review
+only works with Together.*
+
+**Q7. Why a model for images, if the conversation model can already read them?**
+
+Our first chat already sends the text and the photos to one single model. The analysis screen reads no image today, so no
+image model runs there. One is reserved in the settings, because it read a picture of a balance sheet in our trials. If
+our default conversation model can do it too, one model is enough.
+
+*Not done for the analysis: ticket REV-02 decides whether we add images or drop them.*
+
+**Q9. Why ChromaDB and a search in documents? How would it connect to the knowledge of a company?**
+
+ChromaDB keeps our texts in memory and finds them by meaning. The tables say that a discount rose, the e-mails say why.
+With twenty e-mails and a few notes it is not indispensable: it shows the way. The next step is a folder: the user drops
+his own documents, and Echo searches them for his session only. We studied it: two to three days of work, after the
+defense.
+
+*Search done, on fictitious documents. Folder not done: [D59](decisions/D59-session-folder.md), tickets DOS-02 and DOS-03.*
+
+**Q10. What happens between the PDF and the report?**
+
+The code reads the tables of the PDF, in memory; a model only says which line is which, without seeing the amounts. The
+code checks the totals and computes the indicators. Then an orchestrator calls four agents: balance sheet, internal data,
+sector, synthesis. For that, the text of the document goes to the provider of the model. The director reads the result,
+approves it, and only then does the report exist.
+
+*Done: [ARCHITECTURE.md](ARCHITECTURE.md), sections 2 and 3.*
+
+**Q16. How are the agents chosen, ordered and run? What happens when one fails?**
+
+A model, the orchestrator, chooses them: the four agents are its tools, and no order is written in the code. Its
+instructions ask for the sector after the balance sheet, and the synthesis last. They run one after the other. One that
+did not finish is started again once; if it still fails, the analysis goes on, marked « Analyse partielle ». If the
+provider never answers, it stops with a message.
+
+*Done: [ARCHITECTURE.md](ARCHITECTURE.md), section 4, and [D30](DECISIONS.md).*
+
+**Q17. How are the results guaranteed without depending only on the model?**
+
+What must be exact is done by the code: the amounts, the formulas, the checks, the comparison with the sector, the limits
+and the approval. The model writes the sentences, and a number that matches nothing we read is marked « sans source ». If
+the tables of a PDF cannot be read, the model gives the figures, and « Limites » say so. The summary and the chat are not
+guaranteed.
+
+*Done: [ARCHITECTURE.md](ARCHITECTURE.md), sections 5.1 and 5.2.*
+
+## C. Figures and data
+
+**Q11. How are several formats of balance sheet handled and normalised?**
+
+Every balance sheet becomes the same list of fields, checked by the code before any calculation. A missing or doubtful
+amount is said, never guessed. Today only layouts close to the demo one are read well. Three others, drawn by us, are in
+review: 69, 78 and 79 values out of 79, none wrong, without the real model. The tax return forms and scanned pages are not
+read.
+
+*Normalisation done: [balance_sheet.md](schemas/balance_sheet.md). Layouts in review: DAT-03. Tax return forms (« liasse
+fiscale ») not done, no ticket. Scans not done: DAT-10, in review, puts them on the roadmap, and says that a scan which
+already holds a text is not refused.*
+
+**Q12. How can data from banks and from different software be compared?**
+
+Not done: Echo only reads a balance sheet in PDF. The common list of fields is what makes it possible later: each new
+source needs its own reader, which fills the same fields and passes the same checks. The first one to add is the trial
+balance (« balance des comptes ») that you suggested.
+
+*Not done, no ticket: the trial balance is on the roadmap.*
+
+**Q13. Where does the NAF code come from? Why not use the official SIREN or SIRET number?**
+
+The user types the NAF code, or his SIREN or SIRET, and Echo reads it in the official directory. One limit: in January 2027
+this directory moves to the new NAF 2025, and our sector figures still use the old codes. The new code is then shown but not
+used, and the user types the old one. Otherwise an agent proposes one, marked as not official. For the fictitious demo
+company we type `46.39B`.
+
+*Done: [D31](DECISIONS.md). Conversion of the new codes: not done, no ticket.*
+
+**Q14. Does the comparison include possible customers and partners, or only competitors?**
+
+None of them by name. Echo compares two margins with a group: the companies of the same activity and size, 162 of them
+for the demo. The close activities are in review. Possible customers and partners need other data: they are a later step of
+the same comparison.
+
+*Group done: [D33](DECISIONS.md). Close activities in review: BEN-02. Customers and partners not done: BEN-05.*
+
+**Q15. Are the data recent enough?**
+
+No, and Echo says it. For the demo the sector figures are those of 2021, the last complete year of the public source.
+The year and the day of reading are written beside each comparison, with a warning when the data are more than two years
+old.
+
+*Done: [D32](DECISIONS.md). A more recent source: not chosen, no ticket.*
+
+**Q18. Does the temperature produce scenarios? How would a reliable simulation be built?**
+
+No. The temperature changes the words, not the accounts, and ours is fixed. A reliable simulation is a calculation: the
+user moves a price or a cost, and the code computes the margins again with the same formulas, without any model.
+
+*Simulation in review: UX-09. Scenarios from the news or the market: not done, no ticket.*
+
+**Q19. What is the exact formula of the indicators, and how can the user check it?**
+
+Twelve formulas are in one tested module. « Vérifier ce chiffre » shows the formula, the amounts and their page. For
+example the operating margin is the operating income divided by the sales: 65,000 ÷ 7,200,000 = 0.9 %, against 4.3 %
+the year before.
+
+*Done: [registry.py](../backend/indicators/registry.py), [D27](DECISIONS.md).*
+
+**Q20. Where does each figure come from, and how is it found in the PDF?**
+
+Each computed figure lists its amounts, with their label and their page. A sector figure gives its public source and its
+year. A number that matches nothing we read is marked « sans source ». In review: one click opens the PDF at that page,
+with the line highlighted, as long as Echo still has the PDF.
+
+*Done: [D22, D24, D27](DECISIONS.md). Opening of the PDF in review: UX-04.*
+
+**Q21. How are the customers who pay late identified? Do you have the invoices?**
+
+No. A balance sheet gives one total, so it cannot say who pays late. The invoices are needed: customer, amount, dates
+of issue, of maturity and of payment. The delays per customer shown in the demo are fictitious internal data, marked
+as such.
+
+*Not done, no ticket: reading invoices is on the roadmap ([D25](DECISIONS.md)).*
+
+**Q22. Is the DSO weighted by the amount of the invoices? What does it measure?**
+
+Not by invoice: we have no invoices. It is one total over another: receivables ÷ sales × 365. A large unpaid amount weighs
+more, but nothing says who owes it. It says how many days of sales are waiting to be paid, all customers together. You were
+right, so we renamed it « Créances clients en jours de chiffre d'affaires (agrégé) ».
+
+*Done: [D25](DECISIONS.md).*
+
+**Q23. How do you explain the effect on cash of 45 days instead of 79?**
+
+One day of sales is the yearly sales divided by 365: €19,726 for the demo company. From 79 days to 45, 34 days come back:
+about €670,000, once, at constant sales. It is money received earlier, not more profit, and an order of magnitude, because
+receivables include VAT and sales do not. On the screen, the demo shows its own case: 80.5 days against 40.7 the year
+before, €785,040 tied up at constant sales.
+
+*Done for the case on the screen, computed by the code (« trésorerie immobilisée », [D25](DECISIONS.md)). The one of 79 and
+45 days is our calculation by hand.*
+
+## D. Screen, storage and operation
+
+**Q24. Does the chat rely on the document search, on the normalised data or on the final report?**
+
+On the finished analysis: its findings and its summary are given to the model as data, not the normalised balance sheet.
+When that is not enough, it can read the text of the PDF again, make a calculation or search the internal notes. Only this
+last one is a document search (RAG). It can change nothing and approve nothing.
+
+*Done: [D14](DECISIONS.md).*
+
+**Q25. Why one long page instead of tabs?**
+
+You were right, it changed. There are four tabs: « Ce qui va mal », « Ce qui va bien », « Quoi faire », « Rapport
+final », and the dashboard in review adds a fifth. The essential comes first, the formula and the source open with a
+click.
+
+*Done: [D26, D27](DECISIONS.md).*
+
+**Q26. Why no dashboard and no financial charts?**
+
+There is one now, in review: six key figures at most, then up to four charts, drawn only from figures given by the
+code.
+
+*In review: UX-02.*
+
+**Q27. Why no simulation with sliders?**
+
+There is one now, in review. Four sliders: selling price, quantities, purchase cost, other costs, up to 30 %. The real
+and the simulated values are side by side. It stops at the operating income: the tax is not simulated.
+
+*In review: UX-09.*
+
+**Q29. Where are the results stored, and when do they meet the human approval?**
+
+In the memory of the program, on the user's computer: nothing is written to disk. The result is shown first. The report
+does not exist before the click on « Approuver et générer », and the server refuses to give it before. One exception, on
+purpose: the user can save his own copy of the analysis in a file before he approves. No agent can.
+
+*Done: [HUMAN_VALIDATION_AUDIT.md](HUMAN_VALIDATION_AUDIT.md).*
+
+**Q30. How is an analysis exported and loaded again? What if the user exports nothing before the end?**
+
+He saves his analysis in a file and loads it later; the approval is asked again. A project file that also keeps the balance
+sheet and the conversation is in review, without its button yet. If he saves nothing, the analysis is lost when he starts
+another one or stops the program, and after 24 hours at most with the ticket in review. A new one costs about €0.15.
+
+*Saving an analysis done. In review: project file ([echo_project.md](schemas/echo_project.md), UX-05), deletion after 24
+hours (QUA-05). Not done: button and warning before the deletion (UX-06).*
+
+**Q31. How do you reconcile confidentiality, zero data retention, temporary storage and the cost of a new analysis?**
+
+With three places. On our side, the memory of the program only; the deletion after 24 hours is in review. At the provider,
+the text of the balance sheet is sent to Together: keeping nothing is a setting of the account, and our default model may
+not allow it. At the user's, his own file: he does not pay for a second analysis. Until the account is set, we only send
+fictitious data.
+
+*Memory only: done ([D7](DECISIONS.md)). 24 hours and notice on the screen in review: QUA-05. Setting of the account:
+not done.*
+
+**Q32. What is the Streamlit screen for?**
+
+It is the backup of the demo. If the React screen fails, the same agents run behind a simpler screen. It cannot discuss the
+analysis and does not use the reading of the balance sheet by the code, so it is not a second product.
+
+*Done: [D11](DECISIONS.md), [DEMO.md](DEMO.md).*
+
+**Q33. How would the infrastructure grow with the number of users?**
+
+Today: one computer, one analysis at a time, everything in memory. At 130 seconds, the longest we measured with Together,
+that is 27 analyses an hour. The next steps would be one session per user and a queue, then several workers and a shared
+store that forgets. Kubernetes only if a measure asks for it.
+
+*Not done, on purpose.*
+
+## Not done yet, in one place
+
+**The roadmap** of the backlog (ticket PRD-05): account balances, invoice-level data, scaling, scanned documents, ontology.
+Its order is to be confirmed by the team.
+
+| Subject | Where we are | Follow-up |
+|---|---|---|
+| Result of the model benchmark (Q1, Q2) | The tool and the rule exist, the measure does not | Paid run of QUA-07, before the defense if the team decides so |
+| Default model on the current version, Groq (Q2, Q3) | Measured before the last changes | One real analysis before the defense |
+| Real balance sheet, real director (Q5, Q6, Q34, Q35) | None yet; no time saved is announced | To plan |
+| Voice with the real service (Q8) | Written and tested without it | First trial, then VOI-08 |
+| Images (Q7) | No image is read in the analysis | REV-02 |
+| Folder of documents of the user (Q9) | Studied, two to three days | DOS-02 and DOS-03, after the defense |
+| Tax return forms (Q11) | Not read | No ticket |
+| Scanned balance sheets (Q11) | A PDF without any text is refused at the upload | DAT-10: roadmap |
+| Trial balance, bank exports (Q12) | One reader per source, same fields, same checks | No ticket: the trial balance is on the roadmap (« account balances ») |
+| Invoices (Q21) | Not read; they need their own fields | No ticket: roadmap |
+| SIREN from January 2027 (Q13) | New NAF 2025 code shown, not used for the comparison | No ticket: conversion table ([D31](DECISIONS.md)) |
+| Customers and partners to look for (Q14) | A later step of the comparison, with other data | BEN-05 |
+| Sector figures after 2021 (Q15) | The year and a warning are written | No ticket |
+| Scenarios from the news or the market (Q18) | The simulation changes prices, quantities and costs only | No ticket |
+| Button of the project file, warning before the deletion (Q30) | Export and import in review | UX-06 |
+| No data kept by the provider (Q31) | A setting of the account, to do and to check | QUA-05 |
+| Several users at once (Q33) | One analysis at a time | After a measure of the real need |

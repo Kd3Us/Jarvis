@@ -337,6 +337,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
   them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
 - [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
+- [docs/DEFENSE_QUESTIONS.md](docs/DEFENSE_QUESTIONS.md): the teacher's 35 questions and our answers, with what is not done
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
 - [docs/INJECTION_TESTS.md](docs/INJECTION_TESTS.md): prompt injection, what was tried and what stays possible
