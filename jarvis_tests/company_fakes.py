@@ -19,8 +19,7 @@ UNASSIGNED_SIREN = "123456782"     # passes the Luhn key, no company behind it
 BAD_KEY_SIREN = "999999999"        # fails the Luhn key (fictitious number of the extraction tests)
 
 BEFORE_NAF_2025 = date(2026, 12, 27)
-LAST_REV2_DAY = date(2026, 12, 31)
-FIRST_UNGUARANTEED_DAY = date(2027, 1, 1)
+AFTER_NAF_2025 = date(2027, 1, 6)   # the directory gives the codes of the NAF 2025 from 5-6 January 2027
 
 
 def recorded(name: str) -> dict:
@@ -85,7 +84,7 @@ class Clock:
 
 
 class Today:
-    """Date of the consultation, moved by hand (nomenclature of the NAF code)."""
+    """Date of the consultation, moved by hand."""
 
     def __init__(self, day: date = BEFORE_NAF_2025):
         self.day = day
