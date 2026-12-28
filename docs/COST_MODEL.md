@@ -8,17 +8,17 @@ the cost of the AI. The calculation is in a workbook,
 **What is known**
 
 - The prices are public, without tax, read on 2026-12-28.
-- The cost of an analysis was measured ([D18, D36](DECISIONS.md)), on our two-page demo document: the code accepts 20
-  pages. With the default model, it was measured before the last large change of the analysis (D36), and not again.
-- The size of a chat question was computed from the requests that the code builds, for two scenarios: a usual question
-  (two calls to the model, one read of the document) and a heavy one (three calls, two reads).
+- The cost of an analysis was measured ([D18, D36](DECISIONS.md)), on two-page demo documents: the code accepts 20 pages.
+  With the default model, it was measured before the last large change of the analysis (D36), and not again.
+- The text sent for a chat question was computed from the requests that the code builds, for two scenarios that we chose: a
+  usual question (two calls to the model, one read of the document) and a heavy one (three calls, two reads).
 
 **What is not known, to validate**
 
-- The amounts of use, the hours of support, the number of customers (50) and the proposed prices are assumptions. Nobody
-  has used Echo for a year, and no customer was asked.
-- The hosting, the accounts of the customers and the voice are priced here and do not exist today
-  ([PERSONA.md](PERSONA.md)).
+- The amounts of use, the hours of support, the number of customers (50), the length of a usual answer and the proposed
+  prices are assumptions. Nobody has used Echo for a year, and no customer was asked.
+- The hosting is counted here and does not exist today. The voice is counted too and is not finished (tickets VOI-01 to
+  VOI-06). Customer accounts do not exist either, and the work to build them is not counted ([PERSONA.md](PERSONA.md)).
 
 ## The answer
 
@@ -28,8 +28,9 @@ the cost of the AI. The calculation is in a workbook,
 - **In intensive use, the AI can cost more than the price.** A director who runs two analyses and asks 50 heavy questions
   by voice every working day costs €851 a year with the default model, against a price of €468. With the cheaper model,
   €300. The [benchmark](../model_benchmark/README.md) is there to choose the model (ticket QUA-07).
-- **So the chat needs a limit.** With the default model, the price covers about 20 heavy questions per working day. And a
-  heavy question is not the dearest one: today the code does not limit how much one answer reads in the document.
+- **So the chat needs a limit.** With the default model, the director's price covers his two analyses and at most 20 heavy
+  questions per working day. Nothing is left then, so the limit must be lower. And a heavy question is not the dearest one:
+  today the code does not limit how much one answer reads in the document.
 - **The price cannot come from the cost.** The cost is the floor. The price comes from what the user gains.
 
 | Per customer and per year | Director | Finance director * | Consulting firm * | Salesperson * |
@@ -82,6 +83,6 @@ provider that keeps no data, or a model hosted in Europe, would probably cost mo
 - **The use**: ask five directors how many documents they would analyse in a year, and what they would ask.
 - **The time saved**: time three people who compute the 12 indicators by hand, then with Echo.
 - **The cost of the AI**: after the paid run of QUA-07, replace the cost of an analysis and the size of a question in the
-  workbook. For a question, the log of the API gives both numbers: add up `prompt_tokens` and `completion_tokens` of its
-  lines `llm_call ... role=chat`.
+  workbook. For a question, the log of the API gives both numbers, on its lines `llm_call ... role=chat`: the sum of
+  `prompt_tokens` is the text sent, the sum of `completion_tokens` is the text written. Keep them apart: their prices differ.
 - **The price**, with real customers, before it is shown as more than a proposal.
