@@ -331,6 +331,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
+- [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
 - [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
