@@ -235,8 +235,8 @@ Errors any route can return:
   (`safe_name`: no tag, no slash, no line break, 80 characters max). Missing or not
   valid UTF-8: `400 invalid_request`.
 - The PDF is read from the raw body into memory (never multipart, never written to
-  disk), 5 MB and 20 pages max, checked with `check_upload` before any model call. It stays in memory with its
-  text until the next analysis (UX-04, [D55](decisions/D55-cited-page.md)).
+  disk), 5 MB and 20 pages max, checked with `check_upload` before any model call. It stays in memory as long as
+  its text (UX-04, [D55](decisions/D55-cited-page.md)).
 - Reading of the balance sheet (INT-01, D36): with the real providers, the analysis thread first reads
   the tables of the PDF (`services/balance_sheet_reader.py`: extraction DAT-01, one model call, two at
   most, on the model of the specialists), then gives the normalized balance sheet (CTR-01) to the agents.
@@ -323,6 +323,8 @@ The PDF of the analysis, to open at the page a figure comes from. Implemented in
 
 It is a `POST` so that no log of addresses keeps a line of the balance sheet, and so that `X-Echo: 1` is required.
 
+`document.viewable` in the View says whether the API still has the PDF, so whether this route can answer.
+
 ## View
 
 ```json
@@ -336,8 +338,6 @@ It is a `POST` so that no log of addresses keeps a line of the balance sheet, an
   "result": null
 }
 ```
-
-`document.viewable` (UX-04): the API still has the PDF, so `POST /api/analysis/document` can answer.
 
 `progress` lists the model calls as they happen (agent recognised by its system
 prompt, `non identifié` otherwise). Since INT-01 the first entry is `extraction`, the reading of the
