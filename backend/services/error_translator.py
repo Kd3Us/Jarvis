@@ -71,7 +71,7 @@ class ModelAccessDeniedError(EchoError):
     """Together HTTP 403: model outside the plan, passthrough models disabled, account blocked."""
     code = ErrorCode.MODEL_ACCESS_DENIED
     user_message = ("Accès refusé au modèle : ce compte Together ne peut pas l'utiliser (plan, ou modèles passthrough "
-                    "désactivés). Choisissez-en un autre avec les variables LLM_MODEL du fichier .env.")
+                    "désactivés). Choisissez-en un autre dans le fichier .env.")
 
 
 class ModelNotFoundError(EchoError):

@@ -11,7 +11,7 @@ The rule of [D50](D50-model-benchmark.md), which will choose the final one, does
 - **Choice: « Prompt storage » stays off.** What the users send matters more than this model.
 - **Choice: `deepseek-ai/DeepSeek-V4.1-Flash-1017` for the four roles.** It is the model of the last two real analyses
   ([D36](../DECISIONS.md)): 21 points out of 21 in the [checklist](../CHECKLIST_INT-01.md), 42 s, about $0.036 against $0.13 to $0.17 with
-  Qwen4-Max. Whoever already has it in `LLM_MODEL` sees no change.
+  Qwen4-Max. Whoever already has it in `LLM_MODEL` sees one change only: the fallback, below.
 - **This choice is provisional.** The model was taken because it works, not because it won. The paid comparison of D50 decides.
 - **The fallback model.** It was the same DeepSeek, and a model cannot replace itself. When it fails, the research model
   (`thinkingmachines/Inkling-2-Small`) answers once instead. The research role keeps DeepSeek as its fallback, and `LLM_FALLBACK_MODEL` still
