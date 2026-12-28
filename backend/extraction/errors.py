@@ -10,7 +10,7 @@ class ExtractionError(ValueError):
 
 
 class ScannedPdfError(ExtractionError):
-    """The PDF has no text layer: images only (scanned). Out of scope until DAT-03."""
+    """The PDF has no text layer: images only (scanned). Out of scope until DAT-10."""
 
 
 class NoStatementTableError(ExtractionError):

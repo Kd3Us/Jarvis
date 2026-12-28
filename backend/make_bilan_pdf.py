@@ -185,7 +185,7 @@ def _pages() -> list[bytes]:
     return [first.content(), second.content()]
 
 
-def _objects(contents: list[bytes]) -> list[bytes]:
+def _objects(contents: list[bytes], title: str, producer: str, size: tuple[float, float]) -> list[bytes]:
     """PDF objects 1..n: catalog, pages, the pages, fonts, contents, info."""
     count = len(contents)
     page_ids = [3 + i for i in range(count)]
@@ -198,19 +198,23 @@ def _objects(contents: list[bytes]) -> list[bytes]:
     ]
     for content_id in content_ids:
         objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources %s /Contents %d 0 R >>"
-                       % (PAGE_WIDTH, PAGE_HEIGHT, resources, content_id))
+                       % (*size, resources, content_id))
     for name in (b"Helvetica", b"Helvetica-Bold"):
         objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name)
     for content in contents:
         objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content))
-    objects.append(b"<< /Title %s /Producer (Echo backend/make_bilan_pdf.py) >>"
-                   % pdf_string(f"Comptes annuels {COMPANY}"))
+    objects.append(b"<< /Title %s /Producer %s >>" % (pdf_string(title), pdf_string(producer)))
     return objects
 
 
-def build_pdf() -> bytes:
-    """The whole file, built in memory: every xref offset is the real position of its object."""
-    objects = _objects(_pages())
+def write_pdf(contents: list[bytes], title: str, producer: str,
+              size: tuple[float, float] = (PAGE_WIDTH, PAGE_HEIGHT)) -> bytes:
+    """A whole file, built in memory: every xref offset is the real position of its object.
+
+    ``contents``: the text operators of each page, fonts /F1 (Helvetica) and /F2 (Helvetica-Bold).
+    Also used by jarvis_tests/layout_pdfs.py (DAT-03).
+    """
+    objects = _objects(contents, title, producer, size)
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets = []
     for number, body in enumerate(objects, start=1):
@@ -222,6 +226,10 @@ def build_pdf() -> bytes:
     out += b"trailer\n<< /Size %d /Root 1 0 R /Info %d 0 R >>\n" % (len(objects) + 1, len(objects))
     out += b"startxref\n%d\n%%%%EOF\n" % xref
     return bytes(out)
+
+
+def build_pdf() -> bytes:
+    return write_pdf(_pages(), f"Comptes annuels {COMPANY}", "Echo backend/make_bilan_pdf.py")
 
 
 def main(argv: list[str] | None = None) -> int:

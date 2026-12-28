@@ -289,6 +289,9 @@ change in behaviour. Saved analyses written before the rename (format
 `jarvis-analyse-enregistree`) still load; new saves use `echo-analyse-enregistree`.
 
 Demo balance sheet: `.\.venv\Scripts\python.exe backend\make_bilan_pdf.py` regenerates `data\bilan.pdf` (`--check` only compares, 0 = up to date).
+The same accounts printed in three other ways are in `jarvis_tests/fixtures/layouts/`
+(`jarvis_tests\layout_pdfs.py`): what is read in each of them, and what is not, is measured in
+[docs/EXTRACTION_MATRIX.md](docs/EXTRACTION_MATRIX.md) (DAT-03).
 
 Live end-to-end check, only with the alternative provider Groq (needs `GROQ_KEY`, uses Groq
 quota; the script is not updated for Together):

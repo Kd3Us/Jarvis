@@ -16,7 +16,7 @@ from indicators.balance_sheet import LINE_ITEMS
 
 from .amounts import DASH, EMPTY, is_number
 from .llm_mapping import Mapping
-from .metadata import Metadata
+from .metadata import Metadata, in_the_unit_of_the_document
 from .tables import PERIODS, Layout, TableRow
 from .values import ambiguous, candidate, missing, reported
 
@@ -112,7 +112,7 @@ def company_name(layout: Layout, mapping: Mapping) -> dict[str, Any]:
 
 def build_document(layout: Layout, metadata: Metadata, mapping: Mapping,
                    source_file: str) -> tuple[dict[str, Any], list[str]]:
-    items, notes = line_items(layout, mapping)
+    items, notes = line_items(in_the_unit_of_the_document(layout, metadata), mapping)
     sheet: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "document": {
