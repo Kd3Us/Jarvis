@@ -74,6 +74,7 @@ def test_new_codes_and_readable_messages():
     assert ModelNotFoundError().code == ErrorCode.MODEL_NOT_FOUND
     assert "crédit" in CreditExhaustedError().user_message.lower()
     assert "passthrough" in ModelAccessDeniedError().user_message
+    assert "LLM_MODEL" in ModelAccessDeniedError().user_message      # another model, and not another option of the account (D64)
     assert "LLM_MODEL" in ModelNotFoundError().user_message
 
 
