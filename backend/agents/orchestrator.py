@@ -888,6 +888,7 @@ class AnalysisResult:
     llm_calls: int = 0
     error_code: str = ""
     state: RunState = field(default_factory=RunState)
+    balance_sheet_reason: str = ""   # UX-05: why ``balance_sheet`` is None (closed codes), for the project file
     documents: list[DocumentInfo] = field(default_factory=list)   # metadata only, never the text
     fictitious_agents: list[str] = field(default_factory=list)    # called agents with donnees_fictives
     # DAT-07: CTR-02 limits indicator_not_computable written by the code (served by DAT-09)
@@ -1041,7 +1042,9 @@ def run_analysis(
              "duration_ms=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
              len(state.findings), len(state.pending), len(infos), round((time.perf_counter() - start) * 1000))
-    return _result(answer, error_code, state, infos, specialists, structured_limits)
+    result = _result(answer, error_code, state, infos, specialists, structured_limits)
+    result.balance_sheet, result.balance_sheet_reason = balance_sheet, balance_sheet_reason   # UX-05
+    return result
 
 
 # Added before the data of the rewrite (the orchestrator prompt keeps every other rule)

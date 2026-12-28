@@ -36,6 +36,10 @@ class Stopped(BaseException):
     """The run ends here. Not an ``Exception``: the agents and the tasks catch those, and would go on asking."""
 
 
+class Refused(BaseException):
+    """The account cannot use the model that is measured. Not an ``Exception``, for the same reason."""
+
+
 class _Recorder(logging.Handler):
     def __init__(self) -> None:
         super().__init__(logging.INFO)

@@ -60,7 +60,7 @@ limit, noted below. What was built and why: [DECISIONS.md, D36](DECISIONS.md).
 
 ## Not checked here
 
-- Another balance sheet than the demo one, and the default model (`Qwen/Qwen4-Max`): only the demo PDF was
-  analysed for real, with the model named above.
+- Another balance sheet than the demo one: only the demo PDF was analysed for real, with the model named above. It is
+  the default one since [D64](decisions/D64-default-model.md); `Qwen/Qwen4-Max`, the default of that day, was not tried.
 - The Streamlit screen: it does not read the balance sheet (D36).
 - More than one browser.
