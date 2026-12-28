@@ -402,7 +402,7 @@ they exist) and the documents analysed.
 ```python
 from agents.saved_analysis import dumps_analysis, load_analysis, loads_analysis, save_analysis
 
-save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
+save_analysis(result, "analyse_demo.json")      # a successful analysis, a .json file (ValueError otherwise)
 saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
 text = dumps_analysis(result)                   # same JSON as text: download, no temporary file
 saved = loads_analysis(uploaded.getvalue().decode("utf-8"))

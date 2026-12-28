@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from providers.base import Usage
+from services.output_file import json_file
 
 from agents.agent import RunState
 from agents.documents import DocumentInfo
@@ -74,9 +75,9 @@ def _strip_notice(answer: str) -> str:
 
 
 def save_analysis(result: AnalysisResult, path: str | Path) -> Path:
-    """Write ``result`` as JSON. Only a successful analysis can be saved (ValueError otherwise)."""
+    """Write ``result`` as JSON. Only a successful analysis, only in a .json file (ValueError otherwise)."""
     text = dumps_analysis(result)
-    path = Path(path)
+    path = json_file(path)
     path.write_text(text, encoding="utf-8")
     return path
 

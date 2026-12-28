@@ -338,6 +338,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [docs/INJECTION_TESTS.md](docs/INJECTION_TESTS.md): prompt injection, what was tried and what stays possible
 - [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
   from the PDF to the report, with the evidence of each point
+- [docs/HUMAN_VALIDATION_AUDIT.md](docs/HUMAN_VALIDATION_AUDIT.md): what needs an approval, what never writes, and the proof
 - [backend/agents/README.md](backend/agents/README.md): how to write a tool or an agent
 
 ## Contributing
