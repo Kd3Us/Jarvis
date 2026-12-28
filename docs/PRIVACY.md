@@ -16,7 +16,7 @@ the button that sends the document (`GET /api/privacy`).
 
 | What | Where | Until |
 |---|---|---|
-| The PDF | Memory of the API | The end of the analysis |
+| The PDF | Memory of the API | The end of the analysis. With the ticket UX-04, which opens its pages from the report: the same hour as its text |
 | Its text, the analysis, the decisions | Memory of the API | **24 hours after they arrived**, or before: the next analysis, a loaded analysis, the stop of Echo |
 | The chat, 10 exchanges at most | Memory of the API | The same hour (a question does not extend it), or « Nouvelle conversation » |
 | The analysis shown on the screen | Memory of the tab of the browser | The same hour: the screen forgets it, and says so |

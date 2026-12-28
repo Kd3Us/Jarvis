@@ -143,7 +143,7 @@ const fr = {
   // QUA-05: what happens to the data, told before the upload (docs/PRIVACY.md)
   privacy: {
     title: 'Vos données',
-    kept: (hours: string) => `Votre PDF n’est jamais enregistré sur le disque. Echo garde son texte et l’analyse en mémoire `
+    kept: (hours: string) => `Votre PDF n’est jamais enregistré sur le disque. Echo garde le PDF, son texte et l’analyse en mémoire `
       + `${hours} au plus, puis les efface.`,
     hours: (n: number) => `${n.toLocaleString('fr-FR')} ${n >= 2 ? 'heures' : 'heure'}`,
     sent: (service: string) => `Pour l’analyser, Echo envoie ce texte à ${service} et, selon le modèle, à l’entreprise qui le `
@@ -152,7 +152,7 @@ const fr = {
     policy: (service: string) => `Règles de ${service} (en anglais)`,
     more: 'Ce qui est gardé, ce qui est envoyé',
     points: (hours: string, service: string, voice: string) => [
-      `Gardés dans la mémoire de cet ordinateur : le texte du PDF, l’analyse et la discussion. Effacés au bout de ${hours}, `
+      `Gardés dans la mémoire de cet ordinateur : le PDF et son texte, l’analyse et la discussion. Effacés au bout de ${hours}, `
         + 'à la prochaine analyse ou à l’arrêt d’Echo.',
       `Envoyés à ${service} : le texte et le nom du PDF, les chiffres calculés et vos questions.`,
       `Envoyés à ${voice} si vous utilisez la voix : votre enregistrement, et les réponses à lire.`,
@@ -521,7 +521,7 @@ const en: Dictionary = {
   },
   privacy: {
     title: 'Your data',
-    kept: (hours: string) => `Your PDF is never written to the disk. Echo keeps its text and the analysis in memory for `
+    kept: (hours: string) => `Your PDF is never written to the disk. Echo keeps the PDF, its text and the analysis in memory for `
       + `${hours} at most, then deletes them.`,
     hours: (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'hour' : 'hours'}`,
     sent: (service: string) => `To analyse it, Echo sends this text to ${service} and, depending on the model, to the company `
@@ -530,7 +530,7 @@ const en: Dictionary = {
     policy: (service: string) => `Rules of ${service}`,
     more: 'What is kept, what is sent',
     points: (hours: string, service: string, voice: string) => [
-      `Kept in the memory of this computer: the text of the PDF, the analysis and the conversation. Deleted after ${hours}, `
+      `Kept in the memory of this computer: the PDF and its text, the analysis and the conversation. Deleted after ${hours}, `
         + 'at the next analysis, or when Echo stops.',
       `Sent to ${service}: the text and the name of the PDF, the computed figures and your questions.`,
       `Sent to ${voice} if you use the voice: your recording, and the answers to read aloud.`,
