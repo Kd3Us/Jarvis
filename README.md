@@ -331,6 +331,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 ## Documentation
 
 - [docs/PERSONA.md](docs/PERSONA.md): who Echo is for, what it brings, its weaknesses
+- [docs/COST_MODEL.md](docs/COST_MODEL.md): what one year costs per type of user, and how the price is reasoned
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
 - [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
