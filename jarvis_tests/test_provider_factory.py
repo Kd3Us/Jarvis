@@ -32,6 +32,20 @@ def test_together_role_provider_takes_its_settings_from_config(together):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("role", ["agents", "orchestrateur", "synthese", "chat"])
+def test_a_model_is_never_its_own_fallback(together, role):
+    """QUA-07: the default model is also the fallback one. When it fails, the research model answers, not nobody."""
+    llm = factory.build_llm(role)
+    assert (llm.model, llm.fallback_model) == ("deepseek-ai/DeepSeek-V4.1-Flash-1017", "thinkingmachines/Inkling-2-Small")
+    together.setenv("LLM_MODEL_RECHERCHE", "org/research")
+    assert factory.build_llm(role).fallback_model == "org/research"
+    together.setenv("LLM_FALLBACK_MODEL", "org/other")
+    assert factory.build_llm(role).fallback_model == "org/other"
+    together.setenv("LLM_FALLBACK_MODEL", "")
+    assert factory.build_llm(role).fallback_model == ""      # disabled: stays disabled
+
+
+@pytest.mark.unit
 def test_together_chat_provider_has_its_own_retries_and_max_tokens(together):
     llm = factory.build_llm("chat", max_retries=2)
     assert llm.max_retries == 2
