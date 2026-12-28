@@ -62,6 +62,10 @@ WRITERS = {
     "tools/sector_copy.py": "local copy of the public sector figures, by refresh_sector_ratios.py, run by hand",
     "try_balance_extraction.py": "script run by hand: writes what it read to the .json file named by --output",
 }
+# The same, for a ticket made at the same time: the module may be there already, or not yet
+ANNOUNCED = {
+    "services/cited_page.py": "UX-04: a copy of the PDF with a line highlighted, made in memory for the screen of the user",
+}
 
 
 # --- 1. the whole path, watched by Python itself -----------------------------------------------------------------
@@ -355,7 +359,7 @@ def imports_a_writer(node: ast.AST) -> bool:
 def test_only_known_modules_can_write_a_file():
     found = {name for name, tree in sources().items()
              if any(isinstance(node, ast.Call) and can_write(node) or imports_a_writer(node) for node in ast.walk(tree))}
-    assert found == set(WRITERS)
+    assert set(WRITERS) <= found <= {*WRITERS, *ANNOUNCED}
 
 
 @pytest.mark.parametrize("line, expected", [
