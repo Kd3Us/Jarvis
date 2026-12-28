@@ -23,7 +23,7 @@ The file a user downloads to keep an analysis when Echo no longer has it, and lo
 | `balance_sheet` | The normalized balance sheet (CTR-01), as it was read in the PDF. `null` when there is none |
 | `balance_sheet_reason` | Why it is `null`, never silently absent; `null` when there is a balance sheet |
 | `analysis` | The saved analysis of Echo, as `loads_analysis()` reads it. Every key is required |
-| `chat` | The exchanges shown on the screen (the last 10), oldest first: `question`, complete `answer`, `tools` |
+| `chat` | The exchanges shown on the screen (the last 10), oldest first: `question`, complete `answer`, `tools`. A question about an image (REV-02) stays out with its answer: neither the image nor its mark has a place in version 1 |
 
 `analysis` is not the CTR-02 answer of the API: some of its fields only exist to be displayed, and Echo could not
 rebuild the analysis from it. After a load, the report is built again from the same findings: it is the same, except
@@ -42,7 +42,8 @@ its balance sheet).
 | `document_text` | The text Echo read in the PDF | The chat answers from the analysis but cannot read the document again, and says so |
 | `human_decisions` | The approval or rejection of an action | Every action comes back « en attente »: the report must be approved again. The trace still shows that a decision was made, without any effect |
 
-The generated report is not in the file either: it is built again after a new approval.
+The generated report is not in the file either: it is built again after a new approval. Nor are the questions about an image,
+and the file does not say so.
 
 **The file is not encrypted.** It holds the name, the SIREN and the figures of the company, the name of the PDF, the
 questions and the answers of Echo, which may quote the PDF. Whoever has the file can read them. The user must be told

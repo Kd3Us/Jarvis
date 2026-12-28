@@ -541,7 +541,8 @@ conversation. Format: [echo_project.md](schemas/echo_project.md) (CTR-03). Imple
 [D61](decisions/D61-project-export-import.md). The React screen has no button for it yet: UX-06.
 
 **`GET /api/project/export`** gives `projet_echo.json`, of a complete analysis only. A chat question may be running: its
-answer is not in the file.
+answer is not in the file. The questions about an image (REV-02) are not in it either: `chat` can be empty while the screen
+shows a conversation.
 
 | HTTP | `code` | When |
 |---|---|---|

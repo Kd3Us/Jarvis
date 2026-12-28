@@ -41,7 +41,7 @@
     },
     "analysis": { "$ref": "#/$defs/saved_analysis" },
     "chat": {
-      "description": "The last exchanges of the chat, oldest first; empty when nothing was asked.",
+      "description": "The last exchanges of the chat about the analysis, oldest first; empty when there is none.",
       "type": "array",
       "items": { "$ref": "#/$defs/exchange" },
       "maxItems": 10

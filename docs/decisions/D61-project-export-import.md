@@ -18,11 +18,14 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-05. It writes and read
     Before, it was forgotten at the end of the analysis;
   - **each amount used by a calculation must be the one of the balance sheet of the same file.** The sentences and the
     results are not compared with anything;
+  - **an exchange the format does not know stays out of the file**, instead of making the export fail: the questions about an
+    image (REV-02). The buttons (UX-06) must say so;
   - **version 1 is frozen**: a test compares the structure of the schema, CTR-01 and CTR-02 included, with the one of
     today. Just before, two texts that could be blank no longer can (the agent of a finding, an assumption), as in CTR-02.
 - **Consequence**: a new limit code or a new field of the balance sheet now raises the version of the file, with a
   conversion of version 1. The older file and its two routes do not change. The export gives the findings before the
-  approval of the report, like « Enregistrer l'analyse » ([audit](../HUMAN_VALIDATION_AUDIT.md)).
+  approval of the report, like « Enregistrer l'analyse »: intended, the approval is about the final report (project lead,
+  2026-12-28, [audit](../HUMAN_VALIDATION_AUDIT.md)).
 - **A small file could block Echo**, by « Charger une analyse » as by the import: a few thousand characters repeated in a
   sentence of « Limites » or in a figure took from ten seconds to hours to read. The three modules concerned read each
   character a fixed number of times now, with the same results: compared on 400 000 texts and 4 million sentences, no

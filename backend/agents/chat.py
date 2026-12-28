@@ -302,8 +302,9 @@ class ChatMemory:
             return [*((exchange, True) for exchange in restored), *((exchange, False) for exchange in self._exchanges)]
 
     def exchanges(self) -> list[Exchange]:
-        """What the screen shows, to be written in a project file (UX-05)."""
-        return [exchange for exchange, _restored in self._shown()]
+        """What the screen shows, to be written in a project file (UX-05). Its format only knows the tools of the chat: an
+        exchange with another mark stays out, so that the rest can be exported."""
+        return [exchange for exchange, _restored in self._shown() if set(exchange[2]) <= set(CHAT_TOOL_NAMES)]
 
     def messages_for_model(self) -> list[dict]:
         with self._lock:
