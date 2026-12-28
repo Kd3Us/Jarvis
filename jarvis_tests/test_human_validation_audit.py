@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 EXPORT = "exporter_rapport"
 APPROVE, REJECT = "/api/analysis/pending/0/approve", "/api/analysis/pending/0/reject"
-REPORT, SAVED = "/api/analysis/report", "/api/analysis/saved-file"
+REPORT, SAVED, PROJECT = "/api/analysis/report", "/api/analysis/saved-file", "/api/project/export"
 
 # Every tool a model can call and that runs at once: it reads or computes. A new tool is added here only if it does
 # nothing else; otherwise it needs ``requires_confirmation=True``.
@@ -192,11 +192,13 @@ def test_the_whole_path_writes_nothing_and_leaves_the_balance_sheet_as_it_was(ho
         assert post(path.client, APPROVE).status_code == 200
         assert path.status(REPORT) == 200
         saved = path.client.get(SAVED).content   # the file now says « approuvée »: it is worth nothing once loaded
+        project = path.client.get(PROJECT).content
         tools = used_tools(path)
-        assert post(path.client, "/api/analysis/saved", content=saved,
-                    headers={"Content-Type": "application/json"}).status_code == 200
-        assert post(path.client, REJECT).status_code == 200
-        assert path.status(REPORT) == 403
+        for route, content in (("/api/analysis/saved", saved), ("/api/project/import", project)):
+            assert post(path.client, route, content=content, headers={"Content-Type": "application/json"}).status_code == 200
+            assert path.status(REPORT) == 403
+            assert post(path.client, REJECT).status_code == 200
+            assert path.status(REPORT) == 403
     assert seen == []
     assert set(hosts_asked) == {"data.economie.gouv.fr"}   # the public sector figures; the models are fake here
     assert json.loads(saved)["pending"][0]["status"] == "approuvée"
@@ -245,7 +247,7 @@ def test_the_approved_report_is_the_analysis_that_was_shown():
 
 
 @pytest.mark.security
-def test_before_the_approval_only_the_screen_and_the_saved_file_give_the_findings():
+def test_before_the_approval_only_the_screen_and_the_files_of_the_user_give_the_findings():
     """Every address of the API is read: a new one that gives the findings without the approval fails here."""
     path = Application()
     path.analyse()
@@ -254,7 +256,7 @@ def test_before_the_approval_only_the_screen_and_the_saved_file_give_the_finding
     assert texts and REPORT in routes and not any("{" in route for route in routes)
     giving = {route for route in routes if any(json.dumps(words, ensure_ascii=False)[1:-1] in path.client.get(route).text
                                                or words in path.client.get(route).text for words in texts)}
-    assert giving == {"/api/analysis", SAVED}
+    assert giving == {"/api/analysis", SAVED, PROJECT}
 
 
 # --- 2. the scripts run by hand, the only ones that write -----------------------------------------------------------
@@ -406,13 +408,15 @@ def test_only_a_click_can_approve():
 
 
 @pytest.mark.security
-def test_the_api_gives_two_files_and_only_the_report_is_the_export():
-    """The saved file is the user's own copy of the analysis, asked by a click: no agent can ask for it."""
+def test_the_api_gives_three_files_and_only_the_report_is_the_export():
+    """The two others are the user's own copies of the analysis, asked by a click: no agent can ask for them."""
     attachments = [line for line in (BACKEND / "api.py").read_text(encoding="utf-8").splitlines()
                    if "Content-Disposition" in line]
-    assert len(attachments) == 2
-    assert "REPORT_FILE_NAME" in attachments[0] and "SAVED_FILE_NAME" in attachments[1]
+    assert len(attachments) == 3
+    assert "REPORT_FILE_NAME" in attachments[0] and "SAVED_FILE_NAME" in attachments[2]
+    assert "PROJECT_FILE_NAME" in attachments[1]
     path = Application()
     path.analyse()
-    saved = json.loads(path.client.get(SAVED).content)
-    assert [action["status"] for action in saved["pending"]] == ["en attente"]
+    saved, project = (json.loads(path.client.get(route).content) for route in (SAVED, PROJECT))
+    for analysis in (saved, project["analysis"]):
+        assert [action["status"] for action in analysis["pending"]] == ["en attente"]

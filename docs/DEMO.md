@@ -17,7 +17,7 @@ The day before:
       copy (e.g. `..\analyse_demo_copie.json`). An analysis saved with a balance sheet from before
       DAT-11 no longer matches the uploaded PDF, and one saved before INT-01 has no computed figure (no
       « Calculé », no formula nor page): make it again. To make it: run a real analysis from the
-      React screen (about 2 minutes, Together credits), click « Enregistrer l'analyse » in the
+      React screen (up to 2 minutes, Together credits), click « Enregistrer l'analyse » in the
       top bar, then move the downloaded `analyse_echo.json`. (`try_orchestrator.py --save`
       runs only on the alternative provider Groq.)
 - [ ] Read it back without key or network:
@@ -25,7 +25,7 @@ The day before:
 - [ ] Check that the Streamlit screen starts (section 3).
 - [ ] The embeddings model of `rechercher_rag` is cached (README, « Setup »): otherwise the
       first search downloads it (about 470 MB).
-- [ ] Enough Together credits (one analysis costs about $0.13 to $0.17; HTTP 402 when they run out).
+- [ ] Enough Together credits (one analysis costs less than $0.04, D36; HTTP 402 when they run out).
 
 15 minutes before:
 
@@ -51,10 +51,9 @@ The day before:
 
 ## 2. Script
 
-An analysis takes about 2 minutes (100 to 130 s measured, [D18](DECISIONS.md#d18-together-ai-as-default-provider-one-model-per-role-streamed-calls)):
-launched at 0:35, it is usually done between 2:15 and 2:45. With
-`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017` it can be done much earlier (42 s measured,
-[D36](DECISIONS.md)): the script does not change, the results wait.
+An analysis takes from 42 s to 2 minutes (measured twice, the longest time right after the start of the API,
+[D36](DECISIONS.md)): launched at 0:35, it is done between about 1:15 and 2:35. The script is written for the longest
+time: when the results are there sooner, they wait.
 
 | Time | Pilot | Voice |
 |---|---|---|
@@ -148,9 +147,9 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   Together (and, for a passthrough model, to the host of that model) for the analysis, then
   each time the chat rereads it. The demo data is fictitious. See
   [DECISIONS.md D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits).
-- **« Combien ça coûte ? »** About 2 minutes, about 21 model calls, 70 000 to 95 000 tokens,
-  about $0.13 to $0.17 per analysis (D18). With `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`,
-  measured on two analyses: 18 calls, 82 000 and 92 000 tokens, less than $0.04 each (D36).
+- **« Combien ça coûte ? »** Less than $0.04 per analysis, for 18 model calls and 82 000 or 92 000 tokens
+  (two analyses measured, D36). The first model of Echo cost $0.13 to $0.17 (D18), and our account
+  cannot use it any more ([D64](decisions/D64-default-model.md)).
 - **« Le chat peut-il valider l'export ? »** No, and the code guarantees it: its registry holds
   only three read tools ([DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report)).
 - **« Les défauts connus ? »** Listed in the same section: Bilan agent defects, fictitious
