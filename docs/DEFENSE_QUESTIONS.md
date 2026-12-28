@@ -11,14 +11,15 @@ by then, the answer becomes « not done yet ».
 ([checklist](CHECKLIST_INT-01.md)). The time and the cost of an analysis with the default model were measured before the
 last large change ([D18](DECISIONS.md)).
 
-**Who answers.** The questions are in four parts, so that each member can take one. **To fill in by the team.**
+**Who answers.** The questions are in four parts, one for each member. **Proposed by the project lead on 2026-12-28, to
+confirm with the team.**
 
 | Part | Questions | Who |
 |---|---|---|
-| A. Product, price and value | Q4, Q5, Q6, Q8, Q28, Q34, Q35 | to fill in |
-| B. Models and agents | Q1, Q2, Q3, Q7, Q9, Q10, Q16, Q17 | to fill in |
-| C. Figures and data | Q11 to Q15, Q18 to Q23 | to fill in |
-| D. Screen, storage and operation | Q24 to Q27, Q29 to Q33 | to fill in |
+| A. Product, price and value | Q4, Q5, Q6, Q8, Q28, Q34, Q35 | Jules (proposed) |
+| B. Models and agents | Q1, Q2, Q3, Q7, Q9, Q10, Q16, Q17 | Antonin (proposed) |
+| C. Figures and data | Q11 to Q15, Q18 to Q23 | Nana (proposed) |
+| D. Screen, storage and operation | Q24 to Q27, Q29 to Q33 | Joana (proposed) |
 
 ## A. Product, price and value
 
@@ -115,11 +116,11 @@ only works with Together.*
 
 **Q7. Why a model for images, if the conversation model can already read them?**
 
-Our first chat already sends the text and the photos to one single model. The analysis screen reads no image today, so no
-image model runs there. One is reserved in the settings, because it read a picture of a balance sheet in our trials. If
-our default conversation model can do it too, one model is enough.
+To keep them apart, on purpose. A photo attached to a question goes to another model, which does not know the analysis, and
+the model of the chat never sees its answer. A model can misread a digit in a photo, so no figure of the balance sheet comes
+from an image. This model read a picture of a balance sheet in our trials, but not yet a real photo in Echo.
 
-*Not done for the analysis: ticket REV-02 decides whether we add images or drop them.*
+*In review: REV-02, with its decision (`docs/decisions/D62-image-questions.md`). With Groq, it is the same model, called apart.*
 
 **Q9. Why ChromaDB and a search in documents? How would it connect to the knowledge of a company?**
 
@@ -163,12 +164,12 @@ guaranteed.
 
 Every balance sheet becomes the same list of fields, checked by the code before any calculation. A missing or doubtful
 amount is said, never guessed. Today only layouts close to the demo one are read well. Three others, drawn by us, are in
-review: 69, 78 and 79 values out of 79, none wrong, without the real model. The tax return forms and scanned pages are not
-read.
+review: 69, 78 and 79 values out of 79, none wrong, without the real model. The tax return forms are not read. A scan is
+refused, even with a text in it.
 
 *Normalisation done: [balance_sheet.md](schemas/balance_sheet.md). Layouts in review: DAT-03. Tax return forms (« liasse
-fiscale ») not done, no ticket. Scans not done: DAT-10, in review, puts them on the roadmap, and says that a scan which
-already holds a text is not refused.*
+fiscale ») not done, no ticket. Refusal of the scans that hold a text in review: DAT-10. A scanned page without any text, among
+normal pages, is still ignored. Reading the scans is on the roadmap.*
 
 **Q12. How can data from banks and from different software be compared?**
 
@@ -295,8 +296,9 @@ purpose: the user can save his own copy of the analysis in a file before he appr
 **Q30. How is an analysis exported and loaded again? What if the user exports nothing before the end?**
 
 He saves his analysis in a file and loads it later; the approval is asked again. A project file that also keeps the balance
-sheet and the conversation is in review, without its button yet. If he saves nothing, the analysis is lost when he starts
-another one or stops the program, and after 24 hours at most with the ticket in review. A new one costs about €0.15.
+sheet and the conversation, except questions about images, is in review, without its button yet. If he saves nothing, the
+analysis is lost when he starts another one or stops the program, and after 24 hours at most with the ticket in review. A new
+one costs about €0.15.
 
 *Saving an analysis done. In review: project file ([echo_project.md](schemas/echo_project.md), UX-05), deletion after 24
 hours (QUA-05). Not done: button and warning before the deletion (UX-06).*
@@ -337,10 +339,10 @@ Its order is to be confirmed by the team.
 | Default model on the current version, Groq (Q2, Q3) | Measured before the last changes | One real analysis before the defense |
 | Real balance sheet, real director (Q5, Q6, Q34, Q35) | None yet; no time saved is announced | To plan |
 | Voice with the real service (Q8) | Written and tested without it | First trial, then VOI-08 |
-| Images (Q7) | No image is read in the analysis | REV-02 |
+| Images (Q7) | A question about a photo is written, tested without the real model | First trial with a real photo (REV-02) |
 | Folder of documents of the user (Q9) | Studied, two to three days | DOS-02 and DOS-03, after the defense |
 | Tax return forms (Q11) | Not read | No ticket |
-| Scanned balance sheets (Q11) | A PDF without any text is refused at the upload | DAT-10: roadmap |
+| Scanned balance sheets (Q11) | Refused at the upload, not read (those that hold a text: in review, DAT-10) | Roadmap, studied in DAT-10 |
 | Trial balance, bank exports (Q12) | One reader per source, same fields, same checks | No ticket: the trial balance is on the roadmap (« account balances ») |
 | Invoices (Q21) | Not read; they need their own fields | No ticket: roadmap |
 | SIREN from January 2027 (Q13) | New NAF 2025 code shown, not used for the comparison | No ticket: conversion table ([D31](DECISIONS.md)) |
