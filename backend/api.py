@@ -26,6 +26,8 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   (``services.balance_sheet_reader``, in the analysis thread). The routes that return the analysis take
   ``?contract=2`` (the React screen): the CTR-02 format when the analysis has figures computed by the
   code (``analysis_v2``), else v1, the default.
+- Project file (UX-05): ``GET /api/project/export`` gives the analysis, its balance sheet and the conversation in one
+  file; ``POST /api/project/import`` loads it again. A file that is refused changes nothing on the screen.
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ from agents.agent import approve, reject
 from agents.chat import (
     MAX_QUESTION_CHARS,
     answer_question,
+    build_chat_context,
     build_chat_llm,
     chat_rate_limit_message,
     check_question,
@@ -59,6 +62,14 @@ from agents.errors import ApprovalNotPendingError
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
 from agents.naf_choice import InvalidNafCode, validate_naf_code
 from agents.orchestrator import AnalysisResult
+from agents.project_file import (
+    MAX_PROJECT_BYTES,
+    NOTHING_TO_EXPORT_MESSAGE,
+    Project,
+    ProjectRefused,
+    dumps_project,
+    loads_project,
+)
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from analysis_v2 import result_v2
@@ -145,6 +156,7 @@ _MIB = 1024 * 1024
 REPO_ROOT = BACKEND.parent
 EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
 SAVED_FILE_NAME = "analyse_echo.json"
+PROJECT_FILE_NAME = "projet_echo.json"
 ACCOUNT_ERROR_CODES = frozenset({ErrorCode.CREDIT_EXHAUSTED, ErrorCode.MODEL_ACCESS_DENIED, ErrorCode.MODEL_NOT_FOUND})
 DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
 Contract = Literal["1", "2"]   # query parameter of the routes that return the analysis (INT-01)
@@ -346,6 +358,24 @@ async def read_body(request: Request, limit: int, too_large_message: str) -> byt
             raise ApiError(413, "payload_too_large", too_large_message)
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def make_every_answer(result: AnalysisResult) -> None:
+    """The answers, the report and the text for the chat of an analysis, for nothing (UX-05): a loaded project replaces the
+    analysis on the screen, so nothing may fail afterwards."""
+    for contract in ("1", "2"):
+        JSONResponse(result_json(result, contract))
+    build_report_markdown(result)
+    build_chat_context(result, document_readable=False)
+
+
+def read_project(data: bytes) -> Project:
+    """The project of a file (UX-05)."""
+    try:
+        return loads_project(data, try_out=make_every_answer)
+    except ProjectRefused as exc:
+        log.warning("project_refused code=%s step=%s", exc.code, exc.step)
+        raise ApiError(400, exc.code, str(exc)) from None
 
 
 def file_name(request: Request) -> str:
@@ -579,6 +609,36 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             raise ApiError(403, "approval_required", "Le rapport se télécharge une fois l'export approuvé.")
         return Response(build_report_markdown(result), media_type="text/markdown; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{REPORT_FILE_NAME}"'})
+
+    @app.get("/api/project/export")
+    def export_project() -> Response:
+        if session.running:
+            raise Busy()
+        snap = session.snapshot()
+        result = snap["result"]
+        if result is None:
+            raise ApiError(409, "nothing_to_export", NOTHING_TO_EXPORT_MESSAGE)
+        exchanges = session.exchanges(result)
+        try:
+            data = dumps_project(result, exchanges, snap.get("expires_at"), try_out=make_every_answer)
+        except ValueError as exc:
+            raise ApiError(409, "nothing_to_export", str(exc)) from None
+        log.info("project_exported bytes=%d exchanges=%d balance_sheet=%s", len(data), len(exchanges),
+                 result.balance_sheet is not None)
+        return Response(data, media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{PROJECT_FILE_NAME}"'})
+
+    @app.post("/api/project/import")
+    async def import_project(request: Request, contract: Contract = "1") -> dict[str, Any]:
+        session.ensure_idle()   # analysis_running or chat_busy
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", "Envoyez le fichier JSON d'un projet Echo.")
+        data = await read_body(request, MAX_PROJECT_BYTES, "Projet trop lourd : 2 Mo au plus.")
+        project = await run_in_threadpool(read_project, data)
+        documents = project.result.documents
+        session.load(project.result, documents[0].name if documents else None, project.exchanges)
+        log.info("project_loaded bytes=%d exchanges=%d", len(data), len(project.exchanges))
+        return view_json(session, contract)
 
     @app.get("/api/analysis/saved-file")
     def saved_file() -> Response:
