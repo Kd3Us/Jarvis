@@ -2025,6 +2025,7 @@
 .finding-detail__inputs thead th {
   color: var(--muted);
   font-weight: 700;
+  overflow-wrap: normal;
 }
 
 .finding-detail__inputs tbody th {

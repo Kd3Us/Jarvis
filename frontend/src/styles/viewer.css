@@ -1,0 +1,96 @@
+/* UX-04: a source that opens the PDF, and the window that shows its page */
+
+.source-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.source-link:hover {
+  color: var(--sea);
+}
+
+.viewer {
+  width: min(70rem, calc(100vw - 2rem));
+  max-width: none;
+  height: calc(100dvh - 2rem);
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--page);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.viewer::backdrop {
+  background: rgb(18 53 47 / 55%);
+}
+
+.viewer__sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.viewer__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.viewer__head > div:first-child {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.viewer__title {
+  margin: 0;
+  font-size: var(--step-1);
+  overflow-wrap: anywhere;
+}
+
+.viewer__line {
+  margin: 0.25rem 0 0;
+}
+
+.viewer__head .small {
+  margin: 0.15rem 0 0;
+}
+
+.viewer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.viewer__frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--side);
+}
+
+.viewer__problem {
+  margin: 0;
+  padding: 1.25rem;
+}
+
+@media (max-width: 560px) {
+  .viewer {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}

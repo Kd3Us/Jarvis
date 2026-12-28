@@ -163,9 +163,9 @@ Notes:
 - The analysis starts by reading the amounts of the balance sheet in the tables of the PDF (INT-01, D36):
   the model says which line is which, the code reads the numbers and computes the indicators. If this
   reading fails, the analysis goes on from the text of the PDF and « Limites » say why.
-- The uploaded PDF is never written to disk. Its extracted text stays in the API memory
+- The uploaded PDF is never written to disk. It stays in the API memory with its extracted text
   until the next analysis, until another analysis is loaded, or until the API stops, so the
-  chat can read it again. That text is sent to the LLM provider (Together, and through it the
+  screen can open a cited page and the chat can read the text again. That text is sent to the LLM provider (Together, and through it the
   host of a passthrough model) for the analysis, and again each time the chat reads a part of
   it: only upload fictitious data (the demo balance sheet is fictitious).
 - The API keeps the current analysis and its chat conversation in memory: reloading the
@@ -193,7 +193,8 @@ Notes:
   « Ce qui va bien », « Quoi faire » and « Rapport final » (the synthesis). Each finding shows
   the essential first, its figure in the margin, its sentence and the « Fictif » badge on
   findings from demo data. « Vérifier ce chiffre » opens the detail: for a figure « Calculé » by the code,
-  its formula, the amounts used and their page in the PDF; for the others, the source and the agent. The tabs
+  its formula, the amounts used and their page in the PDF, which a click opens with the line highlighted (UX-04,
+  [D55](docs/decisions/D55-cited-page.md)); for the others, the source and the agent. The tabs
   follow the WAI-ARIA pattern (←/→, Home/End) and scroll sideways on a narrow screen.
   Under the tabs, whatever the tab, « Limites »; then « Détails techniques », folded by default: the trace of the
   agents and tools, with the errors in the trace. « Détails techniques » is shown only when

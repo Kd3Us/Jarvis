@@ -6,6 +6,7 @@ import { useT } from './i18n/useT'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
 import { LanguageToggle } from './components/LanguageToggle'
+import { PageViewer } from './components/PageViewer'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
 import { Running, RunningHero } from './components/Running'
 import { Toolbar } from './components/Toolbar'
@@ -288,7 +289,9 @@ export default function App() {
           {view === null && !problem && <p className="muted">{t.app.connecting}</p>}
           {view && running && <Running view={view} />}
           {view && !running && result && report && (
-            <Results report={report} result={result} tab={tab} onTab={setTab} />
+            <PageViewer available={view.document?.viewable === true}>
+              <Results report={report} result={result} tab={tab} onTab={setTab} />
+            </PageViewer>
           )}
           {welcome && (
             <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch}
