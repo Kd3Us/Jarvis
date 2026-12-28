@@ -24,7 +24,7 @@ def test_together_role_provider_takes_its_settings_from_config(together):
     assert llm.model == "thinkingmachines/Inkling-2-Small"
     assert llm.role == "recherche"
     assert llm.params.max_tokens == 4096
-    assert llm.final_max_tokens == 2048
+    assert llm.final_max_tokens == 4096
     assert llm.request_token_limit == 32000
     assert llm.fallback_model == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert llm.max_retries == 3
@@ -69,6 +69,8 @@ def test_groq_role_provider_keeps_today_settings(monkeypatch):
             calls.append(options)
             return self
 
+    for role in config.MAX_TOKENS_ROLES:      # a .env may set them for Together
+        monkeypatch.delenv(f"LLM_MAX_TOKENS_{role.upper()}", raising=False)
     monkeypatch.setattr(groq_provider, "build_groq_client", lambda api_key=None: FakeClient())
     llm = factory.build_llm("orchestrateur")
     assert isinstance(llm, groq_provider.GroqLLMProvider)
