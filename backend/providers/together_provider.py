@@ -151,6 +151,7 @@ class StreamedAnswer:
     finish_reason: str = ""
     usage: dict | None = None
     first_fragment_s: float | None = None
+    half: str = ""   # first half of a character cut between two fragments: it waits for the second one
 
 
 def _merge_tool_calls(calls: dict[int, dict], deltas: list) -> None:
@@ -176,11 +177,13 @@ def _apply_chunk(answer: StreamedAnswer, chunk: dict, on_text: Callable[[str], N
     for choice in chunk.get("choices") or []:
         delta = choice.get("delta") or {}
         if delta.get("content"):
-            # Half a character (an emoji cut between two fragments) cannot be written in UTF-8: « ? » instead
-            content = delta["content"].encode("utf-8", "replace").decode("utf-8")
+            # Half a character (an emoji cut between two fragments) cannot be written in UTF-8
+            content = answer.half + delta["content"]
+            answer.half = content[-1] if "\ud800" <= content[-1] <= "\udbff" else ""
+            content = content.removesuffix(answer.half).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
             answer.text += content
             carried = True
-            if on_text is not None:
+            if content and on_text is not None:
                 on_text(content)
         for name in REASONING_FIELDS:
             if delta.get(name):

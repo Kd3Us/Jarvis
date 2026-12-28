@@ -125,10 +125,14 @@ def test_a_provider_without_streaming_gives_its_text_at_once():
 
 @pytest.mark.unit
 def test_half_a_character_never_blocks_the_chat():
-    """An emoji cut between two fragments: two halves that UTF-8 refuses. The answer loses it, and goes on."""
+    """An emoji cut between two fragments: two halves that UTF-8 refuses. They are put back together; a half that stays
+    alone is lost, and the answer goes on."""
     answer, pieces = live(together(stream_of(piece("Bien \ud83d"), piece("\ude00 !"), finish()))[0])
-    assert answer.text == "".join(pieces) == "Bien ?? !"
-    assert answer.text.encode("utf-8")
+    assert pieces == ["Bien ", "\U0001f600 !"] and answer.text == "Bien \U0001f600 !"
+    for alone in (["Bien \ud83d", " !"], ["Bien ", "\ude00 !"], ["Bien !", "\ud83d"]):
+        answer, pieces = live(together(stream_of(*map(piece, alone), finish()))[0])
+        assert answer.text == "".join(pieces)
+        assert answer.text.encode("utf-8").decode("utf-8").startswith("Bien")
 
 
 # --- 2. one question ----------------------------------------------------------------------------
