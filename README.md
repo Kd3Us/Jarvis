@@ -34,6 +34,7 @@ frontend/             React + TypeScript + Vite analysis screen
 data/                 Fictitious balance sheet and demo data
 docs/                 Architecture, decisions, demo script, API contract (see Documentation)
 jarvis_tests/         pytest suite (no network, fake LLM); keeps the former code name, see below
+model_benchmark/      Same tasks for every candidate model (run by hand, paid)
 .env.example          Environment variables template
 CONTRIBUTING.md       Workflow and conventions
 ```
@@ -332,6 +333,8 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [docs/PERSONA.md](docs/PERSONA.md): who Echo is for, what it brings, its weaknesses
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
+- [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
+  them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
 - [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
