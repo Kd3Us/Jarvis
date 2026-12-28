@@ -67,17 +67,30 @@ _TEMPLATES: tuple[tuple[str, str], ...] = (
 )
 
 
-def _pattern(template: str) -> re.Pattern[str]:
-    """The fixed words of the template, anything (even nothing) in place of its fields."""
-    return re.compile(".*".join(re.escape(part) for part in re.split(r"\{[a-z]+\}", template)))
+# The fixed words of each template, around its fields
+_FIXED_WORDS = tuple((re.split(r"\{[a-z]+\}", template), code) for template, code in _TEMPLATES)
 
 
-_PATTERNS = tuple((_pattern(template), code) for template, code in _TEMPLATES)
+def _follows(sentence: str, parts: list[str]) -> bool:
+    """The fixed words in their order, anything (even nothing) on one line in place of the fields. Without a regular
+    expression: with several « .* », 3 000 characters written for that in a loaded file took 20 seconds (UX-05)."""
+    if len(parts) == 1:
+        return sentence == parts[0]
+    first, *middle, last = parts
+    position, end = len(first), len(sentence) - len(last)
+    if "\n" in sentence or position > end or not (sentence.startswith(first) and sentence.endswith(last)):
+        return False
+    for part in middle:   # the first place found leaves the most room for the next words
+        found = sentence.find(part, position, end)
+        if found < 0:
+            return False
+        position = found + len(part)
+    return True
 
 
 def limit_code(sentence: str) -> str | None:
     """CTR-02 code of a sentence of ``agents.limits``; None when it is not one of them."""
-    return next((code for pattern, code in _PATTERNS if pattern.fullmatch(sentence)), None)
+    return next((code for parts, code in _FIXED_WORDS if _follows(sentence, parts)), None)
 
 
 def limits_v2(sentences: Iterable[str], structured: Iterable[dict[str, Any]]) -> list[dict[str, Any]] | None:
