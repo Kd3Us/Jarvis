@@ -537,8 +537,8 @@ A failed question is not stored: the screen keeps it in the input field.
 
 `POST /api/analysis/chat/image`, implemented in `backend/agents/image_chat.py` and `backend/api.py`, tested in
 `jarvis_tests/test_image_chat.py` and `jarvis_tests/test_api_image.py`. Decision:
-[D62](decisions/D62-image-questions.md). The answer joins the conversation of `GET /api/analysis/chat`, but **another model
-gives it, which does not know the analysis**, and the model of the chat never receives it.
+[D62](decisions/D62-image-questions.md). The answer joins the conversation of `GET /api/analysis/chat`, but **a separate
+call gives it, which does not know the analysis**, and the model of the chat never receives it.
 
 Request (`application/json`):
 

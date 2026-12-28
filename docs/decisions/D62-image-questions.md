@@ -1,4 +1,4 @@
-# D62. A question about an image: another model, which does not know the analysis
+# D62. A question about an image: a separate call, which does not know the analysis
 
 Same format as [DECISIONS.md](../DECISIONS.md). Ticket REV-02, decided by the project lead on 2026-12-28: do the image step in a simple
 version (sending, resizing, answer of the model), and **the figures of the balance sheet never come from an image**.
@@ -34,9 +34,11 @@ version (sending, resizing, answer of the model), and **the figures of the balan
   `qwen/qwen3.8-27b` on Groq, which reads images ([documentation](https://console.groq.com/docs/vision), read on 2026-12-28) and already
   did in the chat of part 1. No fallback model for an image: it may only read text, and would answer without seeing it. Limit of the
   answer: `LLM_MAX_TOKENS_IMAGE`.
+  The first one is also the default model of the chat if our account still refuses Qwen4-Max (decision of 2026-12-28, ticket QUA-07):
+  one model then does both, and the calls stay separate.
 - **Consequence**: whatever is written in an image, the analysis is the same before and after, no export is asked for or approved. The
-  photo of a balance sheet is an image like the others: the answer can quote its amounts, with the reminder, and none of them enters the
-  analysis.
+  photo of a balance sheet is an image like the others: the answer can quote its amounts, with the reminder every time, and none of them
+  enters the analysis. Agreed by the project lead on 2026-12-28.
 - **Tests (written first)**: `test_image_chat.py`, `test_api_image.py`, `image-size.test.ts`, `image-question.test.tsx`. In a real
   browser, with a fake model: a photo of 12 megapixels stored on its side, with a GPS position, arrives upright, 1536 × 2048, without it.
 - **Limits**:
@@ -49,7 +51,7 @@ version (sending, resizing, answer of the model), and **the figures of the balan
     analysis, as after eight other questions. An exported project (UX-05) does not hold the questions about images.
   - The answer comes in one piece, not word by word. The cost of a question is not measured. A chat needs a finished analysis: so does
     a question about an image. HEIC photos (iPhone) are refused with a message by the browsers that cannot open them.
-  - The image leaves the computer: the screen says it.
+  - The image leaves the computer: it goes to the provider of the models. The screen says it, and so does the privacy page (ticket QUA-05).
 - **Alternatives rejected**: reading a balance sheet from a photo (D22: the amounts would be those of a model); giving the image to the
   chat of the analysis (its answers would mix figures with a source and figures without); keeping the image on the server (one more
   thing to delete after 24 hours, ticket QUA-05).

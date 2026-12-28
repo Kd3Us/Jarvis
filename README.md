@@ -232,9 +232,10 @@ analysis ») and docs/DECISIONS.md (D14).
 ### A question about an image (REV-02)
 
 The picture button of the field attaches a photo or a capture (JPEG, PNG or WebP, 30 MB at most). While it is attached, the
-questions are about it, and another model answers (`LLM_MODEL_IMAGE`), which does not know the analysis. **No figure of the
+questions are about it, and a separate call answers (`LLM_MODEL_IMAGE`), which does not know the analysis. **No figure of the
 analysis ever comes from an image**, and the chat about the analysis does not know what was read in one: the code separates
-them. Each answer ends with a reminder that a model can misread. Decision: [D62](docs/decisions/D62-image-questions.md).
+them. Each answer ends with a reminder that a model can misread. **The photo leaves the computer**: it is sent to the provider
+of the models with each question, and the screen says so. Decision: [D62](docs/decisions/D62-image-questions.md).
 
 Two choices, with their reasons:
 
