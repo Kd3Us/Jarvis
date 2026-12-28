@@ -116,7 +116,8 @@ def test_an_unknown_role_is_refused(together):
 @pytest.mark.unit
 def test_together_default_max_tokens(together):
     assert {role: config.max_tokens_for(role) for role in config.MAX_TOKENS_ROLES} == {
-        "agents": 4096, "orchestrateur": 4096, "recherche": 4096, "synthese": 4096, "chat": 2048, "final": 2048,
+        "agents": 4096, "orchestrateur": 4096, "recherche": 4096, "synthese": 4096, "chat": 2048, "image": 2048,
+        "final": 2048,
     }
 
 
