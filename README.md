@@ -34,6 +34,7 @@ frontend/             React + TypeScript + Vite analysis screen
 data/                 Fictitious balance sheet and demo data
 docs/                 Architecture, decisions, demo script, API contract (see Documentation)
 jarvis_tests/         pytest suite (no network, fake LLM); keeps the former code name, see below
+model_benchmark/      Same tasks for every candidate model (run by hand, paid)
 .env.example          Environment variables template
 CONTRIBUTING.md       Workflow and conventions
 ```
@@ -73,6 +74,7 @@ analysis (« Charger une analyse ») works without any key.
 its key is required. Every role below runs on the chosen provider.
 Every model and `max_tokens` is set in `backend/config.py` and can be overridden in `.env`
 (all variables, with their default values: `.env.example`; details: docs/DECISIONS.md, D18).
+The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 | Role | Variable | Default on Together |
 |---|---|---|
@@ -308,7 +310,8 @@ GitHub Actions runs on every PR and every push to `develop` and `main`: ruff (li
 
 ## Decisions
 
-All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
+All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to D36), then one file each in
+[docs/decisions/](docs/decisions/README.md).
 
 - LLM provider: Together AI by default, Groq as the alternative provider (`LLM_PROVIDER`),
   one model per role, streamed calls, fallback model (D18). Speech and dictation models are
@@ -331,14 +334,21 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Documentation
 
+- [docs/PERSONA.md](docs/PERSONA.md): who Echo is for, what it brings, its weaknesses
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): diagrams, agents and tools, why it is agentic,
   guardrails (code vs prompt), current limits
+- [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
+  them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
+- [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
+- [docs/INJECTION_TESTS.md](docs/INJECTION_TESTS.md): prompt injection, what was tried and what stays possible
 - [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
   from the PDF to the report, with the evidence of each point
+- [docs/HUMAN_VALIDATION_AUDIT.md](docs/HUMAN_VALIDATION_AUDIT.md): what needs an approval, what never writes, and the proof
 - [backend/agents/README.md](backend/agents/README.md): how to write a tool or an agent
+- [docs/VOICE_SCENARIO.md](docs/VOICE_SCENARIO.md): why Echo has a voice, and the ten questions of the voice tests
 
 ## Contributing
 
