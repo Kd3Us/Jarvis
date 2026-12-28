@@ -488,7 +488,7 @@ not conflict here.
     (not on 429), a single call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by
     default, empty = disabled), logged `llm_fallback`;
   - model roles, only in `config.py` and overridable: agents, orchestrator, synthesis and chat
-    = `Qwen/Qwen4-Max`; research (Interne agent, SPEC key `role_modele`) =
+    = `Qwen/Qwen4-Max` (another one since [D64](decisions/D64-default-model.md)); research (Interne agent, SPEC key `role_modele`) =
     `thinkingmachines/Inkling-2-Small`; image and fallback =
     `deepseek-ai/DeepSeek-V4.1-Flash-1017`; speech synthesis = `hexgrad/Kokoro-82M` voice
     `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (the last three for the

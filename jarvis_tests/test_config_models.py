@@ -57,10 +57,10 @@ def test_an_unknown_provider_is_refused_clearly(monkeypatch):
 
 @pytest.mark.unit
 def test_together_default_models(together):
-    assert config.model_for("agents") == "Qwen/Qwen4-Max"
-    assert config.model_for("orchestrateur") == "Qwen/Qwen4-Max"
-    assert config.model_for("synthese") == "Qwen/Qwen4-Max"
-    assert config.model_for("chat") == "Qwen/Qwen4-Max"
+    assert config.model_for("agents") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"      # QUA-07 (D64)
+    assert config.model_for("orchestrateur") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+    assert config.model_for("synthese") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+    assert config.model_for("chat") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert config.model_for("recherche") == "thinkingmachines/Inkling-2-Small"
     assert config.model_for("image") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert config.model_for("repli") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"

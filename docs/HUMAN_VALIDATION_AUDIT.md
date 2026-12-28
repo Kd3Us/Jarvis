@@ -29,7 +29,7 @@ The card names `backend/agents/approval.py`. **That file is not the one that pro
 | Question | Answer | How it is proved |
 |---|---|---|
 | Can the path write in the balance sheet, or anywhere? | No | The whole path runs while Python reports every file written, deleted or renamed and every program started: the list is empty. The normalized balance sheet is the same before and after. The React screen is what was tested; for the Streamlit fallback, its source code was read. |
-| Can the findings leave before the approval? | Only on the screen and in « Enregistrer » | Every address of the API is read before the approval: only these two give the findings. |
+| Can the findings leave before the approval? | Only on the screen, in « Enregistrer » and in the project file (UX-05) | Every address of the API is read before the approval: only these three give the findings. |
 | Can a model act without approval? | No | Every tool of every agent and of the chat is on a list of tools that only read or compute. The export is the only one that acts, and it waits. |
 | Can something other than a click approve? | No | `approve` is used by the route of the button and by the button of Streamlit, and the state « approuvée » is written nowhere else. |
 | Is a refusal final? | Yes | An action refused cannot be approved afterwards (`409 not_pending`). |
@@ -39,7 +39,7 @@ The card names `backend/agents/approval.py`. **That file is not the one that pro
 
 **The usual new ways out make a test fail.** The tests also read the source code: a new module that can write a file, a
 new tool without approval, a new use of `approve`, a new address that gives the findings, a new host called during the
-analysis or a third downloadable file must be added to a list, with its reason. Eleven such changes were tried on a
+analysis or a new downloadable file must be added to a list, with its reason. Eleven such changes were tried on a
 copy of the code, and each made a test fail. A library that writes a file by itself, under a name these tests do not
 know, would still pass: the review of the pull request stays necessary.
 
@@ -47,7 +47,8 @@ know, would still pass: the review of the pull request stays necessary.
 
 | What | Why it is accepted |
 |---|---|
-| « Enregistrer » (`GET /api/analysis/saved-file`): the analysis in JSON | The user asks for it with a click, no agent can. **To be confirmed by the project lead**: it holds the same findings as the report. |
+| « Enregistrer » (`GET /api/analysis/saved-file`): the analysis in JSON | Intended: **the approval is about the final report**, not about the copy the user keeps for himself (project lead, 2026-12-28). The user asks for it with a click, no agent can. It holds the same findings as the report. |
+| The project file (`GET /api/project/export`, UX-05): the analysis, its balance sheet and the conversation, in JSON | Intended, for the same reason (same decision). The approval does not leave with the file: once loaded again, the report waits for a new one. |
 | The text of the PDF, sent to the model provider | It is the analysis itself, started by the user who drops the file. |
 | The SIREN, typed or read in the PDF, sent to `recherche-entreprises.api.gouv.fr`; the NAF class, sent to `data.economie.gouv.fr` | Public services of the State, read only. They give the official activity and the figures of the sector. |
 | The search model (470 MB), downloaded from Hugging Face the first time, into the cache of the computer | Installation, not data of the user. It is the one file written on this path, and the tests use a small replacement for it. |
@@ -60,4 +61,4 @@ know, would still pass: the review of the pull request stays necessary.
 - Another program on the same computer could call the local API and send the header. The API listens on 127.0.0.1
   only.
 - The approval is about the export of the report, not about each recommendation: accepting or refusing an action of
-  the plan is another ticket (UX-05).
+  the plan has no ticket yet.

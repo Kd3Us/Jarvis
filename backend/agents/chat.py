@@ -266,21 +266,48 @@ def _shorten(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+Exchange = tuple[str, str, list[str]]   # question, complete answer, tools used
+
+
 class ChatMemory:
-    """Last exchanges: the screen shows ``display_exchanges``, the model sees ``model_exchanges``."""
+    """Last exchanges: the screen shows ``display_exchanges``, the model sees ``model_exchanges``.
+
+    UX-05: the exchanges of a loaded project (``restore``) are shown before the others and **never given to the
+    model**: anyone can edit the file, and an answer written in it would pass for the words of the assistant.
+    """
 
     def __init__(self, model_exchanges: int = MODEL_EXCHANGES, display_exchanges: int = DISPLAY_EXCHANGES) -> None:
         self._lock = threading.Lock()
         self._model_exchanges = model_exchanges
-        self._exchanges: deque[tuple[str, str, list[str]]] = deque(maxlen=display_exchanges)
+        self._exchanges: deque[Exchange] = deque(maxlen=display_exchanges)
+        self._restored: list[Exchange] = []
 
     def add(self, question: str, answer: str, tools: Iterable[str] = ()) -> None:
         with self._lock:
             self._exchanges.append((question, answer, list(tools)))
 
+    def restore(self, exchanges: Iterable[Exchange]) -> None:
+        """Replace the whole conversation by the one of a loaded project (UX-05)."""
+        with self._lock:
+            self._exchanges.clear()
+            self._restored = [(question, answer, list(tools)) for question, answer, tools in exchanges]
+
     def reset(self) -> None:
         with self._lock:
             self._exchanges.clear()
+            self._restored = []
+
+    def _shown(self) -> list[tuple[Exchange, bool]]:
+        """The exchanges on the screen, oldest first, and whether each one comes from a file."""
+        with self._lock:
+            room = (self._exchanges.maxlen or 0) - len(self._exchanges)
+            restored = self._restored[-room:] if room > 0 else []
+            return [*((exchange, True) for exchange in restored), *((exchange, False) for exchange in self._exchanges)]
+
+    def exchanges(self) -> list[Exchange]:
+        """What the screen shows, to be written in a project file (UX-05). Its format only knows the tools of the chat: an
+        exchange with another mark stays out, so that the rest can be exported."""
+        return [exchange for exchange, _restored in self._shown() if set(exchange[2]) <= set(CHAT_TOOL_NAMES)]
 
     def messages_for_model(self) -> list[dict]:
         with self._lock:
@@ -292,12 +319,11 @@ class ChatMemory:
         return messages
 
     def display(self) -> list[dict]:
-        with self._lock:
-            exchanges = list(self._exchanges)
         shown: list[dict] = []
-        for question, answer, tools in exchanges:
-            shown.append({"role": "user", "text": question})
-            shown.append({"role": "assistant", "text": answer, "tools": list(tools)})
+        for (question, answer, tools), restored in self._shown():
+            origin = {"restored": True} if restored else {}   # the model does not know it: the screen can say so (UX-06)
+            shown.append({"role": "user", "text": question, **origin})
+            shown.append({"role": "assistant", "text": answer, "tools": list(tools), **origin})
         return shown
 
 
@@ -320,7 +346,7 @@ class ParamsLLM(LLMProvider):
 
 def chat_params(llm: LLMProvider) -> GenerationParams:
     """Chat settings: ``CHAT_PARAMS``; on Together, max_tokens of the chat role (2048 by default:
-    Qwen4 Max spends max_tokens on its reasoning). The temperature stays ``CHAT_TEMPERATURE``."""
+    a model may spend max_tokens on its reasoning). The temperature stays ``CHAT_TEMPERATURE``."""
     params = getattr(llm, "params", None)
     if getattr(llm, "overrides_spec_max_tokens", False) and isinstance(params, GenerationParams):
         return dataclasses.replace(CHAT_PARAMS, max_tokens=params.max_tokens)
