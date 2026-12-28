@@ -333,11 +333,11 @@ store that forgets. Kubernetes only if a measure asks for it.
 ## Not done yet, in one place
 
 **The roadmap** of the backlog (ticket PRD-05): account balances, invoice-level data, scaling, scanned documents, ontology.
-Its order is to be confirmed by the team.
+Its order is to be confirmed.
 
 | Subject | Where we are | Follow-up |
 |---|---|---|
-| Result of the model benchmark (Q1, Q2) | The tool and the rule exist, the measure does not | Paid run of QUA-07, before the defense if the team decides so |
+| Result of the model benchmark (Q1, Q2) | The tool and the rule exist, the measure does not | A first try for $0.60 at most, then the paid run of QUA-07: three measures per model |
 | Default model and Groq on the current version (Q2, Q3) | DeepSeek measured on 27 December, Groq before the last changes | One real analysis before the defense |
 | Real balance sheet, real director (Q5, Q6, Q34, Q35) | None yet; no time saved is announced | To plan |
 | Voice with the real service (Q8) | Written and tested without it | First trial, then VOI-08 |
