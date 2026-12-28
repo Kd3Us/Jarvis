@@ -70,11 +70,12 @@ describe('the upload screen says what happens to the data', () => {
     expect(link.getAttribute('rel')).toContain('noopener')
   })
 
-  test.each<[Lang, RegExp]>([['fr', /Envoyés à Together AI : .*PDF.*questions.*image/], ['en', /Sent to Together AI: .*PDF.*questions.*image/]])(
-    'in %s: the image attached to a question is among what is sent (REV-02)', async (lang, sentence) => {
+  test.each<[Lang, RegExp]>([['fr', /^Envoyée aussi à Together AI.*question.*photo/], ['en', /^Also sent to Together AI.*question.*photo/]])(
+    'in %s: the photo attached to a question goes to the provider, and has its own line (REV-02)', async (lang, sentence) => {
       const t = open(lang)
       const notice = await screen.findByRole('region', { name: t.privacy.title })
-      await waitFor(() => expect(notice.textContent).toMatch(sentence))
+      await userEvent.setup().click(within(notice).getByText(t.privacy.more))
+      await waitFor(() => expect(within(notice).getAllByRole('listitem').some((line) => sentence.test(line.textContent ?? ''))).toBe(true))
     })
 
   test('the details list what is kept and what is sent', async () => {
