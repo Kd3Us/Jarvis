@@ -148,7 +148,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     field.current?.focus()
   }
 
-  // With an image attached, the question goes with it to another model, which does not know the analysis (D62)
+  // With an image attached, the question goes with it to a separate call, which does not know the analysis (D62)
   async function sendAboutImage(image: AttachedImage) {
     setSending(true)
     setProblem(null)

@@ -1,4 +1,4 @@
-// REV-02: a question about the attached image. Another model answers: it does not know the analysis (D62).
+// REV-02: a question about the attached image. A separate call answers: it does not know the analysis (D62).
 
 import { post } from '../api'
 import type { ChatReply } from '../types'
