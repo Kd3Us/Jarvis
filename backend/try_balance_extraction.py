@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from dotenv import load_dotenv
+from services.output_file import json_file
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_PDF = REPO_ROOT / "data" / "bilan.pdf"
@@ -45,8 +46,13 @@ def differences(result: dict, expected: dict) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Essai de l'extraction d'un bilan PDF avec le vrai modèle.")
     parser.add_argument("pdf", nargs="?", type=Path, default=DEMO_PDF, help="PDF (défaut : data/bilan.pdf)")
-    parser.add_argument("--output", type=Path, help="écrit le JSON CTR-01 dans ce fichier")
+    parser.add_argument("--output", type=Path, help="écrit le JSON CTR-01 dans ce fichier (.json)")
     args = parser.parse_args(argv)
+    if args.output:
+        try:
+            json_file(args.output)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     load_dotenv(REPO_ROOT / ".env")  # before importing config, so the .env settings are used
     import config
