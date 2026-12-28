@@ -4,6 +4,7 @@
 
 import type { ReportKind } from '../report/model.ts'
 import type { TabId } from '../report/tabs.ts'
+import type { ChartId, PartKey, RowKey } from '../report/dashboard.ts'
 import type { FindingType } from '../types.ts'
 import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
 import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
@@ -292,6 +293,7 @@ const fr = {
       bad: 'Ce qui va mal',
       good: 'Ce qui va bien',
       action: 'Quoi faire',
+      dashboard: 'Tableau de bord',
       report: 'Rapport final',
     } as Record<TabId, string>,
     empty: {
@@ -318,6 +320,54 @@ const fr = {
       finding: (id: string) => `Constat ${id}`,
       none: (reason: string) => `Aucune source : ${reason}`,
     },
+  },
+  // UX-02: the dashboard. Its figures are those of the findings: none is estimated here
+  dashboard: {
+    cards: 'Chiffres clés',
+    from: 'D’où vient ce chiffre ?',
+    hidden: (count: number) =>
+      count === 1 ? '1 autre chiffre est dans les onglets précédents.' : `${count} autres chiffres sont dans les onglets précédents.`,
+    chartsTitle: 'En graphiques',
+    charts: {
+      revenue: {
+        title: 'Les ventes, sur deux ans',
+        note: (text, value) => (value > 0 ? `En hausse de ${text} sur un an.` : value < 0 ? `En baisse de ${text} sur un an.` : 'Stables sur un an.'),
+      },
+      margins: {
+        title: 'Ce qui reste des ventes, étape par étape',
+        note: () => 'En part des ventes : 20 % veut dire 20 gardés pour 100 vendus.',
+      },
+      shortTerm: {
+        title: 'À court terme : ce que l’entreprise possède, ce qu’elle doit',
+        note: (text) => `Elle possède ${text} pour 1 qu’elle doit.`,
+      },
+      days: {
+        title: 'Clients, stock et fournisseurs, en jours',
+        note: () => 'Des soldes en fin d’année comptable, pas les délais réels de paiement.',
+      },
+    } as Record<ChartId, { title: string; note: (text: string, value: number) => string }>,
+    rows: {
+      previousYear: 'Année précédente',
+      currentYear: 'Cette année',
+      grossMargin: 'Une fois déduit le coût des marchandises',
+      operatingMargin: 'Une fois déduits tous les frais de l’activité courante',
+      netMargin: 'Au final (bénéfice, ou perte si négatif)',
+      owned: 'Possédé : stocks, factures des clients, banque…',
+      owed: 'Dû à court terme',
+      customers: 'Dû par les clients, en jours de ventes',
+      stocks: 'En stock, en jours d’achats',
+      suppliers: 'Dû aux fournisseurs, en jours d’achats',
+    } as Record<RowKey, string>,
+    parts: {
+      overdraft: 'Banque (découvert)',
+      suppliers: 'Fournisseurs',
+      taxes: 'Impôts et cotisations',
+      other: 'Autres dettes',
+    } as Partial<Record<PartKey, string>>,
+    source: (lines: string) => `Source : ${lines}`,
+    asPrinted: 'Montants tels qu’ils sont écrits dans le bilan (en euros, en milliers d’euros…).',
+    missing: 'Seuls les chiffres donnés par l’analyse sont dessinés : un graphique ou une barre peut manquer.',
+    empty: 'Pas de tableau de bord : aucun chiffre de cette année n’a été calculé par le code. Ceux que citent les constats ne sont pas repris ici.',
   },
   validation: {
     toolLabel: { exporter_rapport: 'Rapport' } as Record<string, string>,
@@ -637,6 +687,7 @@ const en: Dictionary = {
       bad: 'What goes wrong',
       good: 'What goes well',
       action: 'What to do',
+      dashboard: 'Dashboard',
       report: 'Final report',
     } as Record<TabId, string>,
     empty: {
@@ -660,6 +711,52 @@ const en: Dictionary = {
       finding: (id: string) => `Finding ${id}`,
       none: (reason: string) => `No source: ${reason}`,
     },
+  },
+  dashboard: {
+    cards: 'Key figures',
+    from: 'Where does this figure come from?',
+    hidden: (count: number) => (count === 1 ? '1 other figure is in the previous tabs.' : `${count} other figures are in the previous tabs.`),
+    chartsTitle: 'In charts',
+    charts: {
+      revenue: {
+        title: 'Sales, over two years',
+        note: (text, value) => (value > 0 ? `Up ${text} in one year.` : value < 0 ? `Down ${text} in one year.` : 'Stable over one year.'),
+      },
+      margins: {
+        title: 'What is left of the sales, step by step',
+        note: () => 'As a share of sales: 20% means 20 kept for 100 sold.',
+      },
+      shortTerm: {
+        title: 'Short term: what the company owns, what it owes',
+        note: (text) => `It owns ${text} for every 1 it owes.`,
+      },
+      days: {
+        title: 'Customers, stock and suppliers, in days',
+        note: () => 'Balances at the end of the accounting year, not the real payment times.',
+      },
+    },
+    rows: {
+      previousYear: 'Previous year',
+      currentYear: 'This year',
+      grossMargin: 'Once the cost of goods is deducted',
+      operatingMargin: 'Once all the costs of day-to-day business are deducted',
+      netMargin: 'In the end (profit, or loss if negative)',
+      owned: 'Owned: inventory, customer invoices, bank…',
+      owed: 'Owed in the short term',
+      customers: 'Owed by customers, in days of sales',
+      stocks: 'In stock, in days of purchases',
+      suppliers: 'Owed to suppliers, in days of purchases',
+    },
+    parts: {
+      overdraft: 'Bank (overdraft)',
+      suppliers: 'Suppliers',
+      taxes: 'Taxes and social contributions',
+      other: 'Other debts',
+    },
+    source: (lines: string) => `Source: ${lines}`,
+    asPrinted: 'Amounts as written in the balance sheet (in euros, in thousands of euros…).',
+    missing: 'Only the figures given by the analysis are drawn: a chart or a bar may be missing.',
+    empty: 'No dashboard: no figure of this year was computed by the code. Those written in the findings are not repeated here.',
   },
   validation: {
     toolLabel: { exporter_rapport: 'Report' },

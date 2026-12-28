@@ -189,8 +189,9 @@ Notes:
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
   readable title, message and action per error code, partial analysis, refused file), so
   they are seen without scrolling, even at 1280 x 720. Tool errors the agents got past are
-  not alerts. Then the report in four tabs (UX-01, D26): « Ce qui va mal » (open first),
-  « Ce qui va bien », « Quoi faire » and « Rapport final » (the synthesis). Each finding shows
+  not alerts. Then the report in five tabs (UX-01, D26): « Ce qui va mal » (open first),
+  « Ce qui va bien », « Quoi faire », « Tableau de bord » (key figures and charts, UX-02,
+  [D48](docs/decisions/D48-dashboard.md)) and « Rapport final » (the synthesis). Each finding shows
   the essential first, its figure in the margin, its sentence and the « Fictif » badge on
   findings from demo data. « Vérifier ce chiffre » opens the detail: for a figure « Calculé » by the code,
   its formula, the amounts used and their page in the PDF; for the others, the source and the agent. The tabs

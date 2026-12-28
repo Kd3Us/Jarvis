@@ -6,7 +6,7 @@ import type { Dictionary } from '../i18n/dictionary'
 import { useT } from '../i18n/useT'
 import { KIND_TYPE, findingCount } from '../report/model'
 import type { Report } from '../report/model'
-import { TAB_ORDER, tabId } from '../report/tabs'
+import { TAB_ORDER, isKind, tabId } from '../report/tabs'
 import type { TabId } from '../report/tabs'
 import type { AnyResult, FindingType, View } from '../types'
 import { Limits } from './Limits'
@@ -77,7 +77,7 @@ export function ResultsHero({ view, report, onTab }: HeroProps) {
       )}
       {(!error || count > 0) && (
         <ul className="toc" aria-label={t.results.tocLabel}>
-          {TAB_ORDER.map((tab) => tab !== 'report' && (
+          {TAB_ORDER.map((tab) => isKind(tab) && (
             <li key={tab}>
               <button type="button" className={`toc__link toc__link--${KIND_TYPE[tab]}`} onClick={() => open(tab)}>
                 <b>{report.findings[tab].length}</b> {t.report.tab[tab]}

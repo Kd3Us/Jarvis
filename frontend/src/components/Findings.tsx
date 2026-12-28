@@ -14,10 +14,11 @@ import { findGlossaryTerms } from '../report/glossary'
 import { formatFigure } from '../report/format'
 import { KIND_TYPE } from '../report/model'
 import type { ReportFinding, ReportKind } from '../report/model'
+import { findingId } from '../report/tabs'
 import { FindingDetail } from './FindingDetail'
 import { GlossaryRange } from './Glossary'
 
-function FictiveBadge() {
+export function FictiveBadge() {
   const { t } = useT()
   return (
     <span className="badge-fictive" title={t.findings.fictiveTitle}>
@@ -62,7 +63,7 @@ function FindingItem({ finding }: { finding: ReportFinding }) {
   const [open, setOpen] = useState(false)
   const plain = indicatorTexts(finding.indicatorId, lang)
   return (
-    <li className="finding">
+    <li id={findingId(finding.id)} className="finding">
       <div className="finding__figure">
         {figure ? (
           <p className="figure">
