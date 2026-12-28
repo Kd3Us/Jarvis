@@ -8,7 +8,8 @@
 
 Steps: ``pdf_lines`` (text per page, layout mode) -> ``tables`` (headers, rows, ids; ``columns``
 finds which amounts are those of N and of N-1) -> ``metadata`` (unit, currency, dates, SIREN by the code) -> ``llm_mapping`` (one call: line ids
-only, never an amount) -> ``builder`` (values read by the code) -> ``schema`` (validation).
+only, never an amount) -> ``builder`` (values read by the code; ``split_amounts``: never one of the lines of
+an amount printed on several) -> ``schema`` (validation).
 
 Every refusal is an ``ExtractionError`` with a French message, and no document is produced:
 ``ScannedPdfError`` (DAT-10), ``NoStatementTableError``, ``ModelUnavailableError`` (provider

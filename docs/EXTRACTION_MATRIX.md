@@ -103,7 +103,10 @@ not read is in bold.
 
 - **Booklet, 0/2**: tangible assets, reserves, purchases and staff costs are printed as two lines each
   (« Salaires et traitements », « Charges sociales »). Echo reads lines, it does not add them up: the value is
-  ambiguous, so the gross margin, the days of stock and the days of suppliers are not computed.
+  ambiguous, so the gross margin, the days of stock and the days of suppliers are not computed. If the model points at one
+  of the two lines only, the code refuses it for the purchases and the staff costs, whatever the line
+  ([D57](decisions/D57-balance-sheet-layouts.md)); for the two others, which no indicator uses, the printed total does not match
+  and Echo says so, if the other lines of this total are read.
 - **Overdraft, 1/2**: it was zero in 2024, printed as a blank or a dash. Zero or not filled in? The document
   does not say, so the value is missing (CTR-01, rule 1).
 - **Closing date of N-1, 0/1**: the booklet prints it only as the title of a column. No indicator uses it.
@@ -117,6 +120,9 @@ answer is asked again once).
 .\.venv\Scripts\python.exe jarvis_tests\extraction_matrix.py --model --write
 ```
 
+One thing is known. On 2026-12-28 the real model pointed at only one of the two lines of purchases of the booklet, 4 times out of
+4, and the gross margin was 19.44 % instead of 20 %. The code now refuses such a line, so no margin is given.
+
 The difference with the tables above is the share of the model: a line taken for another is counted « wrong »,
 with how many of those the consistency checks (DAT-02) stop.
 
@@ -129,15 +135,16 @@ Not measured yet.
 
 ## What is still not read
 
-Each line has a test in `jarvis_tests/test_layout_variants.py`, on a small imitation: no real tax return and no
-real accounts were tried, none may be stored in this public repository.
+Each line has a test in `jarvis_tests/test_layout_variants.py` or `jarvis_tests/test_split_amounts.py`, on a small imitation: no
+real tax return and no real accounts were tried, none may be stored in this public repository.
 
 | Document | What Echo does |
 | --- | --- |
 | Only one year is filled in, with short titles on the left and numbers on the right (first year of a company, in a spreadsheet) | Ambiguous: the amounts could be those of either year |
 | Tax return (« liasse fiscale », forms 2050 to 2053): a letter code stands before each amount | No line is recognised. If there is no other table, Echo says so and gives no indicator |
 | Simplified tax return (form 2033): a box number stands before each amount | Every line is ambiguous: no indicator |
-| An amount printed as two lines | Ambiguous, see the booklet above |
+| An amount printed on several lines | Ambiguous, see the booklet above. A line that prints their sum is read (« Coût d'achat des marchandises vendues ») |
+| Purchases in one line, with another line of purchases or a « Variation de stock » that does not add up to it | Ambiguous, even if the first line is right: the document does not say it clearly enough |
 | Titles of the columns printed on the first page of a table only | The lines of the next pages are ambiguous |
 | Two tables side by side without a title above the labels of the second one (« PASSIF ») | Not read, or ambiguous |
 | A label printed on two lines | The amount is read; its source shows only the part of the label beside the amounts |
@@ -174,7 +181,16 @@ The tables still read wrongly have one of these:
 - the number of a note against the amounts, in a column without a title: « 87 220 000 » is note 8 and 7 220 000 €;
 - lines drawn at once (cairo).
 
-Also possible, not changed by this ticket: a second table on the same page whose only title is « 31/12/2024 » (2024 is then the
+Also possible, when the total of the charges cannot show it, because it is not printed or because another charge is not read either:
+
+- one line of a split amount whose words are not the usual ones (« Marchandises » and « (Dé)stockage »), or are printed without any
+  space;
+- the goods only, or the materials only, in a table of intermediate results printed without its income statement, for a company
+  that sells goods and also makes products: a margin stands between « Coût d'achat des marchandises vendues » and « Achats
+  consommés de matières premières »;
+- in thousands of euros, a line of purchases that is by chance the sum of the next ones, both years: it is taken for their total.
+
+Not changed by this ticket: a second table on the same page whose only title is « 31/12/2024 » (2024 is then the
 most recent year of this table, so it is taken for N), or a table without titles under another one (it takes the titles above it).
 The consistency checks (DAT-02) and the page shown with each figure are what remains against these.
 
