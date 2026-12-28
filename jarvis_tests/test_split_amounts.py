@@ -22,7 +22,15 @@ from extraction.builder import build_document, line_items
 from extraction.llm_mapping import Mapping
 from extraction.metadata import read_metadata
 from extraction.pdf_lines import read_lines
-from extraction.split_amounts import BOUGHT, CHANGE, SOCIAL, STOCK, WAGES, kind_of
+from extraction.split_amounts import (
+    BOUGHT,
+    CHANGE,
+    OTHER,
+    SOCIAL,
+    STOCK,
+    WAGES,
+    kind_of,
+)
 from extraction.tables import parse_layout
 from extraction.validation import ERROR, validate
 from indicators import compute_all
@@ -147,49 +155,74 @@ WORDS = [
     (PURCHASES, BOUGHT, [
         "Achats", "Achat de marchandises", "ACHATS MARCH.", "Achats de matières et fournitures", "Achats appro. et transports",
         "Achats d'approvisionnements et petit matériel", "Achats (variation de stock comprise)", "Total des achats",
-        "Coût d'achat des marchandises vendues", "601000 Matières premières", "602100 Emballages", "607 Marchandises",
+        "Achats fournisseurs France", "Achats marchandises TVA 20 %", "Achats de stocks", "Achats et variation", "Ach\u00adats",
+        "Coût d'achat des marchandises vendues", "Coût des marchandises vendues", "Coûts des marchandises revendues", "Coûts matières",
+        "Matières consommées", "Approvisionnements consommés", "Consommations de matières", "Conso. matières",
+        "Marchandises consommées, variation de stock comprise", "601000 Matières premières", "602100 Emballages", "607 Marchandises",
         "608000 Frais accessoires", "609700 Rabais obtenus", "210 Achats de marchandises"]),
+    (PURCHASES, OTHER, [
+        "Achats de fournitures", "Achats de sous-traitance", "Achats d'études", "Achats de prestations", "Achats de services",
+        "Achats de transports", "Achats de matériel", "Achats d'outillage", "Achats d'équipements", "Achats de travaux", "Achats d'énergie",
+        "Achats d'électricité", "Achats d'eau", "Achats de gaz", "Achats de carburant", "Achats de logiciels", "Achats de licences",
+        "Achats de publicité", "Achats d'espaces publicitaires"]),
     (PURCHASES, CHANGE, [
         "Variation de stock", "Variat. stocks", "Var. stk", "Vrt. stocks", "Solde des stocks",
         "Prélèvement sur stock", "Mouvement de stock", "Mvts de stocks", "Augmentation des stocks",
         "Diminution des stocks", "Hausse des stocks", "Baisse des stocks", "Évolution des stocks", "Différence de stock",
         "Écart d'inventaire", "Ajustement de stock", "Régularisation de stock", "Changement de stock", "Effet stock", "Delta stock",
         "Incidence des stocks", "Entrées en stock", "Sorties de stock", "Déstockage", "Stock initial - stock final",
-        "Stock final - stock initial", "Variation des marchandises", "Var. march.", "+/- Stock", "-/+ marchandises", "± Stocks",
-        "Variation de stock de produits alimentaires", "Variation des stocks et en-cours", "Variation de stock, provisions comprises",
+        "Stock final - stock initial", "Variation des marchandises", "Var. march.", "+/- Stock", "+/− Stock", "+/– Stock", "-/+ marchandises",
+        "−/+ Stock", "–/+ Stock", "± Stocks", "Variation de stock de produits alimentaires", "Variation des stocks et en-cours",
+        "Variation des stocks et encours", "Variation de stock (marchandises, en-cours)", "Variation de stock, provisions comprises",
+        "Variation de stock des points de vente", "Variation de stock d'achats", "Variation de stock de matières consommées",
         "603700 Marchandises", "220 Variation de stock"]),
-    (PURCHASES, STOCK, ["Stocks", "Stock initial", "Stck final", "Stk N-1", "Stock au 31/12/2025", "Inventaire au 30/06"]),
+    (PURCHASES, STOCK, ["Stocks", "Consommation de stock", "Stock initial", "Stck final", "Stk N-1", "Stock au 31/12/2025", "Inventaire au 30/06"]),
     (PURCHASES, None, [
         "Autres achats", "Aut. achats", "Autres achats et charges externes", "Achats et ch. ext.", "Achats externes", "Achats non stockés",
-        "Achats de fournitures", "Achats de sous-traitance", "Achats d'études", "Achats de prestations", "Achats de services",
-        "Transports sur achats", "Achats de matériel", "Achats d'outillage", "Achats d'équipements", "Achats de travaux",
-        "Achats d'énergie", "Achats d'électricité", "Achats d'eau", "Achats de gaz", "Achats de carburant", "Escomptes sur achats",
         "604000 Achats de prestations", "606100 Électricité", "713500 Variation des stocks", "dont achats importés", "y compris achats",
-        "Variation des achats de marchandises", "Évolution des achats", "Dettes sur achats", "Fournisseurs d'achats", "TVA sur achats",
-        "Achats TTC", "Achats d'immobilisations", "Achats à payer", "Prix d'achat", "Nombre d'achats", "Budget d'achats",
-        "Marge sur achats", "Achats / CA", "Poids des achats", "Part des achats", "Ratio d'achats", "Taux d'achat", "Délai d'achat",
-        "Achats par jour", "Achats par mois", "Achats mensuels", "Achats moyens",
-        "Variation de stock de produits finis", "Variation des stocks de produits intermédiaires", "Production stockée (variation de stock)",
-        "Évolution des ventes de marchandises", "Variation des dépréciations de stocks", "Reprises sur stocks", "Provisions pour stocks",
-        "Variation de semi-produits en stock (produits semi-finis)", "Frais de stockage", "Marchandises", "Variation des créances"]),
+        "Variation des achats de marchandises", "Évolution des achats", "Achats d'immobilisations", "Achats d'actions propres",
+        "Achats de titres de participation", "Achats de valeurs mobilières", "Achats de placements",
+        # a debt, a tax, another charge
+        "Dettes sur achats", "Créances sur achats", "Avances sur achats", "Acomptes sur achats", "Fournisseurs d'achats", "TVA sur achats",
+        "Taxes sur achats", "Impôts sur achats", "Provisions pour stocks", "Dépréciation des stocks", "Variation des dépréciations de stocks",
+        "Reprises sur stocks", "Transfert de stocks", "Remboursement d'achats", "Organisme d'achats", "Honoraires d'achat",
+        "Cotisation centrale d'achats", "Groupement d'achats", "Transports sur achats", "Escomptes sur achats", "Achats à payer",
+        "Achats TTC", "Évolution des ventes de marchandises",
+        # a ratio, a result
+        "Prix d'achat", "Marchandises, prix d'achat", "Nombre d'achats", "Budget d'achats", "Achats prévus au budget", "Achats / CA", "Poids des achats",
+        "Part des achats", "Part du stock", "Ratio d'achats", "Taux d'achat", "Délai d'achat", "Rotation des stocks", "Stocks en jours d'achats",
+        "Achats par jour", "Achats par mois", "Achats mensuels", "Consommation mensuelle de matières", "Achats moyens", "Quantité moyenne en stock",
+        "Marge sur achats", "Marge brute après variation de stock", "Résultat avant variation de stock", "Rés. avant variation de stock",
+        "Bénéfice avant variation de stock", "Excédent avant variation de stock", "EBE avant variation de stock",
+        "EBITDA avant variation de stock", "Valeur ajoutée avant variation de stock", "II - Résultat avant variation de stock",
+        # the stock of what a company makes
+        "Variation de stock de produits finis", "Variation des stocks de produits intermédiaires", "Variation stock prod. finis",
+        "Variation de semi-produits en stock (produits semi-finis)", "Variation des stocks PF", "Production stockée (variation de stock)",
+        "Variation de stock, travaux", "Variation des stocks d'en-cours", "Variation des stocks d'encours",
+        "Frais de stockage", "Marchandises", "Variation des créances"]),
     (STAFF, WAGES, ["Salaires et traitements", "Salaire du gérant", "Sal.", "Rémunération du personnel", "Appointements",
                     "Salaires et charges sociales", "641100 Personnel", "644000 Exploitant"]),
-    (STAFF, SOCIAL, ["Charges sociales", "Ch. soc.", "Cotisations sociales", "Cot. sociales", "Charges patronales", "Cotisations de retraite",
-                     "Cotisations aux mutuelles", "Cotisations de prévoyance", "URSSAF", "645000 Caisses", "646000 Exploitant",
+    (STAFF, SOCIAL, ["Charges sociales", "Ch. soc.", "Charg. sociales", "Chges sociales", "Cotisations sociales", "Cot. sociales",
+                     "Cotis. sociales", "Cotisations aux organismes sociaux", "Charges patronales", "Charges salariales",
+                     "Cotisations de retraite", "Cotisations aux mutuelles", "Cotisations de prévoyance", "URSSAF", "Sécurité sociale",
+                     "Charges sociales part patronale", "Part patronale des charges sociales", "Charges sociales et taxes sur salaires",
+                     "Charges sociales (y compris provisions congés payés)", "645000 Caisses", "646000 Exploitant",
                      "647500 Médecine du travail", "648000 Autres"]),
     (STAFF, None, ["Charges de personnel", "Taxe sur les salaires", "Impôts sur rémunérations", "Dettes sociales et salaires", "Salaires à payer",
                    "Charges sociales dues", "Organismes de charges sociales", "Provision pour charges sociales", "Charges externes",
                    "Rémunérations d'intermédiaires", "Honoraires et rémunérations", "Cap. soc.", "622600 Rémunérations", "dont salaires",
                    "Transfert de charges sociales", "Remboursement de charges sociales", "Nombre de salaires", "Budget salaires",
                    "Salaires / CA", "Poids des salaires", "Part des salaires", "Ratio salaires", "Taux de charges sociales",
-                   "Salaires par mois", "Salaire mensuel", "Rémunération mensuelle", "Salaire moyen", "Rémunération moyenne"]),
+                   "Salaires par mois", "Salaire mensuel", "Rémunération mensuelle", "Salaire moyen", "Rémunération moyenne",
+                   "Rémunération des comptes courants"]),
 ]
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(("path", "kind", "labels"), WORDS)
 def test_the_words_that_say_what_a_line_is(path, kind, labels):
-    labels = [*labels, *(re.sub(r"\b(?!mois|sous|[Pp]oids|compris)(\w+)s\b", r"\1", label) for label in labels)]    # in the singular too
+    in_the_singular = [re.sub(r"\b(?!mois|sous|[Pp]oids|compris|cours|encours|[RC]\w+s\.)(\w+)s\b", r"\1", label) for label in labels]
+    labels = [*labels, *in_the_singular]
     assert {label: kind_of(path, label) for label in labels} == dict.fromkeys(labels, kind)
 
 
@@ -278,9 +311,11 @@ def test_purchases_under_another_name_beside_a_variation_of_stock(bought):
 @pytest.mark.integration
 @pytest.mark.parametrize("stock", ["Variation de stock", "Stock initial", "Stock final"])
 def test_a_line_of_stock_is_never_the_purchases_even_alone(stock):
-    found = item([BEFORE, (stock, "40 000", "20 000")], stock)
-    assert amounts(found) == (None, None)
-    assert found["n"]["reason"] == f"« {stock} » n'est qu'une partie de ce montant."
+    lines = [BEFORE, (stock, "40 000", "20 000")]
+    for given in (lines, [*lines, ("Variation de stock de matières", "5 000", "2 000")]):
+        found = item(given, stock)
+        assert amounts(found) == (None, None)
+        assert found["n"]["reason"] == f"« {stock} » n'est qu'une partie de ce montant."
 
 
 @pytest.mark.integration
@@ -373,6 +408,8 @@ def test_a_part_is_not_taken_for_the_sum_because_the_other_one_is_small():
     lines = [("Achats", "58", "45"), ("Var. stock", "-1", "0"), ("Coût des ventes", "57", "45")]     # thousands of euros
     assert amounts(item(lines, "Achats")) == (None, 45)
     assert amounts(item(lines, "Coût des ventes")) == (57, 45)
+    lines = [("Achats", "80", "60"), ("Variation de stock", "40", "30")]
+    assert amounts(item(lines, "Variation de stock")) == (None, None)
     lines = [("Achats bruts", "58", "45"), ("Rabais sur achats", "-1", "0"), ("Coût des ventes", "57", "45")]
     assert amounts(item(lines, "Achats bruts")) == (None, 45)
 
@@ -547,7 +584,10 @@ def test_the_number_of_a_note_is_not_an_amount():
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("cells", [("-40 000 (1)", "20 000 (1)"), ("40,000", "20,000"), ("-40 k€", "20 k€")])
+@pytest.mark.parametrize("cells", [
+    ("-40 000 (1)", "20 000 (1)"), ("40,000", "20,000"), ("-40 k€", "20 k€"), ("40,000 EUR", "20,000 EUR"), ("40,000 euros", "20,000 euros"),
+    ("40,000 k€", "20,000 k€"),
+])
 def test_an_amount_that_cannot_be_read_is_still_a_part(cells):
     lines = [BEFORE, ("Achats de marchandises", "5 800 000", "4 480 000"), ("Variation de stock", *cells), AFTER]
     for cost in (("5 760 000", "4 500 000"), ("5 800 000", "4 480 000")):
@@ -604,7 +644,7 @@ def test_two_places_only_when_a_result_stands_right_between_them():
                  ("Total des achats consommés", "1 500 000", "1 350 000")]
     lines = [*goods, *others(6), *materials]      # the result is above, between two lines close to each other
     assert amounts(item(lines, "Total des achats consommés")) == (1_500_000, 1_350_000)
-    unreadable = ("Résultat du mois", "voir note 5", "")
+    unreadable = ("Résultat du mois", "40,000", "30,000")
     lines = [("Achats", "5 800 000", "4 480 000"), *others(3), unreadable, *others(3), ("Variation de stock", "-40 000", "20 000")]
     assert amounts(item(lines, "Achats")) == (None, None)
 
@@ -702,6 +742,118 @@ def test_labels_in_small_letters_are_not_the_end_of_the_line_above():
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(("sign", "label"), [
+    ("+/-", "Variation de stock"), ("•", "Variation de stock"), ("-", "Variation de stock"), ("b)", "Variation de stock"),
+    ("6037", "Variation de stock"), ("Variation", "de stock 2025"),
+])
+def test_a_label_cut_in_two_by_the_page(sign, label):
+    """« +/- » or the number of the account in a column of its own: the line has two texts, so the tables do not read it."""
+    def read(change):
+        table = Table("", (("", "", "N", "N-1"),), (200, 430, 540), (
+            Line("Chiffre d'affaires net", ("", "7 200 000", "6 000 000")), Line("Achats de marchandises", ("", "5 800 000", "4 480 000")),
+            Line(sign, (label, *change)), Line("(hors taxes) Loyers", ("", "90 000", "80 000"))))
+        layout = parse_layout(read_lines(draw(Layout("test", INTRO, ((table,),), {}))))
+        assert not {sign, label} & {row.label for row in layout.rows.values()} and layout.rows["L2"].label == "Achats de marchandises"
+        sheet, _notes = build_document(layout, read_metadata(layout), Mapping(lines={PURCHASES: "L2"}), "test.pdf")
+        return [value_of(sheet, PURCHASES, period)["value"] for period in PERIODS]
+    assert read(("-40 000", "20 000")) == [None, None]
+    assert read(("-", "-")) == [5_800_000, 4_480_000]       # nothing to add
+
+
+@pytest.mark.integration
+def test_goods_and_materials_under_a_heading():
+    lines = [BEFORE, ("Achats", "", ""), ("Marchandises", "5 800 000", "4 480 000"), ("Matières premières", "900 000", "800 000"),
+             ("Variation de stocks", "", ""), ("Marchandises", "-40 000", "20 000"), ("Matières premières", "10 000", "-5 000"), AFTER]
+    for chosen in ("Marchandises", "Matières premières"):       # the last ones of these names, then the first ones
+        assert amounts(item(lines, chosen)) == amounts(item([*lines[:4], AFTER], chosen)) == (None, None)
+    assert amounts(item([*lines[:3], *lines[4:6], AFTER], "Marchandises")) == (None, None)
+    assert amounts(item([*lines[:3], ("Transports de marchandises", "90 000", "80 000")], "Marchandises")) == (5_800_000, 4_480_000)
+    cost = [*lines[:3], ("Marchandises, variation de stock", "40 000", "-20 000"), ("Coût des ventes", "5 760 000", "4 500 000")]
+    assert amounts(item(cost, "Coût des ventes")) == (5_760_000, 4_500_000)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("text", [
+    "Stocks", "Stocks et en-cours", "Les marchandises sont évaluées au coût d'achat", "au coût d'achat", "Achats", "I - Achats :",
+    "Achats de l'exercice et des deux exercices précédents, en euros", "Achats de l'année 2025", "Variation de stock",
+])
+def test_goods_in_another_table(text):
+    """The stocks of a balance sheet, or of a note: a sentence that speaks of purchases is not a heading."""
+    stocks = [(text, "", ""), ("Marchandises", "180 000", "150 000"), ("Matières premières", "120 000", "110 000")]
+    lines = [BEFORE, ("Achats consommés", "5 760 000", "4 500 000"), AFTER, *stocks]
+    heading = text in ("Achats", "I - Achats :", "Achats de l'année 2025", "Variation de stock")
+    assert amounts(item(lines, "Achats consommés")) == ((None, None) if heading else (5_760_000, 4_500_000))
+
+
+@pytest.mark.integration
+def test_services_are_the_purchases_of_a_company_that_prints_no_others():
+    lines = [BEFORE, ("Achats de matériel", "3 000 000", "2 500 000"), ("Achats de fournitures", "2 760 000", "2 000 000"), AFTER]
+    for chosen in ("Achats de matériel", "Achats de fournitures"):
+        assert amounts(item(lines, chosen)) == (None, None)
+        assert amounts(item([*lines, ("Achats de marchandises", "900 000", "800 000")], "Achats de marchandises")) == (900_000, 800_000)
+
+
+@pytest.mark.integration
+def test_the_same_amount_under_two_names():
+    lines = [BEFORE, ("Achats", "5 760 000", "4 500 000"), ("Coût des marchandises vendues", "5 760 000", "4 500 000")]
+    for chosen in ("Achats", "Coût des marchandises vendues"):
+        assert amounts(item(lines, chosen)) == (5_760_000, 4_500_000)
+        assert amounts(item([(label, now, "") for label, now, _before in lines], chosen)) == (5_760_000, None)
+
+
+@pytest.mark.integration
+def test_a_total_may_be_rounded_and_another_line_may_not():
+    lines = [("Achats France", "3 000", "2 500"), ("Achats Union européenne", "2 760", "2 000"), ("Total des achats", "5 761", "4 501")]
+    assert amounts(item(lines, "Total des achats")) == (5_761, 4_501)
+    assert amounts(item([*lines[:2], ("Total des achats", "5 762", "4 502")], "Total des achats")) == (None, None)
+    assert amounts(item([*lines[:2], ("Achats Asie", "5 761", "4 501")], "Achats Asie")) == (None, None)
+    cents = [("Achats France", "3 000,40", "2 500,40"), ("Achats Union européenne", "2 760", "2 000"), ("Achats Asie", "5 760", "4 500")]
+    assert amounts(item(cents, "Achats Asie")) == (None, None)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(("label", "accepted"), [
+    ("Achats et variation de stocks", True), ("Achats (variation de stock comprise)", True), ("Achats nets de variation", True),
+    ("Achats hors variation de stock", False), ("Achats avant variation de stock", False), ("Achats sans la variation de stock", False),
+    ("Achats bruts de la variation de stock", False), ("Achats", False),
+])
+def test_a_label_that_counts_the_variation_of_stock(label, accepted):
+    """One line in the income statement, its detail in a note."""
+    whole, detail = (label, "5 760 000", "4 500 000"), SPLIT[1:]
+    for pages in ([[BEFORE, whole, AFTER], detail], [detail, [BEFORE, whole, AFTER]]):
+        assert amounts(item(None, label, pages=pages)) == ((5_760_000, 4_500_000) if accepted else (None, None))
+
+
+CASH_FLOW = [("Résultat net", "31 500", "189 000"), ("Dotations aux amortissements", "65 000", "60 000"), ("Variation des stocks", "-40 000", "20 000"),
+             ("Variation des créances clients", "-90 000", "-50 000"), ("Variation des dettes", "30 000", "10 000"),
+             ("Acquisitions d'immobilisations", "-80 000", "-60 000"), ("Emprunts souscrits", "100 000", "50 000")]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("turnover", [
+    "Chiffre d'affaires net", "Chiffres d'affaires nets", "Montant net du chiffre d'affaires", "CA", "Ventes de marchandises", "Vente de biens",
+    "Production vendue", "Recettes", "Recette de la boutique",
+])
+@pytest.mark.parametrize("above", [
+    CASH_FLOW, CASH_FLOW[2:3], [("Stocks de matières premières", "120 000", "110 000"), ("Stocks de marchandises", "180 000", "150 000")],
+])
+def test_the_stocks_above_the_turnover_are_the_ones_of_another_table(above, turnover):
+    statement = [(turnover, "7 200 000", "6 000 000"), ("Achats consommés", "5 760 000", "4 500 000"), AFTER]
+    assert amounts(item(None, "Achats consommés", pages=[above, statement])) == (5_760_000, 4_500_000)
+    split = [statement[0], *SPLIT[1:], AFTER]
+    assert amounts(item(None, "Achats de marchandises", pages=[above, split])) == (None, None)
+
+
+@pytest.mark.integration
+def test_the_purchases_of_two_activities_are_two_parts():
+    """Each activity begins with its sales: they do not separate purchases from other purchases."""
+    lines = [("Ventes boutique", "4 000 000", "3 500 000"), ("Achats boutique", "3 000 000", "2 500 000"), *others(6),
+             ("Ventes en ligne", "3 200 000", "2 500 000"), ("Achats en ligne", "2 760 000", "2 000 000")]
+    for chosen in ("Achats boutique", "Achats en ligne"):
+        assert amounts(item(lines, chosen)) == (None, None)
+
+
+@pytest.mark.integration
 def test_the_variation_of_stock_of_a_cash_flow_table_is_another_matter():
     lines = [BEFORE, ("Achats consommés", "5 760 000", "4 500 000"), AFTER, ("Impôts et taxes", "50 000", "45 000"),
              ("Charges de personnel", "880 000", "820 000"), ("Résultat net", "31 500", "189 000"),
@@ -793,3 +945,18 @@ def test_a_heading_that_prints_the_sum_of_the_staff_costs_is_accepted(whole):
     assert amounts(item(lines, whole, STAFF)) == (880_000, 820_000)
     for chosen in ("Salaires", "Charges sociales"):
         assert amounts(item(lines, chosen, STAFF)) == (None, None), chosen
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("whole", ["Total charges de personnel", "Frais de personnel", "Coût du personnel", "Dépenses de personnel"])
+def test_the_name_of_the_staff_costs_may_count_other_lines(whole):
+    parts = [("Salaires", "-650 000", "605 000"), ("Charges sociales", "-230 000", "215 000"), ("Participation des salariés", "-20 000", "9 000")]
+    assert amounts(item([BEFORE, *parts, (whole, "-900 000", "829 000")], whole, STAFF)) == (-900_000, 829_000)
+    assert amounts(item([BEFORE, *parts, (whole, "-300 000", "250 000")], whole, STAFF)) == (None, None)      # of one shop only
+    assert amounts(item([BEFORE, *parts, ("Impôts et taxes", "-900 000", "829 000")], "Impôts et taxes", STAFF)) == (None, None)
+    for part in parts[:2]:      # « Charges de personnel » may be the wages alone
+        assert amounts(item([BEFORE, part, (whole, "-900 000", "829 000")], whole, STAFF)) == (None, None)
+    wages = [parts[0], ("Rémunération du gérant", "-90 000", "80 000"), (whole, "-900 000", "829 000")]
+    assert amounts(item([BEFORE, *wages], whole, STAFF)) == (-900_000, 829_000)
+    services = [BEFORE, ("Achats France", "12 000", "9 000"), ("Achats Europe", "1 000", "500"), (whole, "880 000", "820 000")]
+    assert amounts(item(services, whole)) == (None, None)       # given for the purchases
