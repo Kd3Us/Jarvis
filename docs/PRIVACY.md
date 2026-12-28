@@ -23,6 +23,7 @@ the button that sends the document (`GET /api/privacy`).
 | A SIREN lookup: number, activity code, legal form, headcount, region (no name) | Memory of the API | 24 hours after the lookup |
 | Temporary files | Folder of the system. Echo writes none today | Deleted after use; one left by a crash, after 24 hours |
 | Logs | Console | Durations, sizes, model names and error codes only: no text, no question, no figure of the company |
+| An image attached to a question (ticket REV-02) | Memory of the tab of the browser. The API never keeps it | Until the user removes it, « Nouvelle conversation », another analysis, the same hour, or the tab is closed or loaded again. What Echo read in it stays with the chat |
 | The language of the screen | Browser (`localStorage`) | Until the user clears it |
 | The report and the saved analysis | Where the user downloads them | They belong to the user: Echo keeps no copy |
 
@@ -34,6 +35,7 @@ result is deleted as soon as it is ready. The sector figures are public and are 
 | To | What | When |
 |---|---|---|
 | The provider of the text models: Together AI, or Groq with `LLM_PROVIDER=groq` | The text and the name of the PDF, the findings and figures, the questions and the last 3 exchanges of the chat | During the analysis, and for each question |
+| The same provider, for an image (ticket REV-02) | The image, drawn again and made smaller by the browser (its hidden place and date do not leave), and the last 3 questions about images with their answers | With each question, while it is attached |
 | Together AI, for the voice (tickets VOI-01 to VOI-05) | The recording, or the text to read aloud | When the user dictates or listens to an answer |
 | recherche-entreprises.api.gouv.fr (public service) | The SIREN or SIRET typed by the user, or the SIREN read in the PDF | With the « Rechercher » button; also during the analysis, unless a NAF code is typed or the PDF says that the company is fictitious |
 | data.economie.gouv.fr (public service) | The activity class (4 digits) | For the comparison with the sector |

@@ -154,7 +154,7 @@ const fr = {
     points: (hours: string, service: string, voice: string) => [
       `Gardés dans la mémoire de cet ordinateur : le PDF et son texte, l’analyse et la discussion. Effacés au bout de ${hours}, `
         + 'à la prochaine analyse ou à l’arrêt d’Echo.',
-      `Envoyés à ${service} : le texte et le nom du PDF, les chiffres calculés et vos questions.`,
+      `Envoyés à ${service} : le texte et le nom du PDF, les chiffres calculés, vos questions et l’image que vous y joignez.`,
       `Envoyés à ${voice} si vous utilisez la voix : votre enregistrement, et les réponses à lire.`,
       'Envoyés à deux services publics (recherche-entreprises.api.gouv.fr, data.economie.gouv.fr) : le numéro SIREN, saisi '
         + 'ou lu dans le PDF, et le code d’activité, pour comparer au secteur.',
@@ -532,7 +532,7 @@ const en: Dictionary = {
     points: (hours: string, service: string, voice: string) => [
       `Kept in the memory of this computer: the PDF and its text, the analysis and the conversation. Deleted after ${hours}, `
         + 'at the next analysis, or when Echo stops.',
-      `Sent to ${service}: the text and the name of the PDF, the computed figures and your questions.`,
+      `Sent to ${service}: the text and the name of the PDF, the computed figures, your questions and any image you attach to them.`,
       `Sent to ${voice} if you use the voice: your recording, and the answers to read aloud.`,
       'Sent to two French public services (recherche-entreprises.api.gouv.fr, data.economie.gouv.fr): the SIREN number, '
         + 'typed or read in the PDF, and the activity code, to compare with the sector.',
