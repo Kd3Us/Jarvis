@@ -70,9 +70,11 @@ interface Props {
   onBusy: (busy: boolean) => void
   open: boolean
   onOpenChange: (open: boolean) => void
+  // Suggested before the first question (UX-07, report/questions.ts): they come from the findings on the screen
+  questions: string[]
 }
 
-export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
+export function Chat({ disabled, onBusy, open, onOpenChange, questions }: Props) {
   const { t } = useT()
   const [state, setState] = useState<ChatState | null>(null)
   const [draft, setDraft] = useState('')
@@ -253,11 +255,11 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 <p className="chat-panel__note small">{t.chat.noPdfText}</p>
               )}
 
-              {state.messages.length === 0 && (
+              {state.messages.length === 0 && questions.length > 0 && (
                 <div className="chat-suggest">
                   <p className="small muted">{t.chat.suggested}</p>
                   <ul>
-                    {t.chat.suggestions.map((text) => (
+                    {questions.map((text) => (
                       <li key={text}>
                         <button type="button" className="chat-suggest__item" disabled={disabled || sending}
                           onClick={() => {

@@ -42,8 +42,11 @@ The day before:
 - [ ] The NAF code to type is known: `46.39B` (commerce de gros alimentaire non spécialisé), in the
       field « Code NAF (format 00.00A) » under the upload zone. Leave « SIREN ou SIRET » empty.
 - [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
-- [ ] The chat question of the script is the first suggestion of the panel: « Quel est le
-      point le plus préoccupant, et d'où vient son chiffre ? » (nothing to paste).
+- [ ] The chat question of the script is the first suggestion of the panel: « Mes ventes
+      augmentent de 20 %, mais ma marge va mal : pourquoi ? » (nothing to paste). The suggestions
+      come from the findings (UX-07): this one needs the sales in « Ce qui va bien » and the margins
+      in « Ce qui va mal ». The prompt asks for it and the code adds a forgotten indicator (D36), but it
+      does not correct a side chosen by the model: check it on the backup analysis.
 - [ ] Browser zoom set for the projector. Notifications off.
 
 ## 2. Script
@@ -108,8 +111,9 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
 
 ### 2.2 The chat sequence
 
-- The suggested question is answered from the report alone, without a tool: it is the
-  cheapest in tokens. Do not ask to reread the PDF or to search the notes during the demo.
+- The suggested question can be answered from the report alone, without a tool: it is the
+  cheapest in tokens. To try once with the real model before the defense. Do not ask to reread
+  the PDF or to search the notes during the demo.
 - Clicking a suggestion fills the field without sending: Enter sends.
 - The panel floats above the button (it takes the whole width only below 600 px). Close it
   (✕ button or Escape) to see the whole note again: the conversation is kept.

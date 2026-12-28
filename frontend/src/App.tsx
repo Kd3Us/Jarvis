@@ -12,6 +12,7 @@ import { Toolbar } from './components/Toolbar'
 import { Validation } from './components/Validation'
 import { loadFixtureView } from './dev/fixture'
 import { toReport } from './report/model'
+import { questionText, suggestedQuestions } from './report/questions'
 import { DEFAULT_TAB } from './report/tabs'
 import type { TabId } from './report/tabs'
 import type { View } from './types'
@@ -37,7 +38,7 @@ function timeNow(locale: string): string {
 }
 
 export default function App() {
-  const { t } = useT()
+  const { t, lang } = useT()
   const [view, setView] = useState<View | null>(null)
   const [file, setFile] = useState<File | null>(null)
   // BEN-01: optional SIREN / SIRET and NAF code of the upload screen
@@ -316,7 +317,8 @@ export default function App() {
       {/* No chat on the development fixture: there is no analysis on the server to talk about */}
       {view !== null && !home && !fixtureMode && (
         <Chat key={hasChat ? `pret-${chatKey}` : 'attente'} disabled={running || busy} onBusy={setChatBusy}
-          open={chatOpen} onOpenChange={setChatOpen} />
+          open={chatOpen} onOpenChange={setChatOpen}
+          questions={report ? suggestedQuestions(report).map((question) => questionText(question, t, lang)) : []} />
       )}
       <p className="visually-hidden" aria-live="polite">
         {announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone : ''}

@@ -216,6 +216,9 @@ draft and a pending question; an answer that arrives while it is closed is signa
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished
 analysis ») and docs/DECISIONS.md (D14).
 
+- Before the first question, up to three are suggested. They come from the findings of the
+  analysis on the screen, by rules and without a model call
+  ([D53](docs/decisions/D53-suggested-questions.md)). A click fills the field, Enter sends.
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
   run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
   or change a finding, approve, reject or export: human approval stays a click.

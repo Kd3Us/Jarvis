@@ -7,6 +7,7 @@ import type { TabId } from '../report/tabs.ts'
 import type { FindingType } from '../types.ts'
 import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
 import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
+import type { IndicatorId } from './indicators.ts'
 
 export type Lang = 'fr' | 'en'
 
@@ -357,11 +358,6 @@ const fr = {
       calculer: 'calculer',
       rechercher_rag: 'recherche interne (données fictives)',
     } as Record<string, string>,
-    suggestions: [
-      'Quel est le point le plus préoccupant, et d’où vient son chiffre ?',
-      'Que dois-je faire en premier pour redresser ma trésorerie ?',
-      'Comment me situe-je par rapport aux entreprises de mon secteur ?',
-    ],
     thinking: 'Echo réfléchit…',
     ready: 'Réponse prête',
     notHandled: 'Question non traitée',
@@ -409,6 +405,40 @@ const fr = {
     noParameters: 'aucun paramètre',
     // French: 0 and 1 are singular
     isPlural: (count: number) => count > 1,
+  },
+  // UX-07: the questions suggested in the chat (report/questions.ts), in the words of the director
+  questions: {
+    salesUpMarginBad: (figure: string) => `Mes ventes augmentent de ${figure}, mais ma marge va mal : pourquoi ?`,
+    indicator: {
+      'growth.revenue_yoy_pct': (figure) => `Mes ventes évoluent de ${figure} sur un an : qu’est-ce que cela change ?`,
+      'profitability.gross_margin_pct': (figure) => `Il me reste ${figure} des ventes après le coût des marchandises : est-ce inquiétant ?`,
+      'profitability.operating_margin_pct': (figure) => `Mon activité courante rapporte ${figure} des ventes : est-ce suffisant ?`,
+      'profitability.net_margin_pct': (figure) => `Mon bénéfice final est de ${figure} des ventes : est-ce inquiétant ?`,
+      'liquidity.current_ratio': (figure) => `À court terme, je possède ${figure} pour 1 que je dois : est-ce risqué ?`,
+      'liquidity.quick_ratio': (figure) => `À court terme et sans mon stock, je possède ${figure} pour 1 que je dois : est-ce risqué ?`,
+      'liquidity.working_capital': (figure) => `Ma réserve de financement à long terme est de ${figure} : que veut dire ce chiffre ?`,
+      'solvency.financial_debt_to_equity': (figure) => `Je dois à la banque ${figure} pour 1 des propriétaires : l’entreprise est-elle trop endettée ?`,
+      'solvency.equity_ratio_pct': (figure) => `Les propriétaires financent ${figure} de l’entreprise : est-ce trop peu ?`,
+      'efficiency.receivables_days': (figure) => `Mes clients me doivent ${figure} de ventes : combien d’argent est bloqué, et que faire ?`,
+      'efficiency.payables_days': (figure) => `Je dois à mes fournisseurs ${figure} d’achats : est-ce un risque ?`,
+      'efficiency.inventory_days': (figure) => `J’ai ${figure} d’achats en stock : est-ce trop ?`,
+    } as Record<IndicatorId, (figure: string) => string>,
+    // The same indicators under zero: a loss « earns » nothing
+    loss: {
+      'profitability.gross_margin_pct': (figure) => `Mes ventes ne couvrent pas le coût des marchandises (${figure} des ventes) : pourquoi ?`,
+      'profitability.operating_margin_pct': (figure) => `Mon activité courante perd de l’argent (${figure} des ventes) : que faire ?`,
+      'profitability.net_margin_pct': (figure) => `Mon entreprise perd de l’argent au final (${figure} des ventes) : que faire ?`,
+      'solvency.equity_ratio_pct': (figure) => `L’argent des propriétaires est passé sous zéro (${figure}) : est-ce grave ?`,
+    } as Partial<Record<IndicatorId, (figure: string) => string>>,
+    sectorWorse: 'Pourquoi mon entreprise fait-elle moins bien que son secteur ?',
+    sectorBetter: 'Sur quoi mon entreprise fait-elle mieux que son secteur ?',
+    sectorMixed: 'Où mon entreprise fait-elle mieux, et moins bien, que son secteur ?',
+    firstAction: 'Par quelle action commencer, et pourquoi ?',
+    oneAction: 'Pourquoi l’action proposée est-elle utile ?',
+    strongPoint: 'Quel est mon principal point fort, et d’où vient son chiffre ?',
+    explain: (text: string) => `Explique-moi ce constat : « ${text} »`,
+    notChecked: 'Qu’est-ce que cette analyse n’a pas pu vérifier ?',
+    summary: 'Peux-tu résumer cette analyse en trois phrases ?',
   },
   trace: {
     title: 'Détails techniques',
@@ -698,11 +728,6 @@ const en: Dictionary = {
       calculer: 'calculate',
       rechercher_rag: 'internal search (fictitious data)',
     },
-    suggestions: [
-      'What is the most worrying point, and where does its figure come from?',
-      'What should I do first to restore my cash position?',
-      'How do I compare with companies in my sector?',
-    ],
     thinking: 'Echo is thinking…',
     ready: 'Answer ready',
     notHandled: 'Question not processed',
@@ -795,6 +820,38 @@ const en: Dictionary = {
     noParameters: 'no parameters',
     // English: only 1 is singular
     isPlural: (count: number) => count !== 1,
+  },
+  questions: {
+    salesUpMarginBad: (figure) => `My sales are up ${figure}, but my margin is in trouble: why?`,
+    indicator: {
+      'growth.revenue_yoy_pct': (figure) => `My sales changed by ${figure} in one year: what does it change?`,
+      'profitability.gross_margin_pct': (figure) => `I keep ${figure} of sales after the cost of goods: is it worrying?`,
+      'profitability.operating_margin_pct': (figure) => `My day-to-day business earns ${figure} of sales: is it enough?`,
+      'profitability.net_margin_pct': (figure) => `My final profit is ${figure} of sales: is it worrying?`,
+      'liquidity.current_ratio': (figure) => `In the short term, I own ${figure} for every 1 I owe: is it risky?`,
+      'liquidity.quick_ratio': (figure) => `In the short term and without my inventory, I own ${figure} for every 1 I owe: is it risky?`,
+      'liquidity.working_capital': (figure) => `My long-term funding reserve is ${figure}: what does this figure mean?`,
+      'solvency.financial_debt_to_equity': (figure) => `I owe the bank ${figure} for every 1 of the owners: does the company have too much debt?`,
+      'solvency.equity_ratio_pct': (figure) => `The owners fund ${figure} of the company: is it too little?`,
+      'efficiency.receivables_days': (figure) => `My customers owe me ${figure} of sales: how much money is stuck, and what should I do?`,
+      'efficiency.payables_days': (figure) => `I owe my suppliers ${figure} of purchases: is it a risk?`,
+      'efficiency.inventory_days': (figure) => `I have ${figure} of purchases in stock: is it too much?`,
+    },
+    loss: {
+      'profitability.gross_margin_pct': (figure) => `My sales do not cover the cost of goods (${figure} of sales): why?`,
+      'profitability.operating_margin_pct': (figure) => `My day-to-day business is losing money (${figure} of sales): what should I do?`,
+      'profitability.net_margin_pct': (figure) => `My company is losing money in the end (${figure} of sales): what should I do?`,
+      'solvency.equity_ratio_pct': (figure) => `The owners’ money has gone below zero (${figure}): is it serious?`,
+    },
+    sectorWorse: 'Why does my company do worse than its sector?',
+    sectorBetter: 'Where does my company do better than its sector?',
+    sectorMixed: 'Where does my company do better, and worse, than its sector?',
+    firstAction: 'Which action should I start with, and why?',
+    oneAction: 'Why is the action suggested useful?',
+    strongPoint: 'What is my main strong point, and where does its figure come from?',
+    explain: (text) => `Explain this finding to me: “${text}”`,
+    notChecked: 'What could this analysis not check?',
+    summary: 'Can you sum up this analysis in three sentences?',
   },
   trace: {
     title: 'Technical details',
