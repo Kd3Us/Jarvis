@@ -32,8 +32,9 @@ from tools import rag
 
 from model_benchmark import ROOT, measures, tasks
 
-# The models of config.py today: agents, internal data, fallback
-CANDIDATES = (config.TOGETHER_AGENTS_MODEL, config.TOGETHER_FALLBACK_MODEL, config.TOGETHER_RESEARCH_MODEL)
+# The models of config.py, each one once, then the newer version of the first one, which Echo has never used
+CANDIDATES = tuple(dict.fromkeys((config.TOGETHER_AGENTS_MODEL, config.TOGETHER_RESEARCH_MODEL, config.TOGETHER_FALLBACK_MODEL,
+                                  "deepseek-ai/DeepSeek-V4.1-Flash-1214")))
 CATALOG_URL = "https://api.together.ai/v1/models"
 PRICES = ROOT / "model_benchmark" / "prices.json"
 RESULTS = ROOT / "model_benchmark" / "results"
@@ -112,7 +113,8 @@ def _set(values: dict[str, str | None]) -> None:
 
 class Guard:
     """The way to the provider. A request is not sent when it could pass the limit, nor when the provider does not say
-    what a call uses. The run stops when the account is refused: every later answer would count 0."""
+    what a call uses. The run stops when the account is refused: every later answer would count 0. A model that this
+    account cannot use is left out for the same reason, and the others go on."""
 
     def __init__(self, max_usd: float, prices: dict[str, dict[str, float]]) -> None:
         self.max_usd, self.prices, self.model = max_usd, prices, ""
@@ -141,6 +143,9 @@ class Guard:
         if stream.status in (401, 402):
             stream.close()
             raise measures.Stopped(f"HTTP {stream.status}, the key is refused or there is no more credit")
+        if stream.status in (403, 404):
+            stream.close()
+            raise measures.Refused(f"HTTP {stream.status}")
         return stream
 
 
@@ -159,8 +164,9 @@ def measure(models: list[str], repeat: int, max_usd: float, output: Path,
     """Every task for every model, ``repeat`` times. The order of the models turns, so that a slow moment of the
     provider is not always for the same one."""
     entries: list[measures.Entry] = []
+    left_out: dict[str, str] = {}
     head = {"date": date.today().isoformat(), "models": models, "repeat": repeat, "max_usd": max_usd,
-            "fallback": "none", "prices": prices}
+            "fallback": "none", "prices": prices, "left_out": left_out}
     guard = Guard(max_usd, prices)
 
     def save() -> None:
@@ -171,14 +177,24 @@ def measure(models: list[str], repeat: int, max_usd: float, output: Path,
         for turn in range(repeat):
             shift = turn % len(models)
             for model in models[shift:] + models[:shift]:
+                if model in left_out:
+                    continue
                 guard.model = model
                 for name, task in tasks.TASKS.items():
                     if guard.spent >= max_usd:
                         raise measures.Stopped(f"the limit of ${max_usd} is reached")
-                    with only(model), measures.recorded_calls() as guard.calls:
-                        start = time.perf_counter()
-                        details = task(RoleLLMs(lambda role: build_together_llm(role, transport=guard)))
-                        duration = time.perf_counter() - start
+                    try:
+                        with only(model), measures.recorded_calls() as guard.calls:
+                            start = time.perf_counter()
+                            details = task(RoleLLMs(lambda role: build_together_llm(role, transport=guard)))
+                            duration = time.perf_counter() - start
+                    except measures.Refused as why:
+                        if guard.calls or any(entry["model"] == model for entry in entries):   # it could use it before
+                            raise measures.Stopped(f"{model} is now refused ({why})") from None
+                        left_out[model] = str(why)
+                        print(_left_out(model, str(why)))
+                        save()
+                        break
                     calls = guard.finish()
                     entries.append({"model": model, "task": name, "repeat": turn + 1, "score": details.pop("score"),
                                     "duration_s": round(duration, 2), "calls": calls, "details": details})
@@ -194,6 +210,10 @@ def measure(models: list[str], repeat: int, max_usd: float, output: Path,
     return entries
 
 
+def _left_out(model: str, why: str) -> str:
+    return f"{model}: left out, the account cannot use it ({why})"
+
+
 def _said(entry: measures.Entry) -> str:
     if entry["score"] is not None:
         return f"{entry['score'] * 100:.0f} / 100"
@@ -203,19 +223,27 @@ def _said(entry: measures.Entry) -> str:
 
 
 def print_report(entries: list[measures.Entry], prices: dict[str, dict[str, float]], models: list[str] | None = None,
-                 repeat: int = 0) -> None:
-    """``models`` and ``repeat``: what was asked. The rule only speaks when all of it was measured."""
+                 repeat: int = 0, left_out: dict[str, str] | None = None) -> None:
+    """``models`` and ``repeat``: what was asked. The rule only speaks when all of it was measured, except the models that
+    the account cannot use (``left_out``)."""
     rows = measures.summary(entries, prices)
     print(f"\n{measures.table(rows)}\n")
+    for model, why in (left_out or {}).items():
+        print(_left_out(model, why))
     done = Counter((entry["model"], entry["task"]) for entry in entries)
     wanted = max([repeat, *done.values()], default=0)
     missing = [f"{model} {task} {done[model, task]}/{wanted}" for model in models or [row["model"] for row in rows]
-               for task in tasks.TASKS if done[model, task] < wanted]
+               for task in tasks.TASKS if done[model, task] < wanted and model not in (left_out or {})]
     if missing or not entries:
         print(f"INCOMPLETE, so the rule gives nothing. Missing: {', '.join(missing) or 'everything'}.")
         return
     model, reason = measures.choose(rows)
     print(f"The rule gives: {f'`{model}`' if model else 'no model'}. {reason}")
+
+
+def print_saved(file: Path) -> None:
+    saved = json.loads(file.read_text(encoding="utf-8"))
+    print_report(saved["entries"], saved["prices"], saved.get("models"), saved.get("repeat", 0), saved.get("left_out"))
 
 
 # --- command line -------------------------------------------------------------------------------------------------
@@ -231,8 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, default=RESULTS / f"{date.today().isoformat()}.json")
     options = parser.parse_args(argv)
     if options.report:
-        saved = json.loads(options.report.read_text(encoding="utf-8"))
-        print_report(saved["entries"], saved["prices"], saved.get("models"), saved.get("repeat", 0))
+        print_saved(options.report)
         return 0
     prices = read_prices()
     unknown = [model for model in options.models if not {"input", "output"} <= set(prices.get(model, {}))]
@@ -246,10 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{options.output} exists: choose another name with --output")
     print("Loading the search model, so that the first model is not slowed down by it...")
     rag.get_rechercher_rag_tool().execute({"requete": "remise"})
-    entries = measure(options.models, options.repeat, options.max_usd, options.output, prices)
-    if not entries:
+    if not measure(options.models, options.repeat, options.max_usd, options.output, prices):
         return 1
-    print_report(entries, prices, options.models, options.repeat)
+    print_saved(options.output)
     print(f"\nEvery answer is in {options.output}: read them before you decide.")
     return 0
 
