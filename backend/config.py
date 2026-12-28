@@ -86,12 +86,12 @@ DEFAULT_STT_LANGUAGE = "fr"
 # agents.request_budget.FINAL_MAX_TOKENS, chat = agents.chat.CHAT_MAX_TOKENS, recherche = interne SPEC).
 # On Groq the max_tokens of a SPEC (interne 1500, benchmark 1000) stay in force.
 MAX_TOKENS_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_RESEARCH, ROLE_SYNTHESIS,
-                                     ROLE_CHAT, ROLE_IMAGE, "final")
+                                     ROLE_CHAT, "final")
 DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
     PROVIDER_TOGETHER: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 4096,
-                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, ROLE_IMAGE: 2048, "final": 2048},
+                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 2048},
     PROVIDER_GROQ: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 1500,
-                    ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, ROLE_IMAGE: 1024, "final": 900},
+                    ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, "final": 900},
 }
 
 # Together: forecast (prompt + max_tokens) that a request of a budgeted agent never exceeds.
@@ -180,11 +180,13 @@ def _float_env(name: str, default: float) -> float:
 
 
 def max_tokens_for(role: str, provider_name: str | None = None) -> int:
-    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider."""
-    if role not in MAX_TOKENS_ROLES:
+    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider.
+
+    A question about an image (REV-02) has the default of the chat."""
+    if role not in (*MAX_TOKENS_ROLES, ROLE_IMAGE):
         raise ValueError(f"rôle sans max_tokens : {role!r}")
-    name = provider_name or provider()
-    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", DEFAULT_MAX_TOKENS[name][role])
+    default = DEFAULT_MAX_TOKENS[provider_name or provider()][ROLE_CHAT if role == ROLE_IMAGE else role]
+    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", default)
 
 
 def request_token_limit() -> int:

@@ -86,9 +86,9 @@ The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.
 | Speech, dictation (next tickets) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` + `STT_LANGUAGE` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` + `fr` |
 
 `max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
-orchestrator, the research role and Synthèse, 2048 for the chat, a question about an image and the final call of an
+orchestrator, the research role and Synthèse, 2048 for the chat and for the final call of an
 agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). On Groq: 4096 for the
-agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat and an image, 900 for the final call.
+agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat, 900 for the final call.
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
 Durations are logged the same way: `tool_call tool=… agent=… duration_ms=… ok=…` per tool call,
@@ -233,10 +233,11 @@ analysis ») and docs/DECISIONS.md (D14).
 ### A question about an image (REV-02)
 
 The picture button of the field attaches a photo or a capture (JPEG, PNG or WebP, 30 MB at most). While it is attached, the
-questions are about it, and a separate call answers (`LLM_MODEL_IMAGE`), which does not know the analysis. **No figure of the
-analysis ever comes from an image**, and the chat about the analysis does not know what was read in one: the code separates
-them. Each answer ends with a reminder that a model can misread. **The photo leaves the computer**: it is sent to the provider
-of the models with each question, and the screen says so. Decision: [D62](docs/decisions/D62-image-questions.md).
+questions are about it, and a separate call answers (`LLM_MODEL_IMAGE`, `LLM_MAX_TOKENS_IMAGE`: the limit of the chat by default),
+which does not know the analysis. **No figure of the analysis ever comes from an image**, and the chat about the analysis does
+not know what was read in one: the code separates them. Each answer ends with a reminder that a model can misread. **The photo
+leaves the computer**: it is sent to the provider of the models with each question, and the screen says so. Decision:
+[D62](docs/decisions/D62-image-questions.md).
 
 Two choices, with their reasons:
 
