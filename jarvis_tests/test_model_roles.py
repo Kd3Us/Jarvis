@@ -162,7 +162,7 @@ def test_the_together_chat_provider_has_two_retries_and_its_max_tokens(monkeypat
         monkeypatch.delenv(variable, raising=False)
     llm = chat.build_chat_llm()
     assert isinstance(llm, TogetherLLMProvider)
-    assert (llm.role, llm.model, llm.max_retries) == ("chat", "Qwen/Qwen4-Max", chat.CHAT_MAX_RETRIES)
+    assert (llm.role, llm.model, llm.max_retries) == ("chat", "deepseek-ai/DeepSeek-V4.1-Flash-1017", chat.CHAT_MAX_RETRIES)
     params = chat.chat_params(llm)
     assert params.max_tokens == 2048
     assert params.temperature == chat.CHAT_TEMPERATURE

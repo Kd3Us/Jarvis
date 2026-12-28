@@ -1,7 +1,7 @@
 # Model benchmark (QUA-07)
 
-Which model should run Echo? The three models of `backend/config.py` get the same tasks, on the same data, and are
-measured by the same rules: quality, analyses that succeed, latency, throughput, cost of an analysis, cost of an
+Which model should run Echo? Three candidates get the same tasks, on the same data, and are measured by the same
+rules: quality, analyses that succeed, latency, throughput, cost of an analysis, cost of an
 intensive chat. The rule that chooses was written before the first measure
 ([D50](../docs/decisions/D50-model-benchmark.md)).
 
@@ -12,14 +12,18 @@ and it needs the key of the team.** See « Results ».
 
 | Model (Together AI) | Role in Echo today | Input / output, $ per million tokens | Price read on 2026-12-28 at |
 |---|---|---|---|
-| `Qwen/Qwen4-Max` | agents, orchestrator, synthesis, chat | 1.50 / 4.50 | <https://www.together.ai/blog/qwen4-max> |
-| `deepseek-ai/DeepSeek-V4.1-Flash-1017` | fallback, images | 0.30 / 1.20 | <https://docs.together.ai/docs/serverless/models> |
-| `thinkingmachines/Inkling-2-Small` | internal data | 0.30 / 1.00 | <https://docs.together.ai/docs/serverless/models> |
+| `deepseek-ai/DeepSeek-V4.1-Flash-1017` | agents, orchestrator, synthesis, chat, images; fallback of the internal data | 0.30 / 1.20 | <https://docs.together.ai/docs/serverless/models> |
+| `thinkingmachines/Inkling-2-Small` | internal data; fallback of the others | 0.30 / 1.00 | <https://docs.together.ai/docs/serverless/models> |
+| `deepseek-ai/DeepSeek-V4.1-Flash-1214` | none: a newer version of the first one, 20 % cheaper | 0.24 / 0.96 | <https://docs.together.ai/docs/serverless/models> |
 
-- `Qwen/Qwen4-Max` is not in the table of the serverless models of Together: its name and its price come from the
-  announcement. `--check` asks the catalog itself.
-- The list also has a newer DeepSeek, `deepseek-ai/DeepSeek-V4.1-Flash-1214` (0.24 / 0.96). It is not a candidate: Echo
-  has never used it. To measure it too, add its price to `prices.json` and its name after `--models`.
+- Our account can use the first two: they made the last real analyses (D36). For the third one, only a call can tell.
+- `Qwen/Qwen4-Max`, the first choice of Echo, is not a candidate any more: our account gets error 403 with it
+  ([D64](../docs/decisions/D64-default-model.md)). Its price (1.50 / 4.50, from the
+  [announcement](https://www.together.ai/blog/qwen4-max)) stays in `prices.json`, so `--models` can still name it.
+- **A model that the account cannot use is left out**: the run says so at its first call (HTTP 403 or 404), and compares the
+  others. Any other error counts against the model: the run shows each one.
+- To measure another model, add its price to `prices.json` and its name after `--models`. `--check` says if the names and
+  the prices are those of the catalog.
 
 ## The tasks
 
@@ -71,27 +75,29 @@ From the root of the repository, with `TOGETHER_API_KEY` in `.env` and the packa
 .\.venv\Scripts\python.exe -m model_benchmark.run --report model_benchmark\results\try.json
 ```
 
-- **Estimated cost of step 3: $1 to $1.50, for about half an hour.** It is deduced from earlier analyses (D18, D36), not
+- **Estimated cost of step 3: under $1, for about a quarter of an hour.** It is deduced from the two analyses of D36, not
   measured. No call that could pass `--max-usd` is sent: the run stops and the task that was running is not kept. One
   thing escapes the count: a call that fails after it started, if the provider bills it. Each failure is shown.
 - The order of the models turns at each repeat, so that a slow moment of the provider is not always for the same one.
 - The file is written after each task: an interruption (Ctrl+C, no more credit) only loses the task that is running.
   The run cannot be continued afterwards, and the rule gives nothing for an incomplete one.
-- Error 403 for `Qwen/Qwen4-Max`: the account probably refuses the models that another company runs. See the settings of
-  the Together account, « Prompt storage » and « Passthrough models ».
+- « left out, the account cannot use it (HTTP 403) »: the model is probably run by another company, and Together then asks
+  to keep the prompts. We refuse that (D64). HTTP 404: the name is wrong, or the model is gone.
 
 Then:
 
 1. read the answers in the file of results. The rules are simple: a right answer written in an unusual way can be counted
    wrong, and the opposite is possible too;
 2. copy the table below, commit the file of results, and complete the decision in D50;
-3. if the choice changes, change `backend/config.py` (one line per role).
+3. if the choice changes, change `backend/config.py` (one line per role). If one model gets every role, name another one as the
+   fallback (`TOGETHER_FALLBACK_MODEL`): a model never replaces itself, so no role would have one
+   ([D64](../docs/decisions/D64-default-model.md)).
 
 ## Results
 
 **To complete.** Date, number of repeats, table, file of results:
 
-| | `Qwen/Qwen4-Max` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` | `thinkingmachines/Inkling-2-Small` |
+| | `deepseek-ai/DeepSeek-V4.1-Flash-1017` | `thinkingmachines/Inkling-2-Small` | `deepseek-ai/DeepSeek-V4.1-Flash-1214` |
 |---|---|---|---|
 | **Quality** | to complete | to complete | to complete |
 

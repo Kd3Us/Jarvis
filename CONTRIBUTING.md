@@ -93,18 +93,23 @@ A ticket with documents only has one `docs(TICKET-ID): ...` commit.
 5. Wait for a green CI: ruff, pytest, frontend build and tests, gitleaks.
 6. The author does the checks by hand (real model, microphone, screen). If they cannot, the pull request says who does,
    and stays a draft until then.
-7. Request a review: from the project lead (`Kd3Us`), or from a teammate when the lead wrote the code.
-8. Once it is approved, the project lead merges, or tells the author to. Use a merge commit (it keeps the test commit
-   before the code commit), delete the branch, move the card.
+7. **No approval by a second person is asked for** (see below). The project lead (`Kd3Us`) reads the changes and the « Limits »,
+   and does the checks by hand that are left.
+8. The project lead merges. Use a merge commit (it keeps the test commit before the code commit), delete the branch, move
+   the card.
 
-### Who can approve
+### Who approves: no second reviewer for now
 
-GitHub asks for one approval on `develop`, by someone who did not write the code and has write access.
-[.github/CODEOWNERS](.github/CODEOWNERS) names no account yet, so any teammate with write access can give it, for the
-pull requests of the project lead too. **Still to do by the repository owner**, because only they can:
+Decided by the project lead on 2026-12-28. [.github/CODEOWNERS](.github/CODEOWNERS) and the settings of the repository stay as
+they are. GitHub still asks for one approval on `develop`, and nobody can approve their own pull request: the project lead merges
+with the rights of the owner, which do not wait for it. What replaces a second reader: the tests written first, a green CI, and
+« Limits » that say what nobody has checked.
 
-- choose the second reviewer and write `* @Kd3Us @second-account` in CODEOWNERS. Both accounts in the same change: with
-  one alone, nobody could approve the pull requests of the project lead;
+**If a second reviewer is chosen later**, the repository owner writes `* @Kd3Us @second-account` in CODEOWNERS. Both accounts in
+the same change: with one alone, nobody could approve the pull requests of the project lead.
+
+Two settings, that only the owner can change, would help with or without a second reviewer:
+
 - in the protection of `develop`, require the CI checks `lint`, `test`, `frontend` and `secrets`: today a pull request
   with a red CI can be merged;
 - make `develop` the default branch. GitHub then proposes the right base, and shows this page and the pull request

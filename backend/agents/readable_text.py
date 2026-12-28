@@ -21,14 +21,14 @@ from __future__ import annotations
 
 import re
 
-from agents.text_numbers import NUMBER, SPACE, TextNumber, find_numbers
+from agents.text_numbers import NUMBER, SPACE, TextNumber, find_numbers, label_before
 
 # --- numbers ----------------------------------------------------------------------------------------
 
 # A number without unit right after one of these words is a reference, not a figure
 _REFERENCE_LABEL = re.compile(
     r"(?:\b(?:NAF|APE|SIREN|SIRET|codes?|classes?|articles?|versions?|pages?|lignes?|comptes?|factures?"
-    rf"|commandes?|contrats?|numéros?|références?)|\bp\.|\bréf\.|n°|§){SPACE}*$", re.IGNORECASE)
+    r"|commandes?|contrats?|numéros?|références?)|\bp\.|\bréf\.|n°|§)$", re.IGNORECASE)
 # A number without unit glued to an operator (formula), a dash (range) or a dot (« 31.12.2025 »)
 _OPERATOR_BEFORE = re.compile(r"[\d)][*/×÷+^]$")
 _OPERATOR_AFTER = re.compile(r"[*/×÷+^][\d(]|-\d|\.\d")
@@ -48,8 +48,9 @@ def _is_figure(text: str, number: TextNumber) -> bool:
         return False
     if _unit_text(number):
         return True
-    return not (_OPERATOR_BEFORE.search(text, 0, number.start) or _OPERATOR_AFTER.match(text, number.end)
-                or _REFERENCE_LABEL.search(text, 0, number.start) or _MONTH_AND_YEAR.fullmatch(number.text))
+    return not (_OPERATOR_BEFORE.search(text, max(0, number.start - 2), number.start)
+                or _OPERATOR_AFTER.match(text, number.end)
+                or label_before(_REFERENCE_LABEL, text, number.start) or _MONTH_AND_YEAR.fullmatch(number.text))
 
 
 def _french_number(number: TextNumber) -> str:
@@ -65,10 +66,12 @@ def _french_number(number: TextNumber) -> str:
 
 def _with_french_numbers(line: str) -> str:
     numbers = find_numbers(line)
-    readable = line
-    for number in reversed(numbers):
+    pieces, copied = [], 0
+    for number in numbers:
         if _is_figure(line, number):
-            readable = readable[:number.start] + _french_number(number) + readable[number.end:]
+            pieces += [line[copied:number.start], _french_number(number)]
+            copied = number.end
+    readable = "".join([*pieces, line[copied:]])
     if [n.value for n in find_numbers(readable)] != [n.value for n in numbers]:
         return line
     return readable
@@ -79,8 +82,10 @@ def _with_french_numbers(line: str) -> str:
 _FILE = r"[\w./\\-]{0,120}\w\.(?:md|csv|json)\b"
 _FILE_OR_QUOTED = rf"(?:«{SPACE}*{_FILE}{SPACE}*»|“{_FILE}”|\"{_FILE}\"|`{_FILE}`|{_FILE})"
 _HAS_FILE = re.compile(_FILE)
-_PARENTHESIS = re.compile(rf"{SPACE}*\(([^()]*)\)")
-_SEPARATOR = re.compile(rf"({SPACE}*(?:;|,(?!\d)){SPACE}*)")
+# From the first space only: tried again from each one, a long blank blocked Echo (UX-05)
+_FIRST_SPACES = rf"(?:(?<!{SPACE}){SPACE}+)?"
+_PARENTHESIS = re.compile(rf"{_FIRST_SPACES}\(([^()]*)\)")
+_SEPARATOR = re.compile(rf"({_FIRST_SPACES}(?:;|,(?!\d)){SPACE}*)")
 _NAMED_FILE = re.compile(rf"\b(fiches?|fichiers?|documents?|notes?|tableaux?)(?:{SPACE}+internes?)?{SPACE}+"
                          rf"{_FILE_OR_QUOTED}", re.IGNORECASE)
 _FILE_ALONE = re.compile(rf"(?:\b(de|le|du|au|ce){SPACE}+)?{_FILE_OR_QUOTED}", re.IGNORECASE)
