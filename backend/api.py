@@ -103,6 +103,8 @@ from services.company_lookup import (
     normalize_identifier,
 )
 from services.error_translator import ErrorCode, translate
+from services.retention import RetentionWatch, privacy_notice, retention_seconds
+from services.temp_files import purge_expired_files
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -323,6 +325,7 @@ def view_json(session: AnalysisSession, contract: Contract = "1") -> dict[str, A
         "document": {"name": snap["document_name"]} if snap["document_name"] else None,
         "progress": snap["progress"],
         "result": result_json(result, contract) if result is not None else None,
+        "expires_at": snap["expires_at"],
     }
 
 
@@ -408,11 +411,20 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     ``sheet_reader`` (INT-01): reads the balance sheet of the PDF before the agents. By default the real
     extraction with the real providers; none with an injected ``llm_factory``."""
 
+    def purge() -> None:
+        """QUA-05: what is older than the retention is deleted, without waiting for a request."""
+        session.purge()
+        session.company_lookup.drop_expired(retention_seconds())
+        purge_expired_files(retention_seconds())
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if preload_rag:
             preload_rag_in_background()
+        watch = RetentionWatch(purge)
+        watch.start()
         yield
+        watch.stop()
 
     app = FastAPI(title="Echo API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.preload_rag = preload_rag
@@ -468,6 +480,13 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/privacy")
+    def privacy() -> dict[str, Any]:
+        from dotenv import load_dotenv
+
+        load_dotenv(REPO_ROOT / ".env")   # LLM_PROVIDER may only be there; never over the environment
+        return privacy_notice()
 
     @app.get("/api/analysis")
     def current(contract: Contract = "1") -> dict[str, Any]:
@@ -610,9 +629,9 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                 error = chat_provider_error(exc)
                 log.warning("chat_failed error=%s code=%s", type(exc).__name__, error.code)
                 raise error from None
+            messages = session.memory.display()   # before end_chat: the deletion may come just after
         finally:
             session.end_chat()
-        messages = session.memory.display()
         return {"answer": messages[-1], "messages": messages,
                 "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens, "spoken": spoken}
 

@@ -169,7 +169,8 @@ Notes:
   host of a passthrough model) for the analysis, and again each time the chat reads a part of
   it: only upload fictitious data (the demo balance sheet is fictitious).
 - The API keeps the current analysis and its chat conversation in memory: reloading the
-  page resumes them, restarting the API clears them.
+  page resumes them, restarting the API clears them. After 24 hours at most the API deletes
+  them ([docs/PRIVACY.md](docs/PRIVACY.md)); `ECHO_RETENTION_HOURS` can make it shorter.
 
 ## Screen layout
 
@@ -331,6 +332,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md).
   guardrails (code vs prompt), current limits
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan
+- [docs/PRIVACY.md](docs/PRIVACY.md): what is kept, where, for how long, what is sent and what the providers keep
 - [docs/API_CONTRACT.md](docs/API_CONTRACT.md): API contract shared by backend and frontend
 - [docs/CHECKLIST_INT-01.md](docs/CHECKLIST_INT-01.md): checklist of the whole path on the demo company,
   from the PDF to the report, with the evidence of each point

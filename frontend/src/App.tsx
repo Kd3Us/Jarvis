@@ -6,6 +6,7 @@ import { useT } from './i18n/useT'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
 import { LanguageToggle } from './components/LanguageToggle'
+import { ExpiredNotice } from './components/Privacy'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
 import { Running, RunningHero } from './components/Running'
 import { Toolbar } from './components/Toolbar'
@@ -17,6 +18,10 @@ import type { TabId } from './report/tabs'
 import type { View } from './types'
 
 const POLL_MS = 1000
+// QUA-05: the server deletes the analysis at `expires_at`. Asked again just after, then once a minute if it is late
+const EXPIRY_MARGIN_MS = 1000
+const EXPIRY_RETRY_MS = 60_000
+const NOTHING: View = { status: 'vide', elapsed_s: 0, document: null, progress: [], result: null }
 
 // Errors are kept as code + server message and turned into text at render time:
 // switching the language translates an alert already on screen
@@ -25,7 +30,7 @@ type Problem = { code: string; message: string }
 // `name: null`: refused by the drop zone itself (more than one file), `message: null`: its own text
 type Refusal = { name: string | null; message: string | null }
 
-type Announce = 'stopped' | 'done' | null
+type Announce = 'stopped' | 'done' | 'expired' | null
 
 function problemOf(error: unknown): Problem {
   if (error instanceof ApiError) return { code: error.code, message: error.message }
@@ -57,6 +62,8 @@ export default function App() {
   // « New balance sheet »: back to the welcome screen. The server keeps the previous analysis,
   // it is simply no longer shown (reloading the page shows it again).
   const [home, setHome] = useState(false)
+  // QUA-05: the analysis that was here has just been deleted
+  const [expired, setExpired] = useState(false)
   // Development only (?fixture=v2, dev/fixture.ts): the v2 fixture is shown without the API,
   // every action is locked. Always false in a production build.
   const [fixtureMode, setFixtureMode] = useState(false)
@@ -107,6 +114,49 @@ export default function App() {
     }
   }, [view])
 
+  // QUA-05: the screen forgets the analysis at the same time as the server, also when the server is stopped
+  useEffect(() => {
+    if (view?.status !== 'terminee' || !view.expires_at) return
+    const deadline = Date.parse(view.expires_at) + EXPIRY_MARGIN_MS
+    const started = performance.now()
+    const allowed = deadline - Date.now()
+    // What is left by the clock that went the furthest, like age_seconds on the server
+    const left = () => Math.min(deadline - Date.now(), allowed - (performance.now() - started))
+    let cancelled = false
+    let timer = 0
+    const ask = () => {
+      getView().catch(() => NOTHING).then((next) => {
+        if (cancelled) return
+        setView(next)
+        // Same analysis, the server is late: asked again in a minute
+        if (next.status === 'terminee' && Date.parse(next.expires_at ?? '') <= Date.now()) return
+        setExpired(next.status === 'vide')
+        if (next.status === 'vide') setAnnounce('expired')
+        if (!home) {   // on the welcome screen, they are for the next analysis
+          setFile(null)
+          setSiren('')
+          setNaf('')
+        }
+        setVisas({})
+        setHome(false)
+        setChatOpen(false)
+        setChatKey((k) => k + 1)
+        setPollTick((n) => n + 1)   // one more render: React lets go of the previous result
+      })
+    }
+    // Steps of a minute, compared with the date: a long timer can stop while the computer sleeps, and one of more than
+    // 24.8 days fires at once
+    const step = () => {
+      if (left() <= 0) ask()
+      else timer = window.setTimeout(step, Math.min(left(), EXPIRY_RETRY_MS))
+    }
+    timer = window.setTimeout(step, allowed > 0 ? Math.min(allowed, EXPIRY_RETRY_MS) : EXPIRY_RETRY_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [view, home])
+
   // Announce the end of an analysis to screen readers
   useEffect(() => {
     const status = view?.status ?? null
@@ -149,6 +199,7 @@ export default function App() {
     setRefusal(null)
     try {
       setView(await startAnalysis(file, analysisHeaders(siren, naf)))
+      setExpired(false)
       setHome(false)
       setVisas({})
       setTab(DEFAULT_TAB)
@@ -171,6 +222,7 @@ export default function App() {
     act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow(t.locale) })))
 
   const newConversation = () => {
+    setExpired(false)
     setHome(false)   // a loaded analysis is shown, even from the welcome screen
     setVisas({})
     setTab(DEFAULT_TAB)
@@ -258,6 +310,7 @@ export default function App() {
                 <p>{t.app.fixtureText}</p>
               </div>
             )}
+            {expired && <ExpiredNotice />}
             {unknownFormat && (
               <div className="notice notice--error" role="alert">
                 <p className="notice__title">{t.app.problemTitle}</p>
@@ -319,7 +372,8 @@ export default function App() {
           open={chatOpen} onOpenChange={setChatOpen} />
       )}
       <p className="visually-hidden" aria-live="polite">
-        {announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone : ''}
+        {announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone
+          : announce === 'expired' ? t.privacy.expiredTitle : ''}
       </p>
     </div>
   )

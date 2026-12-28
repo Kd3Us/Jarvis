@@ -1,0 +1,43 @@
+/* What happens to the data, in the upload card, above the button that sends the document (QUA-05) */
+.privacy {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 14px;
+  background: var(--side);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.privacy__title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.privacy__advice {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.privacy a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.privacy summary {
+  width: fit-content;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.privacy ul {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding-left: 1.1rem;
+}

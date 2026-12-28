@@ -140,7 +140,8 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   and « Limites » says so
   ([DECISIONS.md D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)).
 - **« Où partent les données du bilan ? »** The PDF is never written to disk. Its extracted
-  text stays in the API memory until the next analysis (for the chat), and it is sent to
+  text stays in the API memory until the next analysis (for the chat), 24 hours at most
+  ([PRIVACY.md](PRIVACY.md), with what the providers keep), and it is sent to
   Together (and, for a passthrough model, to the host of that model) for the analysis, then
   each time the chat rereads it. The demo data is fictitious. See
   [DECISIONS.md D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits).

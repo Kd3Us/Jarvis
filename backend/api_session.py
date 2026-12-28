@@ -19,6 +19,8 @@
   progress, on the model of the specialists), then the agents work from it, with ``SCREEN_RULES``. A
   reading that fails, whatever the reason, never stops the analysis: ``run_analysis`` gets the reason and
   « Limites » say it. Its calls and tokens are part of the totals.
+- QUA-05 (D46): 24 hours at most after the data arrived, everything is forgotten (``purge``, called every
+  minute by ``services.retention`` and before each answer). An analysis or a question in progress ends first.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import config
@@ -41,6 +44,7 @@ from providers.base import LLMProvider
 from services.balance_sheet_reader import READ_FAILED, STEP_NAME, SheetReading
 from services.company_lookup import CompanyLookup
 from services.error_translator import ErrorCode
+from services.retention import Moment, age_seconds, now, retention_seconds
 
 log = logging.getLogger("echo.api")
 
@@ -110,12 +114,46 @@ class AnalysisSession:
         self.chat_running = False
         self._started = 0.0
         self._finished = 0.0
+        self.now = now   # both clocks; replaced in the tests
+        self._received: Moment | None = None   # when the PDF or the saved analysis arrived
+
+    # --- retention (QUA-05) -------------------------------------------------------------------
+
+    def _forget_if_expired(self) -> bool:
+        """Delete everything once the delay is over. Call with the lock held."""
+        if self._received is None or self.status == STATUS_RUNNING or self.chat_running:
+            return False
+        if age_seconds(self._received, self.now()) < retention_seconds():
+            return False
+        self.status = STATUS_EMPTY
+        self.document_name = None
+        self.progress = []
+        self.result = None
+        self.documents = []
+        self.memory.reset()
+        self._received = None
+        log.info("session_expired hours=%g", retention_seconds() / 3600)
+        return True
+
+    def purge(self) -> bool:
+        """True when expired data was deleted."""
+        with self._lock:
+            return self._forget_if_expired()
+
+    def _expires_at(self) -> str | None:
+        """The hour of the deletion (ISO 8601, UTC). Call with the lock held."""
+        if self._received is None:
+            return None
+        current = self.now()
+        left = retention_seconds() - age_seconds(self._received, current)
+        return datetime.fromtimestamp(current.wall + left, UTC).isoformat(timespec="seconds")
 
     # --- read ---------------------------------------------------------------------------------
 
     def snapshot(self) -> dict[str, Any]:
         """A consistent copy of the state, safe to read while the worker writes."""
         with self._lock:
+            self._forget_if_expired()
             if self.status == STATUS_EMPTY:
                 elapsed = 0.0
             else:
@@ -123,7 +161,7 @@ class AnalysisSession:
                 elapsed = end - self._started
             return {"status": self.status, "document_name": self.document_name,
                     "progress": [dict(step) for step in self.progress], "result": self.result,
-                    "elapsed_s": round(max(elapsed, 0.0), 1)}
+                    "elapsed_s": round(max(elapsed, 0.0), 1), "expires_at": self._expires_at()}
 
     @property
     def running(self) -> bool:
@@ -169,6 +207,7 @@ class AnalysisSession:
             self.result = None   # a new PDF: the previous result and its approval are gone
             self.documents = documents
             self.memory.reset()
+            self._received = self.now()
             self._started = time.monotonic()
         worker = threading.Thread(target=self._run, args=(name, data, llm, siren, code_naf),
                                   name="echo-analysis", daemon=True)
@@ -246,12 +285,14 @@ class AnalysisSession:
             self.result = result
             self.documents = []
             self.memory.reset()
+            self._received = self.now()
             self._started = self._finished = time.monotonic()
 
     def decide(self, decision: Callable[[Any, int], Any], index: int) -> AnalysisResult | None:
         """Apply ``approve`` or ``reject`` to the current result. Returns None if there is none."""
         with self._lock:
             self._check_idle()
+            self._forget_if_expired()
             if self.result is None:
                 return None
             decision(self.result.state, index)
@@ -271,6 +312,7 @@ class AnalysisSession:
 
     def chat_snapshot(self) -> dict[str, Any]:
         with self._lock:
+            self._forget_if_expired()
             reason = self._chat_reason()
             return {"available": reason is None, "reason": reason, "busy": self.chat_running,
                     "document_readable": bool(self.documents), "messages": self.memory.display()}
@@ -288,6 +330,7 @@ class AnalysisSession:
         """Mark one question as running and return what it may read. Always pair with ``end_chat``."""
         with self._lock:
             self._check_idle()
+            self._forget_if_expired()
             if self.result is None:
                 raise NoAnalysis()
             if self.result.error_code:

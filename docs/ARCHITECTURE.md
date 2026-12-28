@@ -235,7 +235,7 @@ summarized arguments, attempt, error code.
 |---|---|---|
 | Human validation of the export | `exporter_rapport` has `requires_confirmation=True`: the loop never runs it, it waits in `state.pending`. Only `approve` (a click, `POST /api/analysis/pending/{index}/approve`) runs it, once. `GET /api/analysis/report` answers 403 `approval_required` before. A loaded file never carries a decision. The chat has no tool to approve. | It does not know who approved (local use, no account). The approval time shown next to « Approuvé » exists only in the browser. |
 | Fictitious data guard | `donnees_fictives` SPEC flag: source prefix « DONNÉES FICTIVES … », findings hidden from the agents on real data and never used for the revenue N, marked finding refused from them, « Fictif » badge, last line of « Limites ». | It does not filter the three sections written by the orchestrator (prompt only). |
-| Nothing written to disk | The PDF is read from the raw request body (no multipart, which would spool to disk), its text extracted in memory; the report and the saved analysis are built in memory and sent as downloads. The API keeps only the text of the last PDF in memory, for the chat. | The text leaves the computer: it is sent to the provider (Together and, for a passthrough model, the host of that model) for the analysis and for each chat reread. Only fictitious data should be uploaded. |
+| Nothing written to disk | The PDF is read from the raw request body (no multipart, which would spool to disk), its text extracted in memory; the report and the saved analysis are built in memory and sent as downloads. The API keeps only the text of the last PDF in memory, for the chat, and deletes everything after 24 hours at most ([PRIVACY.md](PRIVACY.md)). | The text leaves the computer: it is sent to the provider (Together and, for a passthrough model, the host of that model) for the analysis and for each chat reread. Only fictitious data should be uploaded. |
 | Local API | 127.0.0.1 only, Host and Origin allow-lists, `X-Echo: 1` on every POST (forces a CORS preflight), `nosniff`, `no-store`, bodies size-capped (PDF 5 MB, saved JSON 2 MB, chat 8 KB). | No authentication: not meant to be exposed. |
 | Secrets and logs | Only the key of the active provider is read from `.env`; it never appears in an error, a log or a `repr` (tested). Logs hold numbers and identifiers only: no prompt, no PDF text, no question, no answer, no provider error text. | |
 | Model text on screen | Shown as plain text (no HTML, no Markdown link or image). | |
@@ -290,7 +290,7 @@ List to update with every fix.
   - the Bilan findings had neither figure nor formula, although its prompt asks for them.
 - **The extracted PDF text is sent to the provider** (Together, and through it the host of a
   passthrough model) for the analysis (results of `lire_document`), then again each time the
-  chat rereads a part. The text stays in the API memory until the next analysis, the loading
+  chat rereads a part. The text stays in the API memory, 24 hours at most, until the next analysis, the loading
   of another one or the API stop. Nothing is written to disk by the application, but the
   content of the balance sheet leaves the computer. The demo data is fictitious.
 - **Chat**: no streaming; one conversation, shared by all tabs, lost when the API stops.

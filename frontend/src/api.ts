@@ -1,6 +1,7 @@
 // Calls to the local Echo API (proxied by Vite to 127.0.0.1:8000).
 // Every POST sends X-Echo: 1, which the server requires.
 
+import type { PrivacyFacts } from './types'
 import type { CompanyProfile } from './company'
 import type { ChatReply, ChatState, View } from './types'
 
@@ -51,6 +52,8 @@ function post<T>(path: string, headers: Record<string, string> = {}, body?: Body
 const V2 = '?contract=2'
 
 export const getView = (): Promise<View> => call<View>(`/api/analysis${V2}`)
+
+export const getPrivacy = (): Promise<PrivacyFacts> => call<PrivacyFacts>('/api/privacy')
 
 // companyHeaders (BEN-01): X-Echo-Siren and X-Echo-Naf typed on the upload screen (company.ts)
 export const startAnalysis = (file: File, companyHeaders: Record<string, string> = {}): Promise<View> =>

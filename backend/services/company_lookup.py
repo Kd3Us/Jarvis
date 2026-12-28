@@ -32,6 +32,8 @@ from typing import Any
 from externals_api.base_api import ExternalApiError
 from externals_api.recherche_entreprises import fetch_company
 
+from services.retention import elapsed_seconds
+
 log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 24 * 3600
@@ -235,7 +237,7 @@ class CompanyLookup:
     """``lookup(identifier) -> CompanyProfile``; ``fetch``, ``clock`` and ``today`` are replaced in the tests."""
 
     def __init__(self, fetch: Callable[[str], dict | None] = fetch_company,
-                 clock: Callable[[], float] = time.monotonic,
+                 clock: Callable[[], float] = elapsed_seconds,
                  today: Callable[[], date] = date.today) -> None:
         self._fetch, self._clock, self._today = fetch, clock, today
         self._cache: OrderedDict[tuple[str, str], tuple[float, CompanyProfile | None]] = OrderedDict()
@@ -250,6 +252,14 @@ class CompanyLookup:
             self._cache.pop(key, None)
             return False, None
         return True, entry[1]
+
+    def drop_expired(self, max_age_s: float = CACHE_SECONDS) -> int:
+        """Forget the lookups older than ``max_age_s``, 24 hours at most (QUA-05), even if nobody asks for them again."""
+        limit = self._clock() - min(max_age_s, CACHE_SECONDS)
+        expired = [key for key, (stored_at, _profile) in list(self._cache.items()) if stored_at <= limit]
+        for key in expired:
+            self._cache.pop(key, None)
+        return len(expired)
 
     def _store(self, key: tuple[str, str], profile: CompanyProfile | None) -> None:
         self._cache[key] = (self._clock(), profile)
