@@ -607,6 +607,21 @@ def test_another_error_is_left_to_the_provider(monkeypatch, status):
     assert guard("https://un.test", b'{"max_tokens": 10}', {}, None).status == status
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(("status", "why"), [(401, measures.Stopped), (402, measures.Stopped), (403, measures.Refused), (404, measures.Refused)])
+def test_a_refusal_closes_its_connection(monkeypatch, status, why):
+    from providers import together_provider
+    from test_together_provider import FakeTransport, error
+
+    stream = error(status)
+    monkeypatch.setattr(together_provider, "http_transport", FakeTransport(stream))
+    guard = run.Guard(5.0, {"a/un": {"input": 0, "output": 1.0}})
+    guard.model = "a/un"
+    with pytest.raises(why, match=str(status)):
+        guard("https://un.test", b'{"max_tokens": 10}', {}, None)
+    assert stream.closed
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize("why", [measures.Stopped, measures.Refused])
 @pytest.mark.parametrize("task", ["extraction", "workflow", "search", "conversation"])

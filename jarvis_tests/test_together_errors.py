@@ -74,7 +74,8 @@ def test_new_codes_and_readable_messages():
     assert ModelNotFoundError().code == ErrorCode.MODEL_NOT_FOUND
     assert "crédit" in CreditExhaustedError().user_message.lower()
     assert "passthrough" in ModelAccessDeniedError().user_message
-    assert "LLM_MODEL" in ModelAccessDeniedError().user_message      # another model, and not another option of the account (D64)
+    # Another model, and not another option of the account (D64). No variable is named: a voice model has its own
+    assert ".env" in ModelAccessDeniedError().user_message and "LLM_MODEL" not in ModelAccessDeniedError().user_message
     assert "LLM_MODEL" in ModelNotFoundError().user_message
 
 
