@@ -23,7 +23,7 @@ forecast (prompt + ``max_tokens``) and logged (``agent_request``). With a
 1. old tool results (all but the last turn's) cut to 200 characters;
 2. final mode: ``BUDGET_NOTICE`` once, only the ``finalize_tools``
    (``enregistrer_constats``), ``max_tokens`` = the provider's ``final_max_tokens``
-   (JAR-02, Together 2048), else ``FINAL_MAX_TOKENS``; any other
+   (JAR-02, Together 4096), else ``FINAL_MAX_TOKENS``; any other
    tool call is refused from then on;
 3. in final mode, the last turn's results are cut too;
 4. still over: the request is not sent (``stop_reason == "budget"``).

@@ -182,7 +182,7 @@ results. Tools with side effects must use `requires_confirmation=True`.
 - **Last turn in final mode** (D19). For an agent that records findings, the
   last allowed turn (from turn 2) only offers `enregistrer_constats`, after the
   notice `LAST_TURN_NOTICE` (« Dernier tour : n'appelle plus d'outil de lecture… »),
-  with the final `max_tokens` (Together 2048, Groq 900). Logged
+  with the final `max_tokens` (Together 4096, Groq 900). Logged
   `agent_last_turn agent=… turn=…`. The orchestrator has no findings tool, so it
   has no final mode: on its 8th turn it keeps all its tools.
 - **The run ends as soon as `enregistrer_constats` succeeds** (the other tool
@@ -218,7 +218,7 @@ results. Tools with side effects must use `requires_confirmation=True`.
   `{"calculer": 6}`, `benchmark`: `{"calculer": 4}`): the extra calls get
   « … regroupe tes calculs … » (`bloqué`).
 - **`max_tokens`.** On Together, every call uses the `max_tokens` of the role of
-  the agent (`config.max_tokens_for`, 4096 by default, 2048 for the final call):
+  the agent, and the final call its own (`config.max_tokens_for`, 4096 by default for both):
   the SPEC `max_tokens` is ignored (`overrides_spec_max_tokens`). On Groq, the
   provider sends 4096 by default and a SPEC may lower it (`interne` 1500,
   `benchmark` 1000).

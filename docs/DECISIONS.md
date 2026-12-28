@@ -345,7 +345,7 @@ not conflict here.
     Together since D18);
   - reduction **before sending**: old tool results cut to 200 characters (« [résultat
     tronqué] »), then final mode (only `enregistrer_constats`, final `max_tokens`: 900 on
-    Groq, 2 048 on Together), then results of the last turn cut; otherwise the request is not sent;
+    Groq, 4 096 on Together since D65), then results of the last turn cut; otherwise the request is not sent;
   - Interne on Groq: `max_tokens` 1 500 on normal calls (longest answer observed: 685
     tokens; with 4 096 it switched to final mode at turn 2 without any calculation) and 6
     `calculer` at most per answer;
@@ -495,7 +495,7 @@ not conflict here.
     next tickets). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
   - `max_tokens` per role on Together (Qwen4 Max spends them on its reasoning): 4 096 for the
     agents, the orchestrator, research and synthesis, 2 048 for the chat and the final call
-    of the final mode. They replace the `max_tokens` of the SPECs (interne 1 500, benchmark
+    of the final mode (4 096 for this one since [D65](decisions/D65-last-answer-limit.md)). They replace the `max_tokens` of the SPECs (interne 1 500, benchmark
     1 000), which stay in force on Groq;
   - request budget: `budget_tokens: "fournisseur"` in the SPECs; 32 000 on Together
     (`TOGETHER_REQUEST_TOKEN_LIMIT`, context of 1 000 000 tokens: guard against a runaway
