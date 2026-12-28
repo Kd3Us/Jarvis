@@ -21,8 +21,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket QUA-07.
 - **Tests (written first)**: `test_model_benchmark.py`: a right answer gets the full score and a wrong one loses it; the
   model alone is measured; the cost, the times and the choice; no call that could pass the limit of the cost; no real call.
 - **Limit**: one company and ten questions; small differences mean nothing. The candidates are measured alone, so a mix
-  (one model per role, as today) is not measured. The thresholds (60, 5 points, 10 %) were set while writing the harness:
-  **to validate** by the team before the run.
+  (one model per role, as today) is not measured. The thresholds (60, 5 points, 10 %) were set while writing the harness, then
+  **validated by the project lead on 2026-12-28, before the first run**.
 - **Alternatives rejected**: another model as a judge (its opinion changes from one day to the next, costs money, and
   could favour its own family); a public benchmark (it does not say how a model reads a French balance sheet nor how it
   calls our tools); choosing after seeing the results (the rule would follow the preference).
