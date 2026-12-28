@@ -7,28 +7,28 @@ section 20 of the notes taken that day: 35 of them, Q1 to Q35 in the order of th
 done »: nothing exists, and we say so. Read every « In review » line again before the defense: if its ticket is not merged
 by then, the answer becomes « not done yet ».
 
-**For all the answers.** The last real analyses, on 27 December, used a cheaper model, on our demo balance sheet only
-([checklist](CHECKLIST_INT-01.md)). The time and the cost of an analysis with the default model were measured before the
-last large change ([D18](DECISIONS.md)).
+**For all the answers.** The last real analyses, on 27 December, used the model DeepSeek V4.1 Flash, on our demo balance
+sheet only ([checklist](CHECKLIST_INT-01.md)). On 2026-12-28 the default of the program is still the one before it,
+Qwen4-Max, and our account gets error 403 with it. **Decided that day: if it stays refused, DeepSeek becomes the default**
+(ticket QUA-07). The time and the cost measured with Qwen4-Max are older than the last large change ([D18](DECISIONS.md)).
 
-**Who answers.** The questions are in four parts, one for each member. **Proposed by the project lead on 2026-12-28, to
-confirm with the team.**
+**Who answers.** The questions are in four parts. Jules, the project lead, takes all of them (decided on 2026-12-28).
 
 | Part | Questions | Who |
 |---|---|---|
-| A. Product, price and value | Q4, Q5, Q6, Q8, Q28, Q34, Q35 | Jules (proposed) |
-| B. Models and agents | Q1, Q2, Q3, Q7, Q9, Q10, Q16, Q17 | Antonin (proposed) |
-| C. Figures and data | Q11 to Q15, Q18 to Q23 | Nana (proposed) |
-| D. Screen, storage and operation | Q24 to Q27, Q29 to Q33 | Joana (proposed) |
+| A. Product, price and value | Q4, Q5, Q6, Q8, Q28, Q34, Q35 | Jules |
+| B. Models and agents | Q1, Q2, Q3, Q7, Q9, Q10, Q16, Q17 | Jules |
+| C. Figures and data | Q11 to Q15, Q18 to Q23 | Jules |
+| D. Screen, storage and operation | Q24 to Q27, Q29 to Q33 | Jules |
 
 ## A. Product, price and value
 
 **Q4. Do the announced costs include the chat and an intensive use? What would a year really cost?**
 
-No. The €0.15 we announced is one analysis, without the chat. By our calculation, a question costs about €0.02. A director
-who runs two analyses and asks twenty questions a month costs €108 a year: €8 of AI, the rest is hosting and two hours of
-help. With two analyses and fifty heavy questions by voice every working day, €851: the chat needs a limit, or a cheaper
-model. These uses are assumptions.
+No. The €0.15 we announced is one analysis with Qwen4-Max, without the chat. By our calculation, a director who runs two
+analyses and asks twenty questions a month costs €108 a year: €8 of AI, the rest is hosting and two hours of help. With two
+analyses and fifty heavy questions by voice every working day, €851. With DeepSeek V4.1 Flash, €101 and €300. The chat needs
+a limit. These uses are assumptions.
 
 *In review: PRD-02, a page (`docs/COST_MODEL.md`) and its workbook.*
 
@@ -101,8 +101,9 @@ By trial, before any comparable measure: it is a fair criticism. We left the fre
 analysis took three minutes and could be refused. With Together it takes one to two minutes. We cannot name the best model
 yet, but the rule is written: 60 points at least on each task, five points at most under the best one, then the cheapest.
 
-*Choice of the provider done: [D18](DECISIONS.md). Choice of the model not done: [D50](decisions/D50-model-benchmark.md).
-Default today: Qwen4-Max. A cheaper one, DeepSeek V4.1 Flash, did two real analyses ([D36](DECISIONS.md)).*
+*Choice of the provider done: [D18](DECISIONS.md). Choice of the model by the measure not done:
+[D50](decisions/D50-model-benchmark.md). Until then: DeepSeek V4.1 Flash, four times cheaper and used by the last two real
+analyses ([D36](DECISIONS.md)), if Qwen4-Max stays refused by our account.*
 
 **Q3. What is an SDK, compared with an API? Can the provider be changed easily?**
 
@@ -116,11 +117,12 @@ only works with Together.*
 
 **Q7. Why a model for images, if the conversation model can already read them?**
 
-To keep them apart, on purpose. A photo attached to a question goes to another model, which does not know the analysis, and
-the model of the chat never sees its answer. A model can misread a digit in a photo, so no figure of the balance sheet comes
-from an image. This model read a picture of a balance sheet in our trials, but not yet a real photo in Echo.
+With DeepSeek V4.1 Flash as the default, one model does both. We keep the calls apart, on purpose: the one that reads the
+photo does not know the analysis, and the chat never sees its answer. A model can misread a digit, so no figure of the
+balance sheet comes from an image. It was tried on a picture of a balance sheet, not yet on a real photo in Echo.
 
-*In review: REV-02, with its decision (`docs/decisions/D62-image-questions.md`). With Groq, it is the same model, called apart.*
+*In review: REV-02, with its decision (`docs/decisions/D62-image-questions.md`). If Qwen4-Max stayed the default, the images
+would go to a second model.*
 
 **Q9. Why ChromaDB and a search in documents? How would it connect to the knowledge of a company?**
 
@@ -181,12 +183,12 @@ balance (« balance des comptes ») that you suggested.
 
 **Q13. Where does the NAF code come from? Why not use the official SIREN or SIRET number?**
 
-The user types the NAF code, or his SIREN or SIRET, and Echo reads it in the official directory. One limit: in January 2027
-this directory moves to the new NAF 2025, and our sector figures still use the old codes. The new code is then shown but not
-used, and the user types the old one. Otherwise an agent proposes one, marked as not official. For the fictitious demo
-company we type `46.39B`.
+The user types the NAF code, or his SIREN or SIRET, and Echo reads it in the official directory. In January 2027 this
+directory moves to the NAF 2025, while the sector figures keep the old codes: Echo converts with the official table of the
+Insee, and the user picks his activity when there are several. Without a code, an agent proposes one, marked as not
+official. For the fictitious demo company we type `46.39B`.
 
-*Done: [D31](DECISIONS.md). Conversion of the new codes: not done, no ticket.*
+*Done: [D31](DECISIONS.md). Conversion in review: BEN-06 (`docs/decisions/D63-naf-2025.md`).*
 
 **Q14. Does the comparison include possible customers and partners, or only competitors?**
 
@@ -296,9 +298,9 @@ purpose: the user can save his own copy of the analysis in a file before he appr
 **Q30. How is an analysis exported and loaded again? What if the user exports nothing before the end?**
 
 He saves his analysis in a file and loads it later; the approval is asked again. A project file that also keeps the balance
-sheet and the conversation, except questions about images, is in review, without its button yet. If he saves nothing, the
-analysis is lost when he starts another one or stops the program, and after 24 hours at most with the ticket in review. A new
-one costs about €0.15.
+sheet and the conversation, except questions about images, is in review, without its button. If he saves nothing, the
+analysis is lost when he starts another one or stops the program, and, with the ticket in review, after 24 hours. A new one
+costs €0.03 or €0.16, depending on the model.
 
 *Saving an analysis done. In review: project file ([echo_project.md](schemas/echo_project.md), UX-05), deletion after 24
 hours (QUA-05). Not done: button and warning before the deletion (UX-06).*
@@ -306,12 +308,12 @@ hours (QUA-05). Not done: button and warning before the deletion (UX-06).*
 **Q31. How do you reconcile confidentiality, zero data retention, temporary storage and the cost of a new analysis?**
 
 With three places. On our side, the memory of the program only; the deletion after 24 hours is in review. At the provider,
-the text of the balance sheet is sent to Together: keeping nothing is a setting of the account, and our default model may
-not allow it. At the user's, his own file: he does not pay for a second analysis. Until the account is set, we only send
-fictitious data.
+Together gets the text, and « Prompt storage » stays off on our account: by its documentation, it then stores neither prompts
+nor answers. We would rather change the model than turn it on. At the user's, his own file: no second analysis to pay. We
+still only send fictitious data.
 
-*Memory only: done ([D7](DECISIONS.md)). 24 hours and notice on the screen in review: QUA-05. Setting of the account:
-not done.*
+*Memory only: done ([D7](DECISIONS.md)). 24 hours and notice on the screen in review: QUA-05. Setting of the account: decided
+on 2026-12-28, to check on its page before the defense.*
 
 **Q32. What is the Streamlit screen for?**
 
@@ -336,7 +338,7 @@ Its order is to be confirmed by the team.
 | Subject | Where we are | Follow-up |
 |---|---|---|
 | Result of the model benchmark (Q1, Q2) | The tool and the rule exist, the measure does not | Paid run of QUA-07, before the defense if the team decides so |
-| Default model on the current version, Groq (Q2, Q3) | Measured before the last changes | One real analysis before the defense |
+| Default model and Groq on the current version (Q2, Q3) | DeepSeek measured on 27 December, Groq before the last changes | One real analysis before the defense |
 | Real balance sheet, real director (Q5, Q6, Q34, Q35) | None yet; no time saved is announced | To plan |
 | Voice with the real service (Q8) | Written and tested without it | First trial, then VOI-08 |
 | Images (Q7) | A question about a photo is written, tested without the real model | First trial with a real photo (REV-02) |
@@ -345,10 +347,10 @@ Its order is to be confirmed by the team.
 | Scanned balance sheets (Q11) | Refused at the upload, not read (those that hold a text: in review, DAT-10) | Roadmap, studied in DAT-10 |
 | Trial balance, bank exports (Q12) | One reader per source, same fields, same checks | No ticket: the trial balance is on the roadmap (« account balances ») |
 | Invoices (Q21) | Not read; they need their own fields | No ticket: roadmap |
-| SIREN from January 2027 (Q13) | New NAF 2025 code shown, not used for the comparison | No ticket: conversion table ([D31](DECISIONS.md)) |
+| SIREN from January 2027 (Q13) | Conversion written, tested with a directory of our own that answers as in January | BEN-06; a real SIREN on 6 or 7 January |
 | Customers and partners to look for (Q14) | A later step of the comparison, with other data | BEN-05 |
 | Sector figures after 2021 (Q15) | The year and a warning are written | No ticket |
 | Scenarios from the news or the market (Q18) | The simulation changes prices, quantities and costs only | No ticket |
 | Button of the project file, warning before the deletion (Q30) | Export and import in review | UX-06 |
-| No data kept by the provider (Q31) | A setting of the account, to do and to check | QUA-05 |
+| No data kept by the provider (Q31) | « Prompt storage » stays off: to check on the page of the account | QUA-05 |
 | Several users at once (Q33) | One analysis at a time | After a measure of the real need |
