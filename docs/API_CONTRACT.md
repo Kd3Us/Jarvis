@@ -197,7 +197,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 |---|---|---|---|---|
 | GET | `/api/health` | | `200 {"status": "ok"}` | |
 | GET | `/api/analysis` | | `200 View` | |
-| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
+| POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse` (empty, unreadable, over 20 pages, or a scan, even with a text in it: D58), `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_echo.json` | `409 nothing_to_save` (no result, error or incomplete) |

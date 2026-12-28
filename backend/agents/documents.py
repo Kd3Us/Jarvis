@@ -4,7 +4,7 @@
   ``DocumentError``), extracts the text with ``tools.documents.PdfTextExtractor``
   and splits it in parts of at most ``PART_CHARS`` characters, so every part
   fits in a tool result: a long document is read by parts the agent chooses,
-  never cut silently.
+  never cut silently. A scan is refused, even when it holds a text (DAT-10).
 - ``run_analysis(..., documents=...)`` makes the documents readable only while
   the analysis runs (context variable). Nothing is written to disk.
 - ``DOCUMENT_TOOLS`` (``lister_documents``, ``lire_document``) can be put in
@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 from pypdf import PdfReader
 from tools.documents import PdfTextExtractor, UnreadablePdfError
+from tools.scanned_pdf import scanned_pages
 
 from agents.tools import Tool
 
@@ -113,6 +114,20 @@ def split_parts(text: str, limit: int = PART_CHARS) -> list[str]:
     return parts
 
 
+def _scan_message(scanned: list[int], pages: int) -> str:
+    """Why a scan that holds a text is refused, and what to do (DAT-10, D58)."""
+    if len(scanned) == pages:
+        what, other = "ce document est scanné", ""
+    elif len(scanned) == 1:
+        what, other = f"la page {scanned[0]} est scannée", ", ou le même fichier sans cette page"
+    else:
+        what = f"les pages {', '.join(map(str, scanned[:-1]))} et {scanned[-1]} sont scannées"
+        other = ", ou le même fichier sans ces pages"
+    return (f"{what}. Le texte d'un scan vient d'un logiciel de lecture, qui peut se tromper sur un chiffre sans que cela "
+            "se voie : Echo ne l'utilise pas. Déposez le PDF d'origine, enregistré depuis le logiciel de comptabilité ou "
+            f"envoyé par votre expert-comptable{other}.")
+
+
 def load_document(name: str, data: bytes) -> Document:
     """Check the limits, extract the text and split it. Raises DocumentError (readable)."""
     name = safe_name(name)
@@ -132,6 +147,9 @@ def load_document(name: str, data: bytes) -> Document:
         raise DocumentError(f"Fichier « {name} » : {exc}") from exc
     if pages is None:  # extractor succeeded where the page count failed: should not happen
         raise DocumentError(f"Fichier « {name} » : impossible de compter ses pages.")
+    scanned = scanned_pages(data)
+    if scanned:
+        raise DocumentError(f"Fichier « {name} » : {_scan_message(scanned, pages)}")
     parts = split_parts(text)
     return Document(DocumentInfo(name, pages, len(parts), len(data)), parts)
 
