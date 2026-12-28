@@ -42,8 +42,8 @@ of our providers follow the format of OpenAI, so the messages and the tools are 
 | What we gain | less code, and its updates come with the package | no new package; a time limit between two fragments; errors that never hold a text of the provider |
 | What we depend on | the package `groq` and the six it brings (`httpx`, `pydantic`…) | the format of the API: if it changes, we correct it |
 
-Why not the same choice for both? The Groq SDK came first, with part 1 of the project. For Together, the default model
-only answers in a stream, and we wanted to cut a stream that stops and to forget the reasoning of the model: we had to
+Why not the same choice for both? The Groq SDK came first, with part 1 of the project. For Together, our first model
+(`Qwen/Qwen4-Max`) only answers in a stream, and we wanted to cut a stream that stops and to forget the reasoning of the model: we had to
 read the fragments ourselves, so the SDK would have brought little for one more package.
 
 ## What is different, and what the rest of the code sees
@@ -84,13 +84,13 @@ code; the messages of the API and of Streamlit name the provider for 401 and 429
 
 | | Together | Groq |
 |---|---|---|
-| Models in Echo | one per role: `Qwen/Qwen4-Max`, `thinkingmachines/Inkling-2-Small`, `deepseek-ai/DeepSeek-V4.1-Flash-1017` | the same for all: `qwen/qwen3.8-27b` |
+| Models in Echo | `deepseek-ai/DeepSeek-V4.1-Flash-1017`, and `thinkingmachines/Inkling-2-Small` for the internal data ([D64](decisions/D64-default-model.md)) | the same for all: `qwen/qwen3.8-27b` |
 | Largest request of Interne and Benchmark (no limit for the others) | 32 000 tokens (`TOGETHER_REQUEST_TOKEN_LIMIT`) | 7 000: the free plan counts 8 000 tokens a minute (D9) |
 | `max_tokens` | 4 096; chat and last call of an agent 2 048 | 4 096; Interne 1 500, Benchmark 1 000, chat 1 024, last call 900 |
 | Time limits | 10 s to connect, 60 s between two fragments, 180 s in all | those of the SDK (5 s to connect, 60 s without data) |
 | Images | a model is chosen in `config.py`, not used yet | no model in `config.py`; the chat of part 1 sends its photos to `qwen/qwen3.8-27b` |
 | French voice | Kokoro (speech) and Whisper (dictation), chosen in `config.py` | dictation: `whisper-large-v3-turbo`, in the chat of part 1 only. Speech: English and Arabic only, says the subject of the course (October 2026): **to validate** |
-| Price | paid per token, $0.13 to $0.17 per analysis with the default model (D18, measured before D36) | free plan, with quotas per minute and per day (D9, D18) |
+| Price | paid per token, about $0.036 per analysis with the default models (D36) | free plan, with quotas per minute and per day (D9, D18) |
 | Where the data goes | see « Privacy » in the [README](../README.md) | to Groq |
 
 ## Add a third provider
