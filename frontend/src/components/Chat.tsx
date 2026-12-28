@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, getChat, resetChat } from '../api'
-import { askChatLive, settledChat, STREAM_CUT, wasAnswered } from '../chatStream'
+import { askChatLive, mayFinishAlone, settledChat, wasAnswered } from '../chatStream'
 import { withoutOpenFigure } from '../eventReader'
 import { chatError, UNEXPECTED_CODE } from '../errors'
 import { useT } from '../i18n/useT'
@@ -102,11 +102,15 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   const openNow = useRef(open)
   const wasOpen = useRef(open)
 
-  // The API keeps the conversation: a reload finds it again
+  // The API keeps the conversation: a reload finds it again, and waits for the answer of a question still running
   useEffect(() => {
     let cancelled = false
     getChat()
-      .then((next) => !cancelled && setState(next))
+      .then((next) => {
+        if (!cancelled) setState(next)
+        return next.busy ? settledChat(() => !cancelled) : null
+      })
+      .then((settled) => settled && !cancelled && setState(settled))
       .catch((error) => !cancelled && setProblem(problemOf(error)))
     return () => {
       cancelled = true
@@ -153,6 +157,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   }, [live, open])
 
   const openPanel = () => {
+    if (signal) follow.current = true   // something new to show, wherever the thread was left
     setSignal(null)
     onOpenChange(true)
   }
@@ -195,7 +200,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
 
   // A cut connection: Echo finishes the question alone. Its whole answer is read again, never the half received.
   async function recover(error: unknown, asked: string): Promise<{ messages: ChatMessage[] }> {
-    if (!(error instanceof ApiError) || error.code !== STREAM_CUT) throw error
+    if (!(error instanceof ApiError) || !mayFinishAlone(error.code)) throw error
     setReconnecting(true)
     setLive({ question: asked, text: '', tools: [] })
     const settled = await settledChat(() => mounted.current)
@@ -214,6 +219,10 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     }
   }
 
+  // The wheel, a finger, the scroll bar or the keyboard
+  const stopFollowing = () => {
+    follow.current = false
+  }
   const liveText = live ? withoutOpenFigure(live.text) : ''
   const lastAnswerIndex = messages ? messages.map((m) => m.role).lastIndexOf('assistant') : -1
   const tabStatus = sending ? t.chat.thinking : signal === 'answer' ? t.chat.ready
@@ -283,8 +292,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
         </header>
 
         <div ref={body} className="chat-panel__body"
-          onWheel={() => { follow.current = false }}
-          onTouchMove={() => { follow.current = false }}>
+          onWheel={stopFollowing} onTouchMove={stopFollowing} onPointerDown={stopFollowing} onKeyDown={stopFollowing}>
           {state === null ? (
             problemText ? <p className="notice notice--error" role="alert" lang={problemLang}>{problemText.message}</p>
               : <p className="muted">{t.chat.loading}</p>

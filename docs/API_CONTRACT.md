@@ -4,7 +4,7 @@
 > v0.1 draft: `backend/api.py` implements none of these routes except `GET /api/health`.
 > The implemented API is the second part, « Balance sheet analysis API (React screen) ».
 > The text chat about an analysis that is implemented is not this draft: see « Chat about
-> the finished analysis » (`/api/analysis/chat`, no SSE, no image, no voice).
+> the finished analysis » (`/api/analysis/chat`, streamed on request since UX-08, no image).
 > The last part, « Analysis contract v2 (CTR-02) », is **served on request** since INT-01: the routes
 > that return the analysis take `?contract=2` (the React screen does). v1 stays the default.
 > The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
@@ -516,18 +516,22 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
 | Event | Data | Meaning |
 |---|---|---|
 | `delta` | `{"text": "La marge "}` | A piece of the answer, to add to the previous ones |
-| `restart` | `{"tools": ["calculer"]}` | Forget the pieces: they were not the answer. The model uses these tools (or `[]`: its call starts again) |
+| `restart` | `{"tools": ["calculer"]}` | Forget the pieces: they were not the answer. The model uses these tools. `[]`: its call starts again, or it asked for a tool that does not exist |
 | `done` | the `200` body above, plus `first_text_ms` (or `null`) and `total_ms` | The answer as it is stored. Always the last event of an answered question |
 | `error` | `{"code": "timeout", "message": "…"}` | Failure after the first event, with the codes above. Always the last event; nothing is stored |
 
 - **A failure before the first event is a normal HTTP error**, with the codes above: the response only starts with
   the first event.
-- The pieces are a preview. The text of `done` replaces them: the code removes the spaces around it and adds the
-  sentence on fictitious data. The reasoning of the model is never sent.
+- The pieces are a preview. **The text of `done` replaces them**, and can differ: the code removes the spaces around it,
+  adds the sentence on fictitious data or the one that says the answer was cut, and gives a fixed sentence instead when
+  the model gave no answer (3 calls used, or an empty text). The reasoning of the model is never sent.
 - **A dropped connection leaves nothing half done**: the question goes on without its reader, and the memory then holds
   the whole answer, or nothing if it failed. Meanwhile `GET /api/analysis/chat` says `busy: true`: the client reads it
   again until it is `false`.
-- A comment line (`: keep-alive`) is sent every 15 s of silence. With Groq the whole text comes in one piece.
+- After the first event, a comment line (`: keep-alive`) is sent every 15 s of silence. Before it, nothing is sent, not
+  even the status: a connection lost at that moment looks like a server that does not answer. The client then reads the
+  conversation as after any cut. A browser may also send the request again by itself: `409 chat_busy` is read the same way.
+- With Groq the whole text comes in one piece.
 - Without this header the route answers in one JSON block, as before.
 
 ### Limits and guarantees

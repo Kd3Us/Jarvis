@@ -8,6 +8,9 @@ import type { ChatMessage, ChatReply, ChatState } from './types'
 
 // The connection ended before the answer. The API goes on alone: it stores the whole answer, or nothing.
 export const STREAM_CUT = 'stream_cut'
+// Is it worth reading the conversation again? `chat_busy`: when a connection fails before any answer, the browser may
+// send the request a second time by itself, and the API then says that the first one is still running
+export const mayFinishAlone = (code: string): boolean => code === STREAM_CUT || code === 'chat_busy'
 const POLL_MS = 1000
 const MAX_FAILED_POLLS = 3
 
@@ -26,7 +29,8 @@ export async function askChatLive(question: string, listener: AnswerListener): P
       body: askingBody(question),
     })
   } catch {
-    throw new ApiError(0, 'api_down', 'The Echo API is not responding.')
+    // Echo stopped, or the connection was lost while the model was still thinking: settledChat() tells which
+    throw new ApiError(0, STREAM_CUT, 'The connection ended before the answer.')
   }
   const type = response.headers.get('content-type') ?? ''
   if (!response.ok || !type.startsWith('text/event-stream') || !response.body) return readBody<ChatReply>(response)

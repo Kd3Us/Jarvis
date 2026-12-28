@@ -2,8 +2,9 @@
 // What matters: the words show at once, the stored answer replaces them, and a cut connection never shows half an
 // answer as if it was complete. Written before the implementation (D13).
 
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat } from '../../src/components/Chat.tsx'
 import { DICTIONARIES } from '../../src/i18n/dictionary.ts'
@@ -17,7 +18,8 @@ type Message = { role: string; text: string; tools?: string[] }
 
 let stored: Message[]
 let busy: boolean
-let sent: Array<{ body: Record<string, unknown>; accept: string }>
+let sent: Array<{ body: Record<string, unknown>; accept: string; echo: string }>
+let readable: boolean   // false: the API does not answer when the conversation is read
 let feed: ReadableStreamDefaultController<Uint8Array>
 let answerQuestion: () => Response | Promise<Response>
 let busyChanges: boolean[]
@@ -34,8 +36,10 @@ function streamed(): Response {
   return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } })
 }
 
-const send = (name: string, data: unknown) =>
-  act(async () => feed.enqueue(new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)))
+const eventBytes = (name: string, data: unknown) =>
+  new TextEncoder().encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+
+const send = (name: string, data: unknown) => act(async () => feed.enqueue(eventBytes(name, data)))
 
 const reply = (text: string, tools: string[] = []) => {
   stored = [{ role: 'user', text: QUESTION }, { role: 'assistant', text, tools }]
@@ -47,13 +51,17 @@ beforeEach(() => {
   busy = false
   sent = []
   busyChanges = []
+  readable = true
   answerQuestion = streamed
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
     if (init?.method === 'POST') {
       const headers = init.headers as Record<string, string>
-      sent.push({ body: JSON.parse(String(init.body)) as Record<string, unknown>, accept: headers.Accept })
+      sent.push({
+        body: JSON.parse(String(init.body)) as Record<string, unknown>, accept: headers.Accept, echo: headers['X-Echo'],
+      })
       return answerQuestion()
     }
+    if (!readable) throw new TypeError('Failed to fetch')
     return json({ available: true, reason: null, busy, document_readable: true, messages: stored, max_chars: 1000 })
   })
 })
@@ -81,7 +89,7 @@ const bubbles = () => within(thread()).getAllByRole('listitem').filter((item) =>
 describe('while the model writes', () => {
   test('the question and the first words are on the screen before the end', async () => {
     const { field } = await askQuestion()
-    expect(sent[0].accept).toBe('text/event-stream')
+    expect(sent[0]).toEqual({ body: { question: QUESTION, spoken: false }, accept: 'text/event-stream', echo: '1' })
     expect(bubbles()[0].textContent).toContain(QUESTION)
     await send('delta', { text: 'La marge ' })
     expect(bubbles()[1].textContent).toContain('La marge')
@@ -129,6 +137,49 @@ describe('while the model writes', () => {
     expect(bubbles()[1].textContent).not.toContain('7')
     await send('delta', { text: ' 000 €' })
     expect(bubbles()[1].textContent).toContain('7 200 000 €')
+  })
+
+  test('a letter cut between two pieces of the network is put back together', async () => {
+    await askQuestion()
+    const bytes = eventBytes('delta', { text: 'Dépôts élevés' })
+    const middle = bytes.indexOf(0xc3) + 1   // inside the two bytes of the first « é »
+    await act(async () => feed.enqueue(bytes.slice(0, middle)))
+    await act(async () => feed.enqueue(bytes.slice(middle)))
+    expect(bubbles()[1].textContent).toContain('Dépôts élevés')
+  })
+
+  test.each([
+    ['the wheel', (area: Element) => fireEvent.wheel(area)],
+    ['a finger', (area: Element) => fireEvent.touchMove(area)],
+    ['the scroll bar', (area: Element) => fireEvent.pointerDown(area)],
+    ['the keyboard', (area: Element) => fireEvent.keyDown(area, { key: 'PageDown' })],
+  ])('the thread stays where the user puts it with %s', async (_name, move) => {
+    await askQuestion()
+    await send('delta', { text: 'La marge ' })
+    const area = thread().parentElement as HTMLElement
+    move(area)
+    area.scrollTop = 40
+    await send('delta', { text: 'brute est' })
+    expect(area.scrollTop).toBe(40)
+  })
+
+  test('the panel closed then opened again shows the new answer, wherever the thread was left', async () => {
+    function Panel() {
+      const [open, setOpen] = useState(true)
+      return <LanguageProvider><Chat open={open} disabled={false} onBusy={() => {}} onOpenChange={setOpen} /></LanguageProvider>
+    }
+    const user = userEvent.setup()
+    render(<Panel />)
+    await user.type(await screen.findByLabelText(t.chat.fieldLabel), `${QUESTION}{Enter}`)
+    await waitFor(() => expect(sent).toHaveLength(1))
+    await send('delta', { text: 'La marge ' })
+    const area = thread().parentElement as HTMLElement
+    fireEvent.wheel(area)
+    area.scrollTop = 40
+    await user.click(screen.getByRole('button', { name: t.chat.close }))
+    await send('done', reply(FINAL))
+    await user.click(await screen.findByRole('button', { name: new RegExp(t.chat.ready) }))
+    await waitFor(() => expect(thread().parentElement?.scrollTop).toBe(0))   // where the last answer begins here
   })
 
   test('nothing the model writes becomes HTML', async () => {
@@ -180,6 +231,52 @@ describe('when it goes wrong', () => {
     await waitFor(() => expect(field.value).toBe(''))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(sent).toHaveLength(1)   // the question is never sent a second time
+  })
+
+  // With a model that reasons first, nothing has come yet, not even the status: the browser says « failed to fetch ».
+  // It may also send the request again by itself, and the API then answers that a question is already running.
+  test.each([
+    ['nothing came', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the browser asked again', () => json({ error: { code: 'chat_busy', message: 'x' } }, 409)],
+  ])('the connection is cut before the first word (%s): the answer of Echo is still shown', async (_name, cut) => {
+    answerQuestion = () => {
+      busy = true
+      return cut()
+    }
+    const { field } = await askQuestion()
+    expect(await screen.findByText(t.chat.reconnecting)).toBeTruthy()
+    reply(FINAL)
+    busy = false
+    await waitFor(() => expect(bubbles()[1].textContent).toContain('Données fictives.'), { timeout: 4000 })
+    await waitFor(() => expect(field.value).toBe(''))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(sent).toHaveLength(1)
+  })
+
+  test('Echo is really stopped: its message, and the question stays', async () => {
+    answerQuestion = () => {
+      readable = false
+      return Promise.reject(new TypeError('Failed to fetch'))
+    }
+    const { field } = await askQuestion()
+    const alert = await screen.findByRole('alert', {}, { timeout: 5000 })
+    expect(alert.textContent).toContain(t.errors.apiDown)
+    expect(field.value).toBe(QUESTION)
+    expect(busyChanges).toEqual([true, false])
+  }, 10_000)
+
+  test('the page is loaded again during a question: its answer is shown when it is ready', async () => {
+    busy = true
+    render(
+      <LanguageProvider>
+        <Chat open disabled={false} onBusy={() => {}} onOpenChange={() => {}} />
+      </LanguageProvider>,
+    )
+    await screen.findByLabelText(t.chat.fieldLabel)
+    expect(screen.queryByRole('log')).toBeNull()
+    reply(FINAL)
+    busy = false
+    await waitFor(() => expect(bubbles()[1].textContent).toContain('Données fictives.'), { timeout: 4000 })
   })
 
   test('the connection is cut and nothing was stored: an error, and the question stays', async () => {

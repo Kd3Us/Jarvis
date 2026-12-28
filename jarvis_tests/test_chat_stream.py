@@ -14,7 +14,9 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from types import SimpleNamespace
 
+import chat_events
 import pytest
 from agents import chat
 from agents.chat_stream import LiveLLM
@@ -121,6 +123,14 @@ def test_a_provider_without_streaming_gives_its_text_at_once():
     assert live(FakeLLMProvider([LLMResponse(text="")]))[1] == []
 
 
+@pytest.mark.unit
+def test_half_a_character_never_blocks_the_chat():
+    """An emoji cut between two fragments: two halves that UTF-8 refuses. The answer loses it, and goes on."""
+    answer, pieces = live(together(stream_of(piece("Bien \ud83d"), piece("\ude00 !"), finish()))[0])
+    assert answer.text == "".join(pieces) == "Bien ?? !"
+    assert answer.text.encode("utf-8")
+
+
 # --- 2. one question ----------------------------------------------------------------------------
 
 
@@ -176,6 +186,37 @@ def test_the_settings_of_the_chat_do_not_change():
     provider, _transport = together(stream_of(piece("Oui."), finish()))
     assert chat.chat_params(LiveLLM(provider, Listener())) == chat.chat_params(provider)
     assert chat.chat_params(LiveLLM(FakeLLMProvider(["x"]), Listener())) == chat.chat_params(FakeLLMProvider(["x"]))
+
+
+@pytest.mark.unit
+def test_the_model_gets_the_settings_and_the_tools_of_the_call():
+    provider = FakeLLMProvider([text("Oui.")])
+    settings, tools, messages = object(), [object()], [{"role": "user", "content": "x"}]
+    LiveLLM(provider, Listener()).complete(messages, settings, tools)
+    call = provider.calls[0]
+    assert (call["messages"], call["params"], call["tools"]) == (messages, settings, tools)
+
+
+@pytest.mark.integration
+def test_a_call_that_starts_again_takes_back_its_words():
+    provider, _transport = together(stream_of(piece("La mar"), done=False), stream_of(piece("La marge."), finish()))
+    listener = Listener()
+    answer = chat.answer_question("La marge ?", analysis(), LiveLLM(provider, listener), chat.ChatMemory())
+    assert listener.events == [("text", "La mar"), ("restart", []), ("text", "La marge.")]
+    assert answer.text == "La marge."
+
+
+@pytest.mark.unit
+def test_the_time_of_the_first_word_is_the_one_of_the_answer_not_of_what_was_taken_back(monkeypatch):
+    clock = iter([0.0, 1.0, 3.0, 4.0])
+    monkeypatch.setattr(chat_events, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+    heard: list[tuple] = []
+    listener = chat_events.EventListener(lambda name, data: heard.append((name, data)))
+    listener.text("Je calcule.")
+    listener.restart(["calculer"])
+    listener.text("Deux.")
+    listener.done({})
+    assert heard[-1] == ("done", {"first_text_ms": 3000, "total_ms": 4000})
 
 
 # --- 3. the route ---------------------------------------------------------------------------------
@@ -311,14 +352,39 @@ def test_a_failure_before_the_first_word_keeps_its_status(error, status, code):
 
 
 @pytest.mark.contract
-def test_a_failure_after_the_first_words_is_an_event_and_nothing_is_kept():
-    llm = SlowLLM(["La marge ", "est"], error=ProviderHTTPError(503))
+@pytest.mark.parametrize(("error", "code"), [(ProviderHTTPError(503), "provider_unavailable"),
+                                             (RuntimeError("Zorbaliq"), "internal_error"),
+                                             (SystemExit("Zorbaliq"), "internal_error")])
+def test_a_failure_after_the_first_words_is_an_event_and_nothing_is_kept(error, code):
+    llm = SlowLLM(["La marge ", "est"], error=error)
     client = ready(llm)
     status, _headers, body = stream(client.app, {"question": QUESTION}, lambda _part: llm.go_on.set())
     assert status == 200
-    name, error = events_of(body)[-1]
-    assert name == "error" and error["code"] == "provider_unavailable" and error["message"]
+    name, shown = events_of(body)[-1]
+    assert name == "error" and shown["code"] == code and shown["message"]
+    assert b"Zorbaliq" not in body   # never the raw text of the exception
     assert wait_idle(client)["messages"] == []
+
+
+@pytest.mark.contract
+def test_a_long_silence_sends_comments_and_the_answer_goes_on(monkeypatch):
+    monkeypatch.setattr(chat_events, "KEEP_ALIVE_S", 0.01)
+    llm = SlowLLM(["La marge ", "est de 20 %."])
+
+    def on_part(part):
+        if part.startswith(b":"):
+            llm.go_on.set()   # the model goes on only once a comment has left
+
+    _status, _headers, body = stream(ready(llm).app, {"question": QUESTION}, on_part)
+    assert b": keep-alive\n\n" in body
+    assert [name for name, _data in events_of(body)] == ["delta", "delta", "done"]
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("spoken", [True, False])
+def test_a_spoken_question_is_known_as_such(spoken):
+    _status, _headers, body = stream(ready(FakeLLMProvider([text("Oui.")])).app, {"question": QUESTION, "spoken": spoken})
+    assert events_of(body)[-1][1]["spoken"] is spoken
 
 
 @pytest.mark.contract

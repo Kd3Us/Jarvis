@@ -79,6 +79,8 @@ async def event_response(answer: Callable[[EventListener], dict[str, Any]],
             listener.done(answer(listener))
         except Exception as exc:  # noqa: BLE001 - given to the request, which translates it
             push(_FAILED, exc)
+        except BaseException as exc:  # noqa: BLE001 - a library that stops the thread: the request must end too
+            push(_FAILED, RuntimeError(type(exc).__name__))
 
     threading.Thread(target=run, name="echo-chat", daemon=True).start()
     first = await events.get()

@@ -176,10 +176,12 @@ def _apply_chunk(answer: StreamedAnswer, chunk: dict, on_text: Callable[[str], N
     for choice in chunk.get("choices") or []:
         delta = choice.get("delta") or {}
         if delta.get("content"):
-            answer.text += delta["content"]
+            # Half a character (an emoji cut between two fragments) cannot be written in UTF-8: « ? » instead
+            content = delta["content"].encode("utf-8", "replace").decode("utf-8")
+            answer.text += content
             carried = True
             if on_text is not None:
-                on_text(delta["content"])
+                on_text(content)
         for name in REASONING_FIELDS:
             if delta.get(name):
                 answer.reasoning_chars += len(str(delta[name]))

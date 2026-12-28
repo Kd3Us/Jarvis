@@ -11,8 +11,10 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-08, asked by the cours
     preview), `error`. `restart` exists because the text that comes with a tool call is not the answer, and because a
     call that starts again (retry, fallback model) says everything again;
   - **the question runs in its own thread**, which does not depend on the connection: a client that leaves changes
-    nothing, and the memory gets the whole answer or nothing. The screen then reads the conversation again until the
-    question is finished; it never sends it twice;
+    nothing, and the memory gets the whole answer or nothing. After a cut, even before the first word, the screen reads
+    the conversation again until the question is finished; it never sends it twice. A page loaded again does the same;
+  - the proxy of Vite closes the connection of the browser when the API stops. By default it kept it open, and the
+    screen waited for ever;
   - a failure before the first event keeps its HTTP status;
   - the reasoning of the model (`<think>` included) is filtered piece by piece, as it is in the final answer;
   - on the screen, a figure is shown once what follows it has arrived: « 7 200 » could still become « 7 200 000 € »;
@@ -22,7 +24,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-08, asked by the cours
   the log line `chat_stream`). The hands-free mode (VOI-06) can use the same events.
 - **Tests (written first)**: `test_chat_stream.py` (the application is called directly, to check that a piece leaves
   before the model has finished), `tests/unit/event-reader.test.ts`, `tests/components/chat-stream.test.tsx`. Tried in
-  Chrome with a fake model.
+  Chrome with a fake model, also with the API killed during an answer and before its first word.
 - **Limit**:
   - **the time of the first word with the real model is not measured.** The ticket asks for less than 2 seconds, the
     course subject for less than 1. A model that reasons before it writes (Qwen4 Max) sends nothing meanwhile;

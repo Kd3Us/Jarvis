@@ -3,8 +3,11 @@
 
 const STORAGE_KEY = 'echo.voiceAnswers'
 
-// Storage can be missing or refused (private mode, blocked cookies): off then, no error
+// The choice of this visit when the browser refuses to keep it (private mode, blocked cookies), else null
+let refused: boolean | null = null
+
 export function voiceAnswersOn(): boolean {
+  if (refused !== null) return refused
   try {
     return window.localStorage.getItem(STORAGE_KEY) === 'on'
   } catch {
@@ -15,7 +18,8 @@ export function voiceAnswersOn(): boolean {
 export function keepVoiceAnswers(on: boolean): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off')
+    refused = null
   } catch {
-    // Not kept after a reload: the choice still works for this visit
+    refused = on
   }
 }
