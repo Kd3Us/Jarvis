@@ -402,6 +402,26 @@ const fr = {
     chatTitle: 'Question non traitée',
     chatProvider: `Le service d’analyse n’a pas pu répondre. Réessayez ; si le problème persiste, contactez ${FR_ADMIN}.`,
   },
+  // The answers read aloud (VOI-05)
+  readAloud: {
+    toggle: 'Réponses vocales',
+    toggleNote: 'Si activé, chaque nouvelle réponse est lue à voix haute.',
+    listen: 'Écouter la réponse',
+    listenShort: 'Écouter',
+    stop: 'Arrêter la lecture',
+    stopShort: 'Arrêter',
+    preparing: 'Préparation de la voix…',
+    speaking: 'Echo lit la réponse.',
+    stub: 'Mode de démonstration : ce son est factice, la vraie voix n’est pas branchée.',
+    problems: {
+      notAvailable: 'La voix n’est pas disponible sur cette installation. La réponse reste écrite ci-dessus.',
+      rateLimited: 'Le service vocal est très demandé. Réessayez dans un instant.',
+      timeout: 'Le service vocal met trop de temps à répondre. Réessayez.',
+      apiDown: 'Echo ne répond plus. Vérifiez qu’il est bien lancé, puis réessayez.',
+      blocked: 'Le navigateur a bloqué le son. Cliquez sur « Écouter », sous la réponse.',
+      failed: 'La lecture n’a pas fonctionné. Réessayez, ou lisez la réponse ci-dessus.',
+    },
+  },
   format: {
     nouns: frNouns,
     and: 'et',
@@ -783,6 +803,25 @@ const en: Dictionary = {
     chatRateMessage: 'The analysis service is receiving too many requests. Try again in a minute.',
     chatTitle: 'Question not processed',
     chatProvider: `The analysis service could not answer. Try again; if the problem persists, contact ${EN_ADMIN}.`,
+  },
+  readAloud: {
+    toggle: 'Voice answers',
+    toggleNote: 'When on, each new answer is read aloud, in French.',
+    listen: 'Listen to the answer',
+    listenShort: 'Listen',
+    stop: 'Stop the voice',
+    stopShort: 'Stop',
+    preparing: 'Preparing the voice…',
+    speaking: 'Echo is reading the answer.',
+    stub: 'Demonstration mode: this sound is fictitious, the real voice is not plugged in.',
+    problems: {
+      notAvailable: 'The voice is not available on this installation. The answer stays written above.',
+      rateLimited: 'The voice service is under heavy load. Try again in a moment.',
+      timeout: 'The voice service takes too long to answer. Try again.',
+      apiDown: 'Echo no longer answers. Check that it is running, then try again.',
+      blocked: 'The browser blocked the sound. Click “Listen”, below the answer.',
+      failed: 'The voice did not work. Try again, or read the answer above.',
+    },
   },
   format: {
     nouns: {
