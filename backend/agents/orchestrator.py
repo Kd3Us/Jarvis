@@ -892,6 +892,9 @@ class AnalysisResult:
     fictitious_agents: list[str] = field(default_factory=list)    # called agents with donnees_fictives
     # DAT-07: CTR-02 limits indicator_not_computable written by the code (served by DAT-09)
     limits: list[dict] = field(default_factory=list)
+    # UX-09: the normalized balance sheet of an analysis run by the API, for the simulation. In memory only: never
+    # served, never in the saved file, and it goes away with the result
+    balance_sheet: dict | None = None
 
 
 @dataclass

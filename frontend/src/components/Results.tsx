@@ -11,6 +11,7 @@ import type { TabId } from '../report/tabs'
 import type { AnyResult, FindingType, View } from '../types'
 import { Limits } from './Limits'
 import { ReportTabs } from './ReportTabs'
+import { Simulation } from './Simulation'
 import { Trace } from './Trace'
 
 const QUOTA_WAIT_SECONDS = 60
@@ -193,6 +194,9 @@ export function Results({ report, result, tab, onTab }: ResultsProps) {
   return (
     <>
       {showTabs && <ReportTabs report={report} tab={tab} onTab={onTab} />}
+      {/* The key: loading another analysis replaces the report without unmounting it, and the simulation of the previous
+          company must not stay */}
+      {!report.error && <Simulation key={`${report.saved} ${report.synthesis}`} />}
       <Limits limits={report.limits} />
       {debugMode() && <Trace result={result} />}
     </>

@@ -206,6 +206,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/analysis/report` | | `200` attachment `rapport_echo.md` (`text/markdown`) | `403 approval_required` |
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
+| POST | `/api/simulate` | `{"selling_price_pct": 3}`, `Content-Type: application/json`, 1 KB max | `200 SimulationResult` (UX-09) | see « Simulation » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
 | POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
 
@@ -443,6 +444,49 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   exception message. Tested in `jarvis_tests/test_execution_journal.py`.
 - `pending[].status`: `en attente`, `approuvée`, `rejetée`. `trace[].event`: `ok`,
   `erreur`, `bloqué`, `en attente`, `approuvée`, `rejetée`.
+
+## Simulation (`POST /api/simulate`, UX-09)
+
+« What would my margins be with other prices, quantities or costs? » Implemented in
+[simulation.py](../backend/services/simulation.py), tested in `jarvis_tests/test_simulation.py`. **No model is called**,
+nothing is kept: the balance sheet, the analysis, the saved file and the report do not change.
+
+Body: the change of each lever in percent, from -50 to 50; 0 when it is not given.
+
+| Lever | What moves |
+|---|---|
+| `selling_price_pct` | the sales, for the same quantities |
+| `volume_pct` | the sales and the cost of the goods |
+| `purchase_cost_pct` | the cost of the goods, for the same quantities |
+| `other_costs_pct` | the external charges and the staff costs; they do not follow the quantities |
+
+```json
+{
+  "simulated": true,
+  "levers": {"selling_price_pct": 3.0, "volume_pct": 0.0, "purchase_cost_pct": 0.0, "other_costs_pct": 0.0},
+  "unavailable_levers": [],
+  "currency": "EUR",
+  "amounts": [{"id": "revenue", "real": 7200000.0, "simulated": 7416000.0}],
+  "indicators": [
+    {"indicator_id": "profitability.gross_margin_pct",
+     "real": {"number": 20.0, "unit": "percent"}, "simulated": {"number": 22.33, "unit": "percent"}}
+  ]
+}
+```
+
+- `amounts`, on the last financial year, multiplied by the unit of the balance sheet: `revenue`, `cost_of_goods_sold`,
+  `gross_profit`, and when their lines are known `other_costs` and `operating_income`. `currency`: `null` when the
+  balance sheet does not give it.
+- `indicators`: gross margin, and operating margin when the operating income is known. Computed by the library of the
+  report (DAT-04): `real` is the figure of the report. The net margin is not simulated: the tax would change too.
+- `unavailable_levers`: the levers that this balance sheet does not allow.
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | not JSON, unknown lever, not a number, over 50 % |
+| 409 | `simulation_unavailable` | not all the lines: a loaded analysis does not contain them, or they could not be read, or the sales or the goods are missing or inconsistent. The message gives the reason, in French |
+| 409 | `no_analysis`, `analysis_running` | nothing to simulate yet |
+| 413, 415 | `payload_too_large`, `unsupported_media_type` | |
 
 ## Chat about the finished analysis
 

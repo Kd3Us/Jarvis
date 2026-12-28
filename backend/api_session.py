@@ -223,6 +223,7 @@ class AnalysisSession:
             result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role, **extra)
             if reading is not None:
                 _add_reading_cost(result, reading)
+                result.balance_sheet = reading.balance_sheet
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             result = AnalysisResult(answer=GENERIC_ERROR_MESSAGE, error_code=ErrorCode.UNKNOWN.value)
