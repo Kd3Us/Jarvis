@@ -177,14 +177,15 @@ Notes:
   it: only upload fictitious data (the demo balance sheet is fictitious).
 - The API keeps the current analysis and its chat conversation in memory: reloading the
   page resumes them, restarting the API clears them. After 24 hours at most the API deletes
-  them ([docs/PRIVACY.md](docs/PRIVACY.md)); `ECHO_RETENTION_HOURS` can make it shorter.
+  them ([docs/PRIVACY.md](docs/PRIVACY.md)), and the screen warns one hour before; `ECHO_RETENTION_HOURS` can make it shorter.
 
 ## Screen layout
 
 - **Top band** (dark blue): the toolbar, then the summary of the current screen.
   - Toolbar, right of « Echo »: « Nouveau bilan » (after an analysis), « Déposer un PDF »
-    (click, or drop the PDF on it), « Lancer l'analyse », « Charger une analyse » (saved
-    JSON) and « Enregistrer l'analyse » (saved JSON, once an analysis can be saved). On the
+    (click, or drop the PDF on it), « Lancer l'analyse », « Charger une analyse » (a file
+    saved before) and « Enregistrer l'analyse » (the project file, once an analysis can be saved: a window says first what it
+    holds, [D70](docs/decisions/D70-project-file-on-screen.md)). On the
     welcome screen, the PDF is dropped in the large zone of the page, which has its own
     « Lancer l'analyse » button.
   - Summary: on results, the title only counts the findings (« 3 points de vigilance,
@@ -211,8 +212,8 @@ Notes:
   rendered and nothing mentions it. The « Analyse partielle » notice is always shown.
 - **« Et si… ? »** (UX-09, [D54](docs/decisions/D54-simulation.md)), folded under the tabs: four sliders (selling price,
   quantities, purchase cost, other costs) and the two margins they would give, beside those of the balance sheet. The
-  server computes, without a model; nothing changes in the analysis nor in the report. Not for a loaded analysis: its
-  file does not have every line of the balance sheet.
+  server computes, without a model; nothing changes in the analysis nor in the report. It also works on a loaded project, not
+  on an analysis saved before the project file: that older file does not have the lines of the balance sheet.
 - **Decision bar**, under the note (never over it), while there is a human decision:
   « Votre accord est requis pour générer le rapport », « Refuser » / « Approuver et
   générer ». Approved, it offers « Télécharger le rapport (Markdown) »;

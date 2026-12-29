@@ -183,9 +183,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     if args.load:
-        from agents.saved_analysis import load_analysis
+        from agents.project_file import loads_any
 
-        result = load_analysis(args.load)
+        result = loads_any(Path(args.load).read_bytes())
         print_result(result)
         print("\n=== Bilan (analyse enregistrée, aucun appel au modèle) ===")
         print("\n".join(summary_lines(result, 0.0, 0)))

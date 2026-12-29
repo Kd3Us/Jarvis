@@ -26,8 +26,9 @@ the button that sends the document (`GET /api/privacy`).
 | Logs | Console | Durations, sizes, model names and error codes only: no text, no question, no figure of the company |
 | An image attached to a question (ticket REV-02) | Memory of the tab of the browser. The API never keeps it | Until the user removes it, « Nouvelle conversation », another analysis, the same hour, or the tab is closed or loaded again. What Echo read in it stays with the chat |
 | The language of the screen | Browser (`localStorage`) | Until the user clears it |
-| The report and the saved analysis | Where the user downloads them | They belong to the user: Echo keeps no copy |
+| The report and the project file (« Enregistrer l'analyse ») | Where the user downloads them | They belong to the user: Echo keeps no copy. The project file has no password |
 
+One hour before the deletion, the screen says the hour, what will go and what stays, and offers to save the analysis (ticket UX-06).
 `ECHO_RETENTION_HOURS` in the `.env` can only make these delays shorter. Under the time of an analysis (a few minutes), the
 result is deleted as soon as it is ready. The sector figures are public and are not concerned.
 

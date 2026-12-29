@@ -297,22 +297,22 @@ purpose: the user can save his own copy of the analysis in a file before he appr
 
 **Q30. How is an analysis exported and loaded again? What if the user exports nothing before the end?**
 
-He saves his analysis in a file and loads it later; the approval is asked again. A project file that also keeps the balance
-sheet and the conversation, except questions about images, is in review, without its button. If he saves nothing, the
-analysis is lost when he starts another one or stops the program, and, with the ticket in review, after 24 hours. A new one
+He saves it in a file, with its balance sheet and the conversation, except questions about images, and loads it later; the
+approval is asked again. One hour before the deletion, the screen warns him and offers this file. If he saves nothing, the
+analysis is lost after 24 hours, or when he starts another one or stops the program, without a question then. A new one
 costs €0.03 or €0.16, depending on the model.
 
-*Saving an analysis done. In review: project file ([echo_project.md](schemas/echo_project.md), UX-05), deletion after 24
-hours (QUA-05). Not done: button and warning before the deletion (UX-06).*
+*Done: project file ([echo_project.md](schemas/echo_project.md), UX-05), deletion after 24 hours (QUA-05), button and warning
+before the deletion (UX-06). Not done: a question before another analysis replaces this one.*
 
 **Q31. How do you reconcile confidentiality, zero data retention, temporary storage and the cost of a new analysis?**
 
-With three places. On our side, the memory of the program only; the deletion after 24 hours is in review. At the provider,
+With three places. On our side, the memory of the program only, deleted after 24 hours. At the provider,
 Together gets the text, and « Prompt storage » stays off on our account: by its documentation, it then stores neither prompts
 nor answers. We would rather change the model than turn it on. At the user's, his own file: no second analysis to pay. We
 still only send fictitious data.
 
-*Memory only: done ([D7](DECISIONS.md)). 24 hours and notice on the screen in review: QUA-05. Setting of the account: decided
+*Done: memory only ([D7](DECISIONS.md)), 24 hours and notice on the screen (QUA-05). Setting of the account: decided
 on 2026-12-28, to check on its page before the defense.*
 
 **Q32. What is the Streamlit screen for?**
@@ -351,6 +351,6 @@ Its order is to be confirmed.
 | Customers and partners to look for (Q14) | A later step of the comparison, with other data | BEN-05 |
 | Sector figures after 2021 (Q15) | The year and a warning are written | No ticket |
 | Scenarios from the news or the market (Q18) | The simulation changes prices, quantities and costs only | No ticket |
-| Button of the project file, warning before the deletion (Q30) | Export and import in review | UX-06 |
+| A question before another analysis replaces this one (Q30) | Nothing is asked: only the deletion after 24 hours is announced | No ticket |
 | No data kept by the provider (Q31) | « Prompt storage » stays off: to check on the page of the account | QUA-05 |
 | Several users at once (Q33) | One analysis at a time | After a measure of the real need |

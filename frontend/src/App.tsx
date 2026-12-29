@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, decide, getView, loadSaved, startAnalysis } from './api'
 import { analysisHeaders } from './company'
 import { pageError, UNEXPECTED_CODE } from './errors'
+import { countdown, useMinutesLeft } from './expiry'
 import { useT } from './i18n/useT'
 import { Chat } from './components/Chat'
 import { Empty, EmptyHero } from './components/Empty'
 import { LanguageToggle } from './components/LanguageToggle'
 import { ExpiredNotice } from './components/Privacy'
+import { ExpiryWarning, SaveProject } from './components/ProjectFile'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
 import { PageViewer } from './components/PageViewer'
 import { Running, RunningHero } from './components/Running'
@@ -39,8 +41,8 @@ function problemOf(error: unknown): Problem {
   return { code: UNEXPECTED_CODE, message: '' }
 }
 
-function timeNow(locale: string): string {
-  return new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+function hourOf(moment: Date, locale: string): string {
+  return moment.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 }
 
 export default function App() {
@@ -66,6 +68,9 @@ export default function App() {
   const [home, setHome] = useState(false)
   // QUA-05: the analysis that was here has just been deleted
   const [expired, setExpired] = useState(false)
+  // UX-06: the window that says what the file holds, before the download; and the hour of the warning already read
+  const [saving, setSaving] = useState(false)
+  const [understood, setUnderstood] = useState<string | null>(null)
   // Development only (?fixture=v2, dev/fixture.ts): the v2 fixture is shown without the API,
   // every action is locked. Always false in a production build.
   const [fixtureMode, setFixtureMode] = useState(false)
@@ -119,11 +124,8 @@ export default function App() {
   // QUA-05: the screen forgets the analysis at the same time as the server, also when the server is stopped
   useEffect(() => {
     if (view?.status !== 'terminee' || !view.expires_at) return
-    const deadline = Date.parse(view.expires_at) + EXPIRY_MARGIN_MS
-    const started = performance.now()
-    const allowed = deadline - Date.now()
-    // What is left by the clock that went the furthest, like age_seconds on the server
-    const left = () => Math.min(deadline - Date.now(), allowed - (performance.now() - started))
+    const left = countdown(Date.parse(view.expires_at) + EXPIRY_MARGIN_MS)
+    const allowed = left()
     let cancelled = false
     let timer = 0
     const ask = () => {
@@ -141,6 +143,7 @@ export default function App() {
         }
         setVisas({})
         setHome(false)
+        setSaving(false)
         setChatOpen(false)
         setChatKey((k) => k + 1)
         setPollTick((n) => n + 1)   // one more render: React lets go of the previous result
@@ -168,6 +171,9 @@ export default function App() {
     previousStatus.current = status
   }, [view])
 
+  // UX-06: null before the last hour
+  const minutesLeft = useMinutesLeft(view?.status === 'terminee' ? view.expires_at ?? null : null)
+
   const running = view?.status === 'en_cours'
   const locked = running || busy || chatBusy || fixtureMode
   // On the welcome screen, act as if there were no result yet
@@ -177,6 +183,9 @@ export default function App() {
   const report = outcome?.ok ? outcome.report : null
   const unknownFormat = outcome !== null && !outcome.ok
   const hasChat = view !== null && !running && report !== null
+  const canSave = !!report?.canSave && !running && !fixtureMode
+  const deletionHour = view?.expires_at ? hourOf(new Date(view.expires_at), t.locale) : ''
+  const lastHour = report !== null && !running && minutesLeft !== null
 
   async function act(work: () => Promise<View>, onSuccess?: () => void): Promise<boolean> {
     setBusy(true)
@@ -202,6 +211,7 @@ export default function App() {
     try {
       setView(await startAnalysis(file, analysisHeaders(siren, naf)))
       setExpired(false)
+      setAnnounce(null)
       setHome(false)
       setVisas({})
       setTab(DEFAULT_TAB)
@@ -221,10 +231,11 @@ export default function App() {
   }
 
   const onDecide = (index: number, decision: 'approve' | 'reject') =>
-    act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: timeNow(t.locale) })))
+    act(() => decide(index, decision), () => setVisas((v) => ({ ...v, [index]: hourOf(new Date(), t.locale) })))
 
   const newConversation = () => {
     setExpired(false)
+    setAnnounce(null)
     setHome(false)   // a loaded analysis is shown, even from the welcome screen
     setVisas({})
     setTab(DEFAULT_TAB)
@@ -265,6 +276,15 @@ export default function App() {
       <div className="ambient ambient--one" aria-hidden="true" />
       <div className="ambient ambient--two" aria-hidden="true" />
       <div className="workspace">
+        {lastHour && view?.expires_at !== understood && (
+          <ExpiryWarning hour={deletionHour} minutes={minutesLeft} saved={report.saved} canSave={canSave} saveLocked={busy}
+            canReport={report.reportAvailable || report.pending.some((action) => action.status === 'en attente')}
+            onSave={() => setSaving(true)}
+            onUnderstood={() => {
+              setUnderstood(view?.expires_at ?? null)
+              document.getElementById('contenu')?.focus({ preventScroll: true })   // its button goes away
+            }} />
+        )}
         <header className="band">
           <div className="bar">
             {/* 2. Logo + product name */}
@@ -283,13 +303,15 @@ export default function App() {
               file={file}
               locked={locked}
               showPdf={!welcome}
-              canSave={!!report?.canSave && !running && !fixtureMode}
+              canSave={canSave}
+              saveLocked={busy}   // not during an answer of the chat: the last hour does not wait for it
               showHome={result !== null && !running}
               onHome={goHome}
               onFile={onFile}
               onRefuse={onRefuse}
               onLaunch={launch}
               onPickSaved={() => savedInput.current?.click()}
+              onSave={() => setSaving(true)}
             />
             {/* 3. FR / EN switch: never locked, it changes no data */}
             <LanguageToggle />
@@ -304,7 +326,7 @@ export default function App() {
           {hero}
         </header>
 
-        <main className="note" id="contenu">
+        <main className="note" id="contenu" tabIndex={-1}>
           <div className="alerts">
             {fixtureMode && (
               <div className="notice notice--warning" role="status">
@@ -376,9 +398,11 @@ export default function App() {
           open={chatOpen} onOpenChange={setChatOpen}
           questions={report ? suggestedQuestions(report).map((question) => questionText(question, t, lang)) : []} />
       )}
+      {saving && canSave && <SaveProject answering={chatBusy} onClose={() => setSaving(false)} />}
       <p className="visually-hidden" aria-live="polite">
-        {announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone
-          : announce === 'expired' ? t.privacy.expiredTitle : ''}
+        {/* The last hour is said once: the minutes that go by are only on the screen */}
+        {announce === 'expired' ? t.privacy.expiredTitle : lastHour ? t.expiry.announce(deletionHour)
+          : announce === 'stopped' ? t.app.announceStopped : announce === 'done' ? t.app.announceDone : ''}
       </p>
     </div>
   )

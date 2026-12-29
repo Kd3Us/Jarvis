@@ -8,8 +8,8 @@ the demo company (fictitious): the analysis written by the real code with a fake
 
 The file a user downloads to keep an analysis when Echo no longer has it, and loads again later. Written by
 `GET /api/project/export` and read by `POST /api/project/import` (UX-05, [D61](../decisions/D61-project-export-import.md),
-[API contract](../API_CONTRACT.md)); ticket UX-06 adds the buttons. « Enregistrer l'analyse » still gives the older file
-(`echo-analyse-enregistree`), without balance sheet or chat: it is the `analysis` part of this one.
+[API contract](../API_CONTRACT.md)); « Enregistrer l'analyse » and « Charger une analyse » on the screen (UX-06). The older file
+(`echo-analyse-enregistree`), without balance sheet or chat, is the `analysis` part of this one: « Charger une analyse » still reads it.
 
 ## Fields
 
@@ -46,8 +46,8 @@ The generated report is not in the file either: it is built again after a new ap
 and the file does not say so.
 
 **The file is not encrypted.** It holds the name, the SIREN and the figures of the company, the name of the PDF, the
-questions and the answers of Echo, which may quote the PDF. Whoever has the file can read them. The user must be told
-so before the download (UX-06).
+questions and the answers of Echo, which may quote the PDF. Whoever has the file can read them. The window of
+« Enregistrer l'analyse » says so before the download (UX-06).
 
 ## Unknown version
 

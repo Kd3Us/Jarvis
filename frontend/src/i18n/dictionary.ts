@@ -169,6 +169,42 @@ const fr = {
     expired: (hours: string) => `Echo garde vos données ${hours} au plus. Déposez de nouveau le PDF, ou chargez une analyse `
       + 'que vous avez enregistrée.',
   },
+  // UX-06: the warning one hour before the deletion, and the file that keeps the analysis
+  expiry: {
+    label: 'Avant l’effacement',
+    title: (hour: string, left: string) => `Cette analyse sera effacée à ${hour}, dans ${left}`,
+    left: (minutes: number) => minutes < 1 ? 'moins d’une minute' : `${minutes} ${minutes >= 2 ? 'minutes' : 'minute'}`,
+    deleted: 'Echo effacera sa copie du PDF, son texte, l’analyse et la discussion.',
+    deletedSaved: 'Echo effacera l’analyse et la discussion.',
+    kept: 'Vos fichiers restent sur votre ordinateur : votre PDF et ce que vous avez téléchargé.',
+    partial: 'L’analyse n’est pas complète : Echo ne peut pas l’enregistrer.',
+    partialReport: 'Son rapport se télécharge une fois approuvé.',
+    understood: 'J’ai compris',
+    announce: (hour: string) => `Cette analyse sera effacée à ${hour}.`,
+  },
+  project: {
+    title: 'Enregistrer l’analyse',
+    intro: 'Echo prépare un fichier. Vous pourrez le rouvrir plus tard avec « Charger une analyse ».',
+    inside: 'Dans le fichier',
+    insidePoints: [
+      'Les montants de votre bilan, quand Echo les a.',
+      'L’analyse : les constats, leurs sources et les actions proposées.',
+      'Votre discussion avec Echo : les 10 dernières questions et leurs réponses.',
+    ],
+    outside: 'Pas dans le fichier',
+    outsidePoints: [
+      'Le PDF et son texte : gardez votre PDF, il faudra le redonner pour une nouvelle analyse.',
+      'Votre décision sur le rapport : il faudra l’approuver de nouveau.',
+      'Vos questions sur une image.',
+    ],
+    answering: 'Echo répond encore à votre question : cette réponse ne sera pas dans le fichier.',
+    unprotected: 'Ce fichier n’a pas de mot de passe : il contient le nom, le SIREN et les chiffres de votre entreprise. Rangez-le '
+      + 'en lieu sûr.',
+    download: 'Télécharger le fichier',
+    preparing: 'Préparation…',
+    done: (name: string) => `Le fichier est prêt : cherchez ${name} dans vos téléchargements.`,
+    close: 'Fermer',
+  },
   // BEN-01: optional company input of the upload screen
   company: {
     legend: 'Entreprise (facultatif)',
@@ -528,7 +564,7 @@ const fr = {
     load: 'Charger une analyse',
     loadTitle: 'Rouvrir une analyse enregistrée (fichier .json)',
     save: 'Enregistrer l’analyse',
-    saveTitle: 'Enregistrer cette analyse (fichier JSON)',
+    saveTitle: 'Garder cette analyse dans un fichier, pour la rouvrir plus tard',
   },
   // Question about an image, in the chat panel (REV-02)
   image: {
@@ -572,6 +608,9 @@ const fr = {
       + 'ni valider, ni exporter : la validation reste un clic, dans la barre du bas.',
     noPdfText: 'Texte du PDF non disponible pour une analyse rechargée : Echo répond à partir du compte rendu '
       + 'seulement.',
+    restored: 'Les messages en gris viennent du fichier que vous avez chargé. Echo ne s’en souvient pas : redites-lui ce qui compte '
+      + 'pour votre question.',
+    fromFile: '(fichier chargé)',
     suggested: 'Questions suggérées',
     you: 'Vous',
     toolsUsed: 'Outils utilisés : ',
@@ -617,6 +656,7 @@ const fr = {
     setup: `Le service d’analyse n’est pas configuré. Contactez ${FR_ADMIN}.`,
     fixtureInvalid: 'La fixture v2 de développement n’a pas pu être chargée (jarvis_tests/fixtures).',
     unknownFormat: 'Le résultat envoyé par l’API a un format inconnu : il ne peut pas être affiché.',
+    notSaved: 'Echo ne peut pas lire ce fichier. Choisissez celui que vous avez téléchargé avec « Enregistrer l’analyse » (.json).',
     apiDown: 'L\'API Echo ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page.',
     chatRateTitle: 'Service très sollicité',
     chatRateMessage: 'Le service d’analyse reçoit trop de demandes. Réessayez dans une minute.',
@@ -792,6 +832,40 @@ const en: Dictionary = {
     advice: 'Echo is a student project: use a fictitious balance sheet.',
     expiredTitle: 'Analysis deleted',
     expired: (hours: string) => `Echo keeps your data for ${hours} at most. Upload the PDF again, or load an analysis you saved.`,
+  },
+  expiry: {
+    label: 'Before the deletion',
+    title: (hour, left) => `This analysis will be deleted at ${hour}, in ${left}`,
+    left: (minutes) => minutes < 1 ? 'less than a minute' : `${minutes} ${minutes >= 2 ? 'minutes' : 'minute'}`,
+    deleted: 'Echo will delete its copy of the PDF, its text, the analysis and the conversation.',
+    deletedSaved: 'Echo will delete the analysis and the conversation.',
+    kept: 'Your files stay on your computer: your PDF and what you have downloaded.',
+    partial: 'The analysis is not complete: Echo cannot save it.',
+    partialReport: 'Its report can be downloaded once approved.',
+    understood: 'I understand',
+    announce: (hour) => `This analysis will be deleted at ${hour}.`,
+  },
+  project: {
+    title: 'Save the analysis',
+    intro: 'Echo prepares a file. You can open it again later with “Load an analysis”.',
+    inside: 'In the file',
+    insidePoints: [
+      'The amounts of your balance sheet, when Echo has them.',
+      'The analysis: the findings, their sources and the proposed actions.',
+      'Your conversation with Echo: the last 10 questions and their answers.',
+    ],
+    outside: 'Not in the file',
+    outsidePoints: [
+      'The PDF and its text: keep your PDF, you will have to give it again for a new analysis.',
+      'Your decision on the report: you will have to approve it again.',
+      'Your questions about an image.',
+    ],
+    answering: 'Echo is still answering your question: this answer will not be in the file.',
+    unprotected: 'This file has no password: it holds the name, the SIREN and the figures of your company. Keep it in a safe place.',
+    download: 'Download the file',
+    preparing: 'Preparing…',
+    done: (name: string) => `The file is ready: look for ${name} in your downloads.`,
+    close: 'Close',
   },
   company: {
     legend: 'Company (optional)',
@@ -1131,7 +1205,7 @@ const en: Dictionary = {
     load: 'Load an analysis',
     loadTitle: 'Reopen a saved analysis (.json file)',
     save: 'Save the analysis',
-    saveTitle: 'Save this analysis (JSON file)',
+    saveTitle: 'Keep this analysis in a file, to open it again later',
   },
   image: {
     attach: 'Attach an image',
@@ -1173,6 +1247,9 @@ const en: Dictionary = {
     intro: 'Echo answers from this analysis and cites its sources. It can neither change a finding, '
       + 'nor approve, nor export: approval stays a click, in the bottom bar.',
     noPdfText: 'PDF text not available for a reloaded analysis: Echo answers from the report only.',
+    restored: 'The messages in grey come from the file you loaded. Echo does not remember them: tell it again what matters for your '
+      + 'question.',
+    fromFile: '(loaded file)',
     suggested: 'Suggested questions',
     you: 'You',
     toolsUsed: 'Tools used: ',
@@ -1259,6 +1336,7 @@ const en: Dictionary = {
     setup: `The analysis service is not configured. Contact ${EN_ADMIN}.`,
     fixtureInvalid: 'The v2 development fixture could not be loaded (jarvis_tests/fixtures).',
     unknownFormat: 'The result sent by the API has an unknown format: it cannot be shown.',
+    notSaved: 'Echo cannot read this file. Choose the one you downloaded with “Save the analysis” (.json).',
     apiDown: 'The Echo API is not responding. Start it with “python backend/api.py”, then reload the page.',
     chatRateTitle: 'Service under heavy load',
     chatRateMessage: 'The analysis service is receiving too many requests. Try again in a minute.',

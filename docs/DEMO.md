@@ -18,7 +18,7 @@ The day before:
       DAT-11 no longer matches the uploaded PDF, and one saved before INT-01 has no computed figure (no
       « Calculé », no formula nor page): make it again. To make it: run a real analysis from the
       React screen (up to 2 minutes, Together credits), click « Enregistrer l'analyse » in the
-      top bar, then move the downloaded `analyse_echo.json`. (`try_orchestrator.py --save`
+      top bar, then « Télécharger le fichier », and move the downloaded `projet_echo_….json`. (`try_orchestrator.py --save`
       runs only on the alternative provider Groq.)
 - [ ] Read it back without key or network:
       `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
