@@ -80,7 +80,8 @@ DEFAULT_MODELS: dict[str, dict[str, str]] = {
 DEFAULT_TTS_VOICE = "ff_siwis"
 DEFAULT_STT_LANGUAGE = "fr"
 
-# max_tokens per role. "final": the last call of an agent in final mode (only enregistrer_constats).
+# max_tokens per role. "final": the last call of an agent in final mode (only enregistrer_constats). On Together, as many as the
+# other calls: with 2 048, the findings of the Interne agent were cut (docs/decisions/D65-last-answer-limit.md).
 # Together: a model may spend max_tokens on its reasoning (seen with Qwen4 Max), so the Groq values would cut the findings.
 # Groq: today's values (agents = providers.groq_provider.AGENT_MAX_TOKENS, final =
 # agents.request_budget.FINAL_MAX_TOKENS, chat = agents.chat.CHAT_MAX_TOKENS, recherche = interne SPEC).
@@ -89,7 +90,7 @@ MAX_TOKENS_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_RESEAR
                                      ROLE_CHAT, "final")
 DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
     PROVIDER_TOGETHER: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 4096,
-                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 2048},
+                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 4096},
     PROVIDER_GROQ: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 1500,
                     ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, "final": 900},
 }

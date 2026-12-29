@@ -86,8 +86,9 @@ The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.
 | Speech, dictation (next tickets) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` + `STT_LANGUAGE` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` + `fr` |
 
 `max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
-orchestrator, the research role and Synthèse, 2048 for the chat and for the final call of an
-agent in final mode (Qwen4 Max spends `max_tokens` on its reasoning). On Groq: 4096 for the
+orchestrator, the research role, Synthèse and the final call of an agent in final mode
+([D65](docs/decisions/D65-last-answer-limit.md)), 2048 for the chat. These values are high because
+a model may spend `max_tokens` on its reasoning. On Groq: 4096 for the
 agents, the orchestrator and Synthèse, 1500 for research, 1024 for the chat, 900 for the final call.
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.

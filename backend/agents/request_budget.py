@@ -37,7 +37,7 @@ REQUEST_TOKEN_LIMIT = GROQ_TPM_LIMIT - REQUEST_TOKEN_MARGIN
 # (``request_token_limit`` of the provider: 32 000 on Together; REQUEST_TOKEN_LIMIT otherwise).
 PROVIDER_BUDGET = "fournisseur"
 # max_tokens of the final call (only enregistrer_constats): the live call used 616 (Groq).
-# A provider may set its own (``final_max_tokens``: 2048 on Together, config.max_tokens_for("final")).
+# A provider may set its own (``final_max_tokens``: 4096 on Together, config.max_tokens_for("final")).
 FINAL_MAX_TOKENS = 900
 # max_tokens assumed for a provider that does not expose its settings
 # (same value as providers.groq_provider.AGENT_MAX_TOKENS, tested).
