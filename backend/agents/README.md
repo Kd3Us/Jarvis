@@ -649,9 +649,11 @@ Whatever the rules:
 
 - with a balance sheet, an indicator already recorded as « bon » cannot be recorded as « mauvais », and
   the reverse (`indicator_findings.py`);
+- with a balance sheet, `enregistrer_constats` refuses once per analysis the call that holds an action on 360 days (`agent.py`, UX-13):
+  the code counts 365;
 - in every analysis, `readable_text.py` rewrites the numbers and removes the names of technical files (`.md`, `.csv`, `.json`)
   from the text of each finding and from the answer. Do not format numbers in a prompt or in a
   tool for the screen: give the value, the code writes it.
 
-Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`,
+Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`, `test_report_defects.py`,
 `test_end_to_end_integration.py`.

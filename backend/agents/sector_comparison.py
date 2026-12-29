@@ -181,6 +181,13 @@ def with_reserve(texte: str, indicator: str) -> str:
     return f"{base} {reserve}" if base else reserve
 
 
+def without_reserve(texte: str) -> str:
+    """``texte`` as the other agents read it: the reserve is for the reader. One of them had made an action of it (UX-13)."""
+    for reserve in RESERVES.values():
+        texte = texte.replace(reserve, "").rstrip()
+    return texte
+
+
 def _sector_property() -> dict:
     return {"type": "string", "enum": list(COMPARABLE)}
 
@@ -317,4 +324,5 @@ __all__ = [
     "sector_side",
     "sector_v2_findings_builder",
     "with_reserve",
+    "without_reserve",
 ]

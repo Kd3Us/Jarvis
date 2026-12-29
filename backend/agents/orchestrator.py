@@ -141,6 +141,7 @@ from agents.sector_comparison import (
     sector_findings_builder,
     sector_side,
     sector_v2_findings_builder,
+    without_reserve,
 )
 from agents.sector_date import shorten_source
 from agents.specialists import ACTIVE_SPECIALISTS
@@ -364,7 +365,7 @@ def _findings_as_data(findings: list[Finding]) -> str:
     lines = []
     for f in findings:
         details = f"source : {f.source}" + (f" ; chiffre : {f.chiffre}" if f.chiffre else "")
-        lines.append(_one_line(f"- [{f.agent}/{f.type}] {f.texte} ({details})"))
+        lines.append(_one_line(f"- [{f.agent}/{f.type}] {without_reserve(f.texte)} ({details})"))
     return "\n".join(lines)
 
 
@@ -401,7 +402,7 @@ def compact_result(
     finding, when it has one, so that the answer never puts it in two opposite sections.
     """
     shown = [
-        {"type": f.type, "texte": _shorten(f.texte, _FINDING_TEXT_CHARS),
+        {"type": f.type, "texte": _shorten(without_reserve(f.texte), _FINDING_TEXT_CHARS),
          "source": shorten_source(f.source, _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
          **({"indicateur": f.indicator_id} if f.indicator_id else {})}
         for f in new_findings

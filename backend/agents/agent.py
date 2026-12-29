@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -86,6 +87,8 @@ class RunState:
     ``sector_outputs`` (BEN-04): agent name -> that successful result as returned (the comparison lines of
     the code are computed from it); ``sector_missing``: agent name -> NAF class absent from the ratios,
     when its last reading said so (cleared by a later successful reading).
+    ``told_365_days`` (UX-13): an action on 360 days was refused in this analysis, the next ones are recorded.
+    ``sent_back``: the findings of that call, recorded at the end of the run when the agent sends nothing else.
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -103,6 +106,8 @@ class RunState:
     sector_readings: dict[str, SectorReading] = field(default_factory=dict)
     sector_outputs: dict[str, dict] = field(default_factory=dict)
     sector_missing: dict[str, str] = field(default_factory=dict)
+    told_365_days: bool = False
+    sent_back: list[Finding] = field(default_factory=list)
 
 
 FICTITIOUS_REFUSAL = (
@@ -110,6 +115,20 @@ FICTITIOUS_REFUSAL = (
     "l'entreprise analysée. N'en tire aucune action ni conclusion ; renvoie seulement les "
     "constats fondés sur les données déposées."
 )
+
+
+# UX-13 (D69). 360 beside an operation is a number of days, unless something else is counted (« 12 × 360 € »). A mistake here costs
+# one call to the model, never an action
+_ON_360_DAYS = re.compile(
+    r"(?:[×÷/]|(?<!\*)\*|\bx|\btimes|\b(?:multipli|divis)\w*\s+par|\bbase(?: de)?)\s*360(?!\s*[\d€%]|[.,]\d)"
+    r"|(?<![\d.,])(?<!\d\s)360\s*(?:jours?\s*)?(?:×|\*(?!\*)|x\b)", re.IGNORECASE)
+YEAR_REFUSAL = ("action refusée : son calcul compte 360 jours par an, alors qu'Echo en compte 365. Renvoie les constats de cet appel, "
+                "sans cette formule ni les chiffres qu'elle donne : le calcul est dans le constat du Bilan.")
+
+
+def action_on_360_days(constats: list) -> bool:
+    return any(_ON_360_DAYS.search(f"{item.get('texte')} ; {item.get('formule')}") for item in constats
+               if isinstance(item, dict) and item.get("type") == ACTION_TYPE)
 
 
 def _french_texts(constats: list, agent_name: str) -> list:
@@ -179,6 +198,11 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
                     seen.add(_finding_key(finding))
                     kept.append(finding)
             new = kept
+        # UX-13: said once. An agent that insists still gives its actions, and without a balance sheet the calculations are its own
+        if not state.told_365_days and current_balance_sheet() is not None and action_on_360_days(constats):
+            state.told_365_days, state.sent_back = True, new
+            raise ValueError(YEAR_REFUSAL)
+        state.sent_back = []
         state.findings.extend(new)
         return {"enregistres": len(new)}
 
@@ -350,6 +374,8 @@ class Agent:
             _record_outcome(state, self.name, succeeded=False)
             raise
         finally:
+            state.findings.extend(state.sent_back)
+            state.sent_back = []
             _add_usage(state, self.name, result)
             # Identifiers and numbers only; the orchestrator's duration includes its specialists
             log.info("agent_done agent=%s duration_ms=%d llm_calls=%d",
