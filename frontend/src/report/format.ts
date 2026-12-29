@@ -36,6 +36,17 @@ export function formatFigure(figure: Figure, lang: Lang): string {
   return `${text} ${unit}`
 }
 
+// UX-14: a comparison comes as one text, « 0,44 % contre une médiane de 3,13 % (exercice 2021), écart … ». Two parts, which
+// make the whole text together: the value, then what it is compared with. The second one is empty when there is no
+// « contre », or no number before it (« assurance contre les impayés : 0,3 % »).
+export function splitComparison(text: string): [value: string, compared: string] {
+  const against = text.search(/(?<![Pp]ar)[\s(]contre\s/) + 1
+  // In « -5 points (20 % contre 25 %) », the second part is the whole parenthesis
+  const open = text.lastIndexOf('(', against)
+  const start = open > text.lastIndexOf(')', against) ? open : against
+  return /\d/.test(text.slice(0, start)) ? [text.slice(0, start), text.slice(start)] : [text, '']
+}
+
 export function sourceLine(source: SourceRef, lang: Lang): string {
   const words = DICTIONARIES[lang].report.source
   switch (source.type) {
