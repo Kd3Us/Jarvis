@@ -22,7 +22,7 @@ from agents.action_rules import (
 from agents.agent import RunState, record_findings
 from agents.findings import Finding
 from agents.orchestrator import AgentTool, compact_result, run_analysis
-from agents.sector_comparison import RESERVES, with_reserve
+from agents.sector_comparison import RESERVES, with_reserve, without_reserve
 from agents.specialists import synthese
 from agents.text_numbers import PERCENT, POINTS
 from test_agents_orchestrator import (
@@ -356,13 +356,23 @@ def test_without_a_recorded_action_the_section_says_so():
 def test_the_reserves_on_the_sector_are_for_the_reader_not_for_the_agents():
     client, _view, llm = analysed()   # with a NAF code typed by the user
     sector = [f for f in client.app.state.session.result.findings if f.agent == "benchmark"]
-    assert len(sector) == 2 and all(any(reserve in f.texte for reserve in RESERVES.values()) for f in sector)
+    assert len(sector) == 2 and all(f.texte.count("Réserve : ") == 1 for f in sector)
     assert all(USER_NAF_MENTION in f.source for f in sector)
     asked = [m["content"] for agent in ("synthese", "orchestrateur") for call in llm.agents.calls_of(agent)
              for m in call["messages"] if m["role"] != "system"]
     assert any("exercice 2021" in content and "copie locale du" in content for content in asked)
     for words in ("Réserve", "non vérifié", "Sirene", "code NAF"):
         assert not any(words in content for content in asked), words
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("indicator", list(RESERVES))
+def test_a_reserve_is_taken_off_whole_whatever_the_code_adds_to_it(indicator):
+    said = "La marge est sous la médiane du secteur."
+    longer = RESERVES[indicator].replace("Réserve : ", "Réserve : données de 2021, année inhabituelle (1,21 à 1,54 % avant) ; ")
+    assert without_reserve(with_reserve(said, indicator)) == said
+    assert without_reserve(f"{said} {longer}") == said
+    assert without_reserve(f"{said} Réserve : à revoir. {longer}") == f"{said} Réserve : à revoir."   # the words of a model stay
 
 
 @pytest.mark.integration
