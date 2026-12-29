@@ -6,12 +6,13 @@
     result.notes           # events not tied to one field (unreadable answer, rejected reference...)
     result.usage           # tokens of the model call(s)
 
-Steps: ``pdf_lines`` (text per page, layout mode) -> ``tables`` (headers, rows, ids) ->
-``metadata`` (unit, currency, dates, SIREN by the code) -> ``llm_mapping`` (one call: line ids
-only, never an amount) -> ``builder`` (values read by the code) -> ``schema`` (validation).
+Steps: ``pdf_lines`` (text per page, layout mode) -> ``tables`` (headers, rows, ids; ``columns``
+finds which amounts are those of N and of N-1) -> ``metadata`` (unit, currency, dates, SIREN by the code) -> ``llm_mapping`` (one call: line ids
+only, never an amount) -> ``builder`` (values read by the code; ``split_amounts``: never one of the lines of
+an amount printed on several) -> ``schema`` (validation).
 
 Every refusal is an ``ExtractionError`` with a French message, and no document is produced:
-``ScannedPdfError`` (DAT-03), ``NoStatementTableError``, ``ModelUnavailableError`` (provider
+``ScannedPdfError`` (DAT-10), ``NoStatementTableError``, ``ModelUnavailableError`` (provider
 failure) and ``UnreadableModelAnswerError`` (answer unreadable after the retry); the last two
 carry ``usage`` (tokens already spent) and ``code``. A readable answer whose references are
 wrong still gives a document: those fields are ``missing``.
