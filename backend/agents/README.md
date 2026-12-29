@@ -19,6 +19,7 @@ the results back until the model answers without calling a tool.
 | `language.py` | closed list of English words replaced in the model texts (D19) |
 | `calculator_tool.py` | `calculer` tool (wraps `tools/calculator.py`) |
 | `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
+| `demo_data.py` | `is_demo`: the only file whose analysis may use the invented internal data (docs/decisions, D66) |
 | `chat.py` | read-only chat about a finished analysis (docs/DECISIONS.md, D14) |
 | `image_chat.py` | question about an image attached in the chat; its model never sees the analysis (docs/decisions, D62) |
 | `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
@@ -513,6 +514,10 @@ sector ratios, MVP-14). The flag is static: an agent on real data has no
 fictitious fallback (DECISIONS.md, D17). The common code then guarantees,
 whatever the model writes:
 
+- **Only for the demo** (DAT-13, `demo_data.py`): `run_analysis` keeps such a specialist only when the
+  document is the file `data/bilan.pdf`, or when there is none (a trial without document). For any other
+  PDF it is not among the tools of the orchestrator, and the chat about that analysis has no
+  `rechercher_rag`. The rules below are for the demo.
 - **Source prefix**: every finding it records gets a source starting with
   `DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ` (`FICTITIOUS_SOURCE_PREFIX`).
   The prefix follows the finding everywhere: screen, report, findings given to

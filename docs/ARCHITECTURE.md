@@ -23,7 +23,7 @@ flowchart LR
   subgraph AG["backend/agents"]
     RA["run_analysis"] --> O{{"Orchestrator (role orchestrateur)<br/>tools = the 4 agents"}}
     O -->|"agent_bilan"| B["Bilan<br/>lister_documents · lire_document · calculer"]
-    O -->|"agent_interne"| I["Interne · FICTITIOUS · role recherche<br/>lire_table · rechercher_rag · calculer"]
+    O -->|"agent_interne"| I["Interne · FICTITIOUS, demo only · role recherche<br/>lire_table · rechercher_rag · calculer"]
     O -->|"agent_benchmark<br/>after agent_bilan"| BM["Benchmark · real INPI-BCE ratios<br/>lire_activite · lire_reference_secteur · calculer"]
     RV["revenue.py<br/>CA N read by the code"] -.->|"ca_n_bilan block in its task"| BM
     FR["finding_rules.py<br/>required findings the model left out"] -.-> ST
@@ -38,7 +38,7 @@ flowchart LR
   SY -->|"exporter_rapport<br/>never run by the loop"| P[/"Pending action"/]
   P --> H(["Human validation<br/>Approuver / Refuser"])
   H -->|"approved"| RP["Markdown report<br/>GET /api/analysis/report"]
-  A -->|"/api/analysis/chat"| CH["Chat · read-only<br/>agents/chat.py<br/>lire_document · calculer · rechercher_rag"]
+  A -->|"/api/analysis/chat"| CH["Chat · read-only<br/>agents/chat.py<br/>lire_document · calculer · rechercher_rag (demo only)"]
   ST -. "read as data" .-> CH
 ```
 
@@ -121,7 +121,7 @@ balance sheet » means this case, and Streamlit.
 |---|---|---|---|---|---|
 | Orchestrator | Chooses the agents and their missions, writes the answer in 3 sections | `agent_bilan`, `agent_interne`, `agent_benchmark`, `agent_synthese` | Results of the agents | `orchestrateur` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8 (no final mode: it has no findings tool) |
 | Bilan | Asks the code for the indicators and writes one sentence for each: the code fills the value, the formula, the amounts and the source, and adds the required indicators it left out ([finding_rules.py](../backend/agents/finding_rules.py)). Without a balance sheet: reads the PDF, picks its ratios, computes them | `lister_documents`, `lire_document`, `calculer`, `enregistrer_constats` | The uploaded PDF, really read (for the demo, `data/bilan.pdf`: Sorvenac Distribution SAS, fictitious company, the same as the internal data, DAT-11) | `agents` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
-| Interne | Explains the figures with the internal data: sales, discounts, customers, payment delays, emails and notes | `lire_table`, `rechercher_rag`, `calculer` (6 per answer), `enregistrer_constats` | **Fictitious**: tables and documents of `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | `recherche` (`thinkingmachines/Inkling-2-Small`) | 8, last turn in final mode |
+| Interne | Explains the figures with the internal data: sales, discounts, customers, payment delays, emails and notes | `lire_table`, `rechercher_rag`, `calculer` (6 per answer), `enregistrer_constats` | **Fictitious**, so only for the file of the demo, `data/bilan.pdf` ([D66](decisions/D66-demo-data.md)): tables and documents of `data/internal/` ([interne.py](../backend/agents/specialists/interne.py), `donnees_fictives: True`) | `recherche` (`thinkingmachines/Inkling-2-Small`) | 8, last turn in final mode |
 | Benchmark | Proposes a NAF code from the activity written in the balance sheet, compares its two margins (gross, net) to the sector ratios; delays not compared, INPI bases TTC and 360 days ([D33](DECISIONS.md#d33-benchmark-compares-only-the-two-margins-figures-computed-by-the-code-reserves-written-by-the-code)). Real tool built with `comparable_only=True`; each finding names its `indicateur_secteur` and the code appends its reserve (`constats_secteur`). With a normalized balance sheet (`prompt_avec_bilan`), the code reads the sector, writes the comparison lines and gives their side (« mauvais » under the median); the model writes the sentences | `lire_activite`, `lire_reference_secteur`, `calculer` (4 per answer), `enregistrer_constats` | **Real**: INPI-BCE sector ratios of data.economie.gouv.fr, one row per call ([sector_benchmark.py](../backend/tools/sector_benchmark.py), `donnees_fictives: False`). Revenue N given by the code (`ca_n_requis`, [revenue.py](../backend/agents/revenue.py)). Source unavailable: no finding, no fictitious fallback ([D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now)) | `agents` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
 | Synthèse | Turns the findings into actions (the only agent that may record one in an analysis of the API), asks for the export | `enregistrer_constats` (removed without a non-fictitious finding), `exporter_rapport` (human validation) | Non-fictitious findings already recorded | `synthese` (`deepseek-ai/DeepSeek-V4.1-Flash-1017`) | 8, last turn in final mode |
 
@@ -144,7 +144,7 @@ call it and it does not get the `RunState`.
 | Item | Value |
 |---|---|
 | What the model gets | The answer of the analysis, the findings (type, text, figure, formula, source, agent, fictitious), the actions and their status, « rapport disponible », the document names. As data, in a separate message. Never the PDF text |
-| Tools | `lire_document` (only after an analysis run by the API: its text is kept in memory, [D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits)), `calculer`, `rechercher_rag` |
+| Tools | `lire_document` (only after an analysis run by the API: its text is kept in memory, [D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits)), `calculer`, and `rechercher_rag` for the demo ([D66](decisions/D66-demo-data.md)) |
 | Turns | 3 model calls at most per question, existing `AgentLoop` |
 | Memory | Last 3 exchanges sent to the model, 10 displayed; cleared by another analysis or « Nouvelle conversation » |
 | Concurrency | One question at a time; during a question, launching, loading and validating return `409 chat_busy` |
@@ -189,6 +189,7 @@ summarized arguments, attempt, error code.
 | A project file is refused as a whole, and the screen stays as it was: unknown version, wrong form, an amount used by a calculation that is not the one of its balance sheet, or a content that cannot be shown. Its past conversation is shown, never given to the model ([D61](decisions/D61-project-export-import.md)). | [project_file.py](../backend/agents/project_file.py), [chat.py](../backend/agents/chat.py) `ChatMemory` | `test_project_file.py`, `test_project_format.py` |
 | A finding without `texte` or `source`, or with an unknown `type`, is refused, and the whole batch with it. | [findings.py](../backend/agents/findings.py) | `test_agents_findings.py` |
 | Control characters (except line break and tab) are refused. | [findings.py](../backend/agents/findings.py) | `test_findings_control_chars.py` |
+| In a new analysis, the agents on fictitious data, and the search of the chat in them, only exist for the file of the demo. For any other PDF, the models do not know them ([D66](decisions/D66-demo-data.md)). | [demo_data.py](../backend/agents/demo_data.py), [orchestrator.py](../backend/agents/orchestrator.py), [chat.py](../backend/agents/chat.py) | `test_demo_data_only_in_the_demo.py` |
 | The source of a fictitious agent is prefixed « DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ». | [agent.py](../backend/agents/agent.py) | `test_fictitious_guard.py` |
 | An agent on real data (Bilan, Benchmark, Synthèse) does not get the fictitious findings, and a finding marked fictitious that it would send is refused. | [orchestrator.py](../backend/agents/orchestrator.py), [agent.py](../backend/agents/agent.py) | `test_fictitious_guard.py` |
 | Synthèse has no `enregistrer_constats` tool when no non-fictitious finding exists. | [orchestrator.py](../backend/agents/orchestrator.py) | `test_synthesis_without_findings.py` |
@@ -242,7 +243,7 @@ summarized arguments, attempt, error code.
 | Topic | What the code does | What it does not do |
 |---|---|---|
 | Human validation of the export | `exporter_rapport` has `requires_confirmation=True`: the loop never runs it, it waits in `state.pending`. Only `approve` (a click, `POST /api/analysis/pending/{index}/approve`) runs it, once. `GET /api/analysis/report` answers 403 `approval_required` before. A loaded file never carries a decision. The chat has no tool to approve. Audit: [HUMAN_VALIDATION_AUDIT.md](HUMAN_VALIDATION_AUDIT.md). | It does not know who approved (local use, no account). The approval time shown next to « Approuvé » exists only in the browser. |
-| Fictitious data guard | `donnees_fictives` SPEC flag: source prefix « DONNÉES FICTIVES … », findings hidden from the agents on real data and never used for the revenue N, marked finding refused from them, « Fictif » badge, last line of « Limites ». | It does not filter the three sections written by the orchestrator (prompt only). |
+| Fictitious data guard | `donnees_fictives` SPEC flag: agent used for the file of the demo only ([D66](decisions/D66-demo-data.md)), source prefix « DONNÉES FICTIVES … », findings hidden from the agents on real data and never used for the revenue N, marked finding refused from them, « Fictif » badge, last line of « Limites ». | It does not filter the three sections written by the orchestrator (prompt only). |
 | Nothing written to disk | The PDF is read from the raw request body (no multipart, which would spool to disk), its text extracted in memory; the report and the saved analysis are built in memory and sent as downloads. The API keeps the text of the last PDF in memory, for the chat (and the PDF itself with UX-04, to open its pages), and deletes everything after 24 hours at most ([PRIVACY.md](PRIVACY.md)). | The text leaves the computer: it is sent to the provider (Together and, for a passthrough model, the host of that model) for the analysis and for each chat reread. Only fictitious data should be uploaded. |
 | Local API | 127.0.0.1 only, Host and Origin allow-lists, `X-Echo: 1` on every POST (forces a CORS preflight), `nosniff`, `no-store`, bodies size-capped (PDF 5 MB, saved JSON 2 MB, chat 8 KB). | No authentication: not meant to be exposed. |
 | Secrets and logs | Only the key of the active provider is read from `.env`; it never appears in an error, a log or a `repr` (tested). Logs hold numbers and identifiers only: no prompt, no PDF text, no question, no answer, no provider error text. | |
@@ -259,8 +260,9 @@ List to update with every fix.
   the demo company they coincide with the aggregate only by construction (D16, D34). The cash effect is at
   constant revenue, revenue HT against receivables TTC, without VAT correction.
 
-- **Interne agent: fictitious data** (`data/internal/`). Its findings are marked
-  « DONNÉES FICTIVES » and carry the « Fictif » badge.
+- **Interne agent: fictitious data** (`data/internal/`), for the demo only ([D66](decisions/D66-demo-data.md)). Its findings are marked
+  « DONNÉES FICTIVES » and carry the « Fictif » badge. For the balance sheet of a user, no agent explains the causes of a
+  figure (discounts, customers who pay late).
 - **Benchmark agent (MVP-14, [D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now))**:
   real ratios, but from a year older than the balance sheet (the latest year that has the
   company's revenue band: 2021 when checked on 2026-12-02); 4-digit NAF class only; NAF code
@@ -274,7 +276,7 @@ List to update with every fix.
 - **Revenue N** ([D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)):
   without a balance sheet, read only from the formulas written by the Bilan agent. If the growth formula
   has another shape and fewer than 2 ratios share a denominator, Benchmark compares nothing.
-- **RAG on fictitious data.** `rechercher_rag` (Interne agent and chat) searches the
+- **RAG on fictitious data.** `rechercher_rag` (Interne agent and chat, for the demo) searches the
   fictitious emails and notes of `data/internal/`. The API loads the embeddings model in the
   background as soon as it starts (24 s and 105 s in two real runs, model cached); a search that
   arrives earlier waits for it. `ECHO_EMBEDDINGS_OFFLINE=1` reads it without network. 3 passages

@@ -53,6 +53,9 @@ export interface Report {
   // The answer, without the « Limites » block of the code (v1) — v2 has none in its answer
   synthesis: string
   limits: string[]
+  // The one among them about the findings on invented internal data, or null: the paper for the bank leaves these findings
+  // out, and this sentence with them (DAT-13)
+  fictitiousLimit: string | null
   // In the shape of the decision bar (Validation.tsx): v1 statuses
   pending: PendingAction[]
   reportAvailable: boolean
@@ -107,6 +110,10 @@ function isV1(raw: Raw): raw is Raw & Result {
 // --- v1 « Limites » ----------------------------------------------------------------------------
 
 const LIMITS_TITLE = '## Limites'
+// The first words of two sentences written by the code: on the invented data (backend/agents/limits.py, `fictitious_line`) and
+// on a document that says that its company is invented (backend/agents/naf_choice.py)
+const FICTITIOUS_START = 'Données fictives : '
+const FICTITIOUS_DOCUMENT_START = 'Document déclaré fictif : '
 
 // Only the last « ## Limites » block, and only if no other title follows it: that is the block
 // the code appends (backend/agents/limits.py). A title written higher up by the model stays in
@@ -177,7 +184,9 @@ function fromV1(raw: Result): Report {
     })
   }
   const { synthesis, limits } = splitLimits(raw.answer)
-  return { version: 1, findings, synthesis, limits, pending: raw.pending, fictitiousDocument: false, ...common(raw) }
+  const fictitiousLimit = limits.find((limit) => limit.startsWith(FICTITIOUS_START)) ?? null
+  const fictitiousDocument = limits.some((limit) => limit.startsWith(FICTITIOUS_DOCUMENT_START))
+  return { version: 1, findings, synthesis, limits, fictitiousLimit, pending: raw.pending, fictitiousDocument, ...common(raw) }
 }
 
 const NUMBER_STATUSES: readonly unknown[] = ['sourced', 'no_source', 'ambiguous']
@@ -240,6 +249,7 @@ function fromV2(raw: ResultV2): Report {
     findings,
     synthesis: raw.answer,
     limits: raw.limits.map((limit) => limit.text),
+    fictitiousLimit: raw.limits.find((limit) => limit.code === 'fictitious_data')?.text ?? null,
     fictitiousDocument: raw.limits.some((limit) => limit.code === 'fictitious_document'),
     pending,
     ...common(raw),

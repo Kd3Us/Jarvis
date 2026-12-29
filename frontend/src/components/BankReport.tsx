@@ -82,8 +82,6 @@ export function BankReport({ report }: { report: Report }) {
   if (report.error) return null
 
   const decision = decisionOf(report)
-  const fictitious = report.fictitiousAgents.length > 0 || report.fictitiousDocument
-    || [...report.findings.bad, ...report.findings.good].some((finding) => finding.fictitious)
   const documents = report.documents.map((file) => `${file.name} (${t.results.pages(file.pages)})`).join(', ')
   return createPortal(
     <article className="bank-report">
@@ -95,7 +93,8 @@ export function BankReport({ report }: { report: Report }) {
               <p className="bank-report__running">
                 <strong>{t.bank.status[decision]}</strong>
                 {report.incomplete && <strong>{t.results.partialTitle}</strong>}
-                {fictitious && <strong>{t.bank.fictitious}</strong>}
+                {/* The findings on invented internal data are not printed (Content): they are no reason to say it */}
+                {report.fictitiousDocument && <strong>{t.bank.fictitious}</strong>}
                 <span>{report.documents.map((file) => file.name).join(', ')}</span>
               </p>
             </td>
@@ -133,6 +132,7 @@ function Content({ report }: { report: Report }) {
     .filter((finding, i, list) => list.findIndex((other) => other.indicatorId === finding.indicatorId) === i)
     .sort((a, b) => INDICATORS.indexOf(a.indicatorId ?? '') - INDICATORS.indexOf(b.indicatorId ?? ''))
   const sector = shown.filter((finding) => finding.agent === 'benchmark')
+  const limits = report.limits.filter((limit) => limit !== report.fictitiousLimit)
   return (
     <>
       {t.app.contentNotice && <p>{t.app.contentNotice}</p>}
@@ -160,10 +160,10 @@ function Content({ report }: { report: Report }) {
         </section>
       )}
 
-      {report.limits.length > 0 && (
+      {limits.length > 0 && (
         <section>
           <h2>{t.report.limitsTitle}</h2>
-          <ul lang="fr">{report.limits.map((limit, i) => <li key={i}>{limit}</li>)}</ul>
+          <ul lang="fr">{limits.map((limit, i) => <li key={i}>{limit}</li>)}</ul>
         </section>
       )}
       <p className="bank-report__method">
