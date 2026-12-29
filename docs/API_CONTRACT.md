@@ -8,7 +8,7 @@
 > The last part, « Analysis contract v2 (CTR-02) », is **served on request** since INT-01: the routes
 > that return the analysis take `?contract=2` (the React screen does). v1 stays the default.
 > The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
-> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
+> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), implemented with Together, or with stubs when `VOICE_STUB=1`.
 > Its image is **superseded** by « Question about an image (REV-02) » (`/api/analysis/chat/image`), same format and limit.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
@@ -1117,8 +1117,8 @@ units. Computed values are rounded to 2 decimals. The screen formats the number 
 
 ### Indicator ids
 
-Pattern `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`. **Provisional until DAT-04** (the indicator library
-does not exist yet): DAT-04 keeps these names or publishes a mapping.
+Pattern `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`. Those computed from the balance sheet are the ones of the
+indicator library (DAT-04), [registry.py](../backend/indicators/registry.py). The `benchmark` one below only exists in the example.
 
 - extracted from the balance sheet: the CTR-01 path (`balance_sheet.assets.cash`);
 - extracted from an internal file or a dataset: `internal.<file>.<column>`,

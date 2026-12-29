@@ -17,7 +17,7 @@ the button that sends the document (`GET /api/privacy`).
 
 | What | Where | Until |
 |---|---|---|
-| The PDF | Memory of the API | The end of the analysis. With the ticket UX-04, which opens its pages from the report: the same hour as its text |
+| The PDF, kept to open its pages from the report | Memory of the API | The same hour as its text, just below |
 | Its text, the analysis, the decisions | Memory of the API | **24 hours after they arrived**, or before: the next analysis, a loaded analysis, the stop of Echo |
 | The chat, 10 exchanges at most | Memory of the API | The same hour (a question does not extend it), or « Nouvelle conversation » |
 | The analysis shown on the screen | Memory of the tab of the browser | The same hour: the screen forgets it, and says so |
@@ -70,9 +70,9 @@ users send matters more than a model.
 The price of this choice is a model. On 2026-12-28 the first one of Echo, `Qwen/Qwen4-Max`, answered error 403 on this account
 (« Accès au service d’analyse refusé » on the screen). It only accepts streamed requests ([announcement](https://www.together.ai/blog/qwen4-max)), which
 the documentation of Together gives as the rule of its « passthrough » models, those that need the storage on. So it is
-**probably** one of them: no page says it by name. If it stays refused, the default model becomes
-`deepseek-ai/DeepSeek-V4.1-Flash-1017`, the one of the last two real analyses (D36, ticket QUA-07). **If it answers one day, look
-at the setting first**: the storage may have been turned on.
+**probably** one of them: no page says it by name. The default model is now
+`deepseek-ai/DeepSeek-V4.1-Flash-1017`, the one of the real analyses since 27 December ([D64](decisions/D64-default-model.md)). **If
+Qwen4-Max answers one day, look at the setting first**: the storage may have been turned on.
 
 What is left to do, by hand:
 

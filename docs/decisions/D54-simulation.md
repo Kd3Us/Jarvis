@@ -23,8 +23,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-09.
   nothing changed), `tests/unit/simulation.test.ts`, `tests/components/simulation.test.tsx` and
   `simulation-app.test.tsx` (another analysis is loaded while the panel is open).
 - **Limit**:
-  - a loaded analysis cannot be simulated: its file only has the lines behind its findings. The project file (D38) could
-    carry them all;
+  - an analysis loaded from `analyse_echo.json`, the file that « Enregistrer l'analyse » gives until UX-06, cannot be simulated: it
+    only has the lines behind its findings. A project file (D61) has them all, so it can;
   - « other costs » do not follow the quantities, and a price does not change the quantities by itself. It is written on
     the panel: a computation, not a forecast;
   - the ideas of the teacher about the simulation were known from a summary only: **to validate** against his notes.

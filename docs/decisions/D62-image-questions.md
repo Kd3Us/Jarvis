@@ -34,15 +34,15 @@ version (sending, resizing, answer of the model), and **the figures of the balan
   `qwen/qwen3.8-27b` on Groq, which reads images ([documentation](https://console.groq.com/docs/vision), read on 2026-12-28) and already
   did in the chat of part 1. No fallback model for an image: it may only read text, and would answer without seeing it. Limit of the
   answer: `LLM_MAX_TOKENS_IMAGE`.
-  The first one is also the default model of the chat if our account still refuses Qwen4-Max (decision of 2026-12-28, ticket QUA-07):
-  one model then does both, and the calls stay separate.
+  The first one is also the default model of the chat since [D64](D64-default-model.md): one model does both, and the calls stay
+  separate.
 - **Consequence**: whatever is written in an image, the analysis is the same before and after, no export is asked for or approved. The
   photo of a balance sheet is an image like the others: the answer can quote its amounts, with the reminder every time, and none of them
   enters the analysis. Agreed by the project lead on 2026-12-28.
 - **Tests (written first)**: `test_image_chat.py`, `test_api_image.py`, `image-size.test.ts`, `image-question.test.tsx`. In a real
   browser, with a fake model: a photo of 12 megapixels stored on its side, with a GPS position, arrives upright, 1536 × 2048, without it.
 - **Limits**:
-  - **No real model has answered yet.** To try: the total of a real receipt, its small print, a photo over 5 MB, a second question about
+  - **No result with a real model is recorded.** To write down: the total of a real receipt, its small print, a photo over 5 MB, a second question about
     the same image. How a provider refuses an image is not known either: we wait for a 400, 413, 415 or 422.
   - The answer can be wrong, and the user is the only check. An order written in an image can change the words of this answer,
     and of the next ones about images, nothing else.

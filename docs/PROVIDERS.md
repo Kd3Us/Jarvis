@@ -24,7 +24,7 @@ LLM_PROVIDER=together          LLM_PROVIDER=groq
 TOGETHER_API_KEY=...           GROQ_KEY=...
 ```
 
-Only the key of the chosen provider is read. The models, their `max_tokens` and the size of the requests follow, with the
+Only the key of the chosen provider is read, and the one of Together for the voice. The models, their `max_tokens` and the size of the requests follow, with the
 defaults of [config.py](../backend/config.py). If `.env` also names a model (`LLM_MODEL`…), change it too: a name of
 Together does not exist at Groq.
 
