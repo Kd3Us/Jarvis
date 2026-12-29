@@ -449,6 +449,8 @@ class AgentTool(Tool):
     other specialists keep running.
     """
 
+    comparable_arguments = False   # a mission is a sentence: only the number of calls counts (QUA-03)
+
     def __init__(
         self,
         spec: dict,

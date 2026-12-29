@@ -15,6 +15,11 @@ succeeded. It saves the extra model call that only writes a summary.
 ``call_limits``: at most that many calls of a tool are run per model answer;
 the next ones get a readable error (the Interne: 6 ``calculer``).
 
+Loop guard (QUA-03, ``agents/loop_guard.py``): a call already run twice, or that closes a
+cycle (A-B-A-B), is refused. After two turns in a row whose calls were all refused, an agent
+with ``finalize_tools`` enters the final mode with ``LOOP_NOTICE``: it records instead of
+spending its last turns. The orchestrator keeps its tools: its other agents can still be called.
+
 ``max_tokens``: sent instead of the provider's value on the normal calls.
 
 Request size (MVP-20, Groq 413, see ``agents/request_budget.py``): every call is
@@ -60,6 +65,7 @@ from agents.journal import (
     exception_code,
     summarize_arguments,
 )
+from agents.loop_guard import MAX_REFUSED_TURNS, LoopGuard
 
 # The size names are also imported from here by the agents and the tests (re-exports)
 from agents.request_budget import (  # noqa: F401
@@ -79,7 +85,6 @@ from agents.tools import Tool, ToolRegistry, validate_arguments
 log = logging.getLogger(__name__)
 
 MAX_TOOL_RESULT_CHARS = 4000
-MAX_IDENTICAL_CALLS = 2
 PENDING_MESSAGE = "en attente de validation humaine"
 ALREADY_REQUESTED = "action déjà demandée, en attente de validation humaine : ne la redemande pas."
 INCOMPLETE_MESSAGE = (
@@ -96,6 +101,10 @@ BUDGET_NOTICE = (
 )
 LAST_TURN_NOTICE = (
     "Dernier tour : n'appelle plus d'outil de lecture. "
+    "Enregistre maintenant tes constats avec les résultats déjà obtenus."
+)
+LOOP_NOTICE = (
+    "Tu refais les mêmes appels : n'appelle plus d'outil de lecture. "
     "Enregistre maintenant tes constats avec les résultats déjà obtenus."
 )
 BUDGET_BLOCKED = "budget de tokens atteint, outil non exécuté : enregistre maintenant tes constats."
@@ -176,10 +185,6 @@ def _error(message: str) -> str:
     return json.dumps({"erreur": message}, ensure_ascii=False)
 
 
-def _call_key(call: ToolCall) -> tuple[str, str]:
-    return call.name, json.dumps(call.arguments, sort_keys=True, ensure_ascii=False, default=str)
-
-
 def _is_too_large(exc: Exception) -> bool:
     return isinstance(translate(exc), RequestTooLargeError)
 
@@ -212,7 +217,7 @@ class AgentLoop:
         into it as they happen (the Agent passes lists shared with its RunState)."""
         history = list(messages)
         result = result if result is not None else AgentResult(text="", stop_reason="")
-        seen: Counter[tuple[str, str]] = Counter()
+        guard, refused_turns = LoopGuard(), 0
         all_tools = self.registry.schemas() or None
         forecast = RequestForecast()
         final, retried = False, False
@@ -221,6 +226,8 @@ class AgentLoop:
             if self._is_last_turn(turn, final):
                 final = self._enter_final(history, final, turn, LAST_TURN_NOTICE)
                 log.info("agent_last_turn agent=%s turn=%d", self.agent_name, turn)
+            elif refused_turns >= MAX_REFUSED_TURNS and self.finalize_tools:
+                final = self._enter_final(history, final, turn, LOOP_NOTICE)
             request = self._prepare(history, all_tools, forecast, final, turn)
             while True:  # at most two passes: the call, and one retry after a 413
                 if request is None:
@@ -263,13 +270,15 @@ class AgentLoop:
 
             history.append({"role": "assistant", "content": response.text,
                             "tool_calls": list(response.tool_calls)})
-            stop = False
+            stop, all_refused = False, True
             per_answer: Counter[str] = Counter()
             for call in response.tool_calls:
-                event, content = self._handle(call, seen, result, final, per_answer)
+                event, content = self._handle(call, guard, result, final, per_answer)
+                all_refused = all_refused and result.trace[-1].error_code == REPEATED_CALL
                 history.append({"role": "tool", "tool_call_id": call.id,
                                 "name": call.name, "content": content})
                 stop = stop or (event == EVENT_OK and call.name in self.stop_after_tools)
+            refused_turns = refused_turns + 1 if all_refused else 0
             if stop:
                 log.info("agent_stop_after_tool agent=%s turn=%d", self.agent_name, turn)
                 result.text, result.stop_reason = response.text, STOP_FINAL
@@ -364,14 +373,14 @@ class AgentLoop:
 
     # --- tool calls --------------------------------------------------------------------
 
-    def _handle(self, call: ToolCall, seen: Counter, result: AgentResult, final: bool,
+    def _handle(self, call: ToolCall, guard: LoopGuard, result: AgentResult, final: bool,
                 per_answer: Counter) -> tuple[str, str]:
         """Run one tool call; return its trace event and the content sent back to the model.
 
         The trace and the log get the journal summary of the arguments and, for a tool unknown to
         the registry, ``inconnu`` instead of the name the model wrote (QUA-01)."""
         start = time.perf_counter()
-        event, content, error_code = self._outcome(call, seen, result, final, per_answer)
+        event, content, error_code = self._outcome(call, guard, result, final, per_answer)
         duration_ms = round((time.perf_counter() - start) * 1000)
         tool_name = call.name if call.name in self.registry.names() else UNKNOWN_TOOL
         result.trace.append(TraceStep(self.agent_name, event, tool_name,
@@ -380,7 +389,7 @@ class AgentLoop:
                  tool_name, self.agent_name, duration_ms, "true" if event == EVENT_OK else "false")
         return event, content
 
-    def _outcome(self, call: ToolCall, seen: Counter, result: AgentResult, final: bool,
+    def _outcome(self, call: ToolCall, guard: LoopGuard, result: AgentResult, final: bool,
                  per_answer: Counter) -> tuple[str, str, str]:
         """Event, content sent back to the model, error code (empty without error)."""
         if call.name not in self.registry.names():
@@ -403,13 +412,10 @@ class AgentLoop:
                 return EVENT_BLOCKED, _error(CALL_LIMIT_MESSAGE.format(limit=limit, tool=call.name)), CALL_LIMIT
             per_answer[call.name] += 1
 
-        key = _call_key(call)
-        seen[key] += 1
-        if seen[key] > MAX_IDENTICAL_CALLS:
-            return EVENT_BLOCKED, _error(
-                f"appel identique déjà fait {MAX_IDENTICAL_CALLS} fois, non exécuté. "
-                "Utilise les résultats précédents ou change d'approche."
-            ), REPEATED_CALL
+        refusal = guard.refusal(call.name, call.arguments if tool.comparable_arguments else None)
+        if refusal is not None:
+            log.warning("loop_guard_refused agent=%s tool=%s", self.agent_name, call.name)
+            return EVENT_BLOCKED, _error(refusal), REPEATED_CALL
 
         if tool.requires_confirmation:
             # QUA-04: one request per tool for the whole analysis. A text read by the model (e-mail, PDF,
@@ -425,6 +431,7 @@ class AgentLoop:
         try:
             output = tool.execute(call.arguments)
         except Exception as exc:  # noqa: BLE001 - any tool failure goes back to the model
+            guard.failed()
             log.warning("agent_tool_exception agent=%s tool=%s error=%s",
                         self.agent_name, call.name, type(exc).__name__)
             return EVENT_ERROR, _error(f"l'outil a échoué ({type(exc).__name__}) : {exc}"), exception_code(exc)

@@ -50,6 +50,7 @@ from providers.errors import (
     ProviderTimeout,
 )
 from providers.openai_format import parse_arguments, to_openai_messages, tool_schemas
+from providers.rate_limiter import retry_after as _retry_after
 
 log = logging.getLogger(__name__)
 
@@ -240,14 +241,6 @@ def _error_kind(status: int, body: bytes) -> str:
     if "context length" in text or "context_length" in text or "maximum context" in text:
         return KIND_CONTEXT_LENGTH
     return KIND_OTHER
-
-
-def _retry_after(headers: Mapping[str, str]) -> float | None:
-    raw = headers.get("retry-after")
-    try:
-        return max(float(raw), 0.0) if raw is not None else None
-    except ValueError:
-        return None
 
 
 def _label(exc: ProviderError) -> str:
