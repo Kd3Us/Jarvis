@@ -585,11 +585,11 @@ chat cannot read the PDF again. **A file that is refused changes nothing.**
 
 # Voice API (CTR-04)
 
-Version: 1.0. Implemented as **stubs** in `backend/api.py` (`add_voice_routes`) and
+Version: 1.1. Implemented in `backend/api.py` (`add_voice_routes`) and
 `backend/voice/` (`contract.py`: limits, `Transcript`, `Speech`, `Timing`, `VoiceProvider`;
-`audio.py`: type and duration checks; `stub.py`: fixed answers). Tested in
-`jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). No real provider is plugged in yet:
-VOI-01 (transcription) and VOI-03 (speech) will be.
+`audio.py`: type and duration checks; `stub.py`: fixed answers; `together_http.py`: the calls to
+Together). Tested in `jarvis_tests/test_api_voice.py`. Decision: [D29](DECISIONS.md). A route that has a
+real provider has a « Real provider » part below.
 
 The general rules of « Balance sheet analysis API (React screen) » apply: `Host`, `Origin`,
 `X-Echo: 1` on every `POST`, `nosniff`, `no-store`, the error body `{"error": {"code", "message"}}`
@@ -602,9 +602,10 @@ blocked by `analysis_running` or `chat_busy`.
   fixed data, `"stub": true`. The fixed transcription is « Transcription factice : la dictée n'est
   pas encore branchée. »; the fixed audio is a 0.6 s WAV tone (16 kHz, mono, 16 bits), generated in
   memory.
-- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`)
-  answers, `"stub": false`. Without one (today), both routes answer **`501 not_implemented`
-  before the body is read**: never a fake transcription, the audio is not even read.
+- Any other value, or no variable: the injected provider (`create_app(voice_provider_factory=...)`), else
+  the real provider of the route, answers, `"stub": false`. A route without any answers
+  **`501 not_implemented` before the body is read**: never a fake transcription, the audio is not
+  even read.
 - The screen knows it gets a stub answer from the `stub` field of the body (always present), never
   from the text.
 - A provider that cannot be built gives `503 setup_error`.
@@ -623,8 +624,9 @@ Request: the raw audio as the body (no multipart, which would write it to disk).
 - 10 MB at most (`413`, checked on `Content-Length` and while reading, with or without it).
 - 60 s at most (`422 audio_too_long`). For a WAV the duration is computed from **the bytes really
   received** after the `data` chunk header, never from the size the header announces. A WAV whose
-  header cannot be read gives `415`. For WebM, Ogg and MP4 the stub cannot measure it: VOI-01
-  checks it from the provider.
+  header cannot be read gives `415`. For every format, the duration given by the real provider is checked too,
+  **after** the call and with a margin of 1 s (a recorder stopped at 60 s gives a little more): over it, the
+  transcription is not returned. WebM, Ogg and MP4 have no other measure, and the stub does not measure them.
 
 Response `200`:
 
@@ -634,7 +636,21 @@ Response `200`:
 ```
 
 `duration_ms`: the duration given by the provider, else the WAV measure, else `null` (a compressed
-format in stub mode). The screen shows `text` in an editable field before sending it (VOI-02).
+format in stub mode, or a provider that gives none). The screen shows `text` in an editable field before sending it (VOI-02).
+**`text` can be empty**: the model heard nothing. It is one line, without control characters, and can be
+longer than the 1 000 characters of a chat question.
+
+### Real provider (VOI-01)
+
+`voice/stt.py`, decision [D39](decisions/D39-dictation-whisper.md): model of the `dictee` role (`STT_MODEL`,
+`openai/whisper-large-v3` by default) on Together, whatever `LLM_PROVIDER` is, with `TOGETHER_API_KEY`
+(`503 setup_error` without it). French is always sent: without a language, the service assumes English.
+**The recording leaves the computer**: it is sent to Together.
+
+Time limits (`504`): 5 s to connect to an address of the service, 30 s to send the recording, 30 s without an
+answer, 45 s for an answer that keeps coming. One new attempt when the service says it is unavailable (500, 502, 503,
+529), cannot be reached or cuts its answer, and only if this took less than 10 s: the recording is then sent, and may
+be paid, twice. None after a quota, a refusal or a time limit.
 
 ## POST /api/voice/speak
 
@@ -685,7 +701,8 @@ Response `200`:
   total_ms=…`, `voice_speak status=200 stub=… chars=… bytes=… duration_ms=… total_ms=…`. A refused
   or failed call (any error of the table, 501 included) logs `voice_transcribe` or `voice_speak` with
   `status=… code=… stub=… total_ms=…` only: never the type, text or body sent by the client. A
-  provider failure also logs `voice_failed` with the exception type and the code only.
+  provider failure also logs `voice_failed` with the exception type, the HTTP status of the provider and the
+  code only; a new attempt logs `voice_retry` with the exception type.
 - Nothing is written to disk: the body is read into memory, the WAV is parsed in memory, the stub
   audio is generated in memory. A real provider keeps the audio in memory too; if a file is
   unavoidable, it goes through `TempFileManager.temp_file(...)` (`backend/services/temp_files.py`),

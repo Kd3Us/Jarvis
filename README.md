@@ -71,7 +71,8 @@ analysis (« Charger une analyse ») works without any key.
 ### LLM provider and models (JAR-02)
 
 `LLM_PROVIDER` chooses the provider: `together` (default) or `groq` (alternative provider). Only
-its key is required. Every role below runs on the chosen provider.
+its key is required. Every role below runs on the chosen provider, except the voice (last line), always on
+Together: it needs `TOGETHER_API_KEY`.
 Every model and `max_tokens` is set in `backend/config.py` and can be overridden in `.env`
 (all variables, with their default values: `.env.example`; details: docs/DECISIONS.md, D18).
 The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.md](docs/PROVIDERS.md).
@@ -83,7 +84,7 @@ The two providers compared, SDK or API, and how to add another: [docs/PROVIDERS.
 | Research (Interne agent) | `LLM_MODEL_RECHERCHE` | `thinkingmachines/Inkling-2-Small` |
 | Image (next ticket) | `LLM_MODEL_IMAGE` | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
 | Fallback of a failed call | `LLM_FALLBACK_MODEL` (empty = no fallback) | `deepseek-ai/DeepSeek-V4.1-Flash-1017` |
-| Speech, dictation (next tickets) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` + `STT_LANGUAGE` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` + `fr` |
+| Speech, dictation (`/api/voice/*`) | `TTS_MODEL` + `TTS_VOICE`, `STT_MODEL` | `hexgrad/Kokoro-82M` + `ff_siwis`, `openai/whisper-large-v3` (always French) |
 
 `max_tokens` per role on Together (`LLM_MAX_TOKENS_<ROLE>`): 4096 for the agents, the
 orchestrator, the research role, Synthèse and the final call of an agent in final mode
@@ -314,8 +315,8 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 [docs/decisions/](docs/decisions/README.md).
 
 - LLM provider: Together AI by default, Groq as the alternative provider (`LLM_PROVIDER`),
-  one model per role, streamed calls, fallback model (D18). Speech and dictation models are
-  configured; their endpoints come with the next tickets.
+  one model per role, streamed calls, fallback model (D18). Speech and dictation have their own
+  models, always on Together: see « Voice API » in [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 - The code, not the model, gives the Benchmark agent the revenue N and writes the « Limites »
   section; the technical trace is hidden unless `?debug=1` (D20).
 - The report screen is in tabs and reads both formats of the result, v1 (the default) and v2 (asked for
