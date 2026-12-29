@@ -36,7 +36,8 @@ streamed chat of D44.
   `live-sound.test.tsx`. Tried in Chrome with a synthetic French voice in place of the microphone and fake models: a question, an interruption,
   the words of Echo coming back in the microphone, a long question.
 - **Limit**:
-  - **never tried with a real microphone, a real voice nor the real models.** The thresholds of loudness and all the times are a first choice, to
+  - **this mode was never tried with a real microphone, a real voice nor the real models**: only the dictation and the answers read aloud were
+    ([D39](D39-dictation-whisper.md), [D40](D40-speech-kokoro.md)). The thresholds of loudness and all the times are a first choice, to
     adjust by listening (VOI-08). The target of the ticket, under 5 s before the first sound, is to be measured: 1.5 s are the silence;
   - a figure misheard leaves with the question. The text is on the screen, but nobody has to read it. The model is told to take its figures from
     the analysis (D14): a prompt does not guarantee it;

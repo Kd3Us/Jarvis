@@ -61,8 +61,10 @@ second result, it does not replace the first one.
 
 ## Not known yet
 
-- The voice itself is made by the tickets VOI-01 to VOI-06: this page says how it is meant to work.
-- No question was asked aloud yet, and no real speech model was used for this page. The names « Sorvenac » and
-  « Quintevel » are invented: they are the most likely to be written wrong. **To check** in VOI-08.
+- The dictation and the answers read aloud were tried with the real service (VOI-01 to VOI-05): a round trip through the API on 2026-12-28
+  (« 635 900 euros » came back), then on the screen on 2026-12-29. Both worked. **This is not the measure of VOI-08**: the ten questions
+  were not asked, and neither the times nor the wrong words were noted.
+- « Parler avec Echo » (VOI-06) was not tried with a real voice: this page says how it is meant to work.
+- The names « Sorvenac » and « Quintevel » are invented: they are the most likely to be written wrong. **To check** in VOI-08.
 - The ticket refers to the sections 2 and 16 of the notes of the teacher, which are not in this repository.
   **To validate** that this page answers them.
