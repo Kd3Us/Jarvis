@@ -14,6 +14,7 @@ import { Answer } from './Answer'
 import { Dashboard } from './Dashboard'
 import { Findings } from './Findings'
 import { Sign } from './Sign'
+import { PrintButton } from './BankReport'
 
 interface Props {
   report: Report
@@ -94,6 +95,7 @@ function FinalReport({ report }: { report: Report }) {
   if (report.error) return <p className="section__empty">{t.report.noSynthesis}</p>
   return (
     <div className="synthesis">
+      <PrintButton report={report} />
       <h2 className="section-title">{t.results.synthesis}</h2>
       {/* English only: the summary below is written by the agents, in French */}
       {t.app.contentNotice && <p className="muted small">{t.app.contentNotice}</p>}
