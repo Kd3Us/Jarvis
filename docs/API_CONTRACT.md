@@ -546,7 +546,9 @@ A failed question is not stored: the screen keeps it in the input field.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
 - `spoken` (CTR-04): optional boolean of the request, `false` by default, returned as is in
   `ChatReply` (`"spoken": true`). Any other value (text, number, `null`) gives `400 invalid_request`.
-  It changes nothing else today: the prompt variant of a spoken question is VOI-04.
+  For this question only, the model also gets the rules of a voice answer (VOI-04,
+  `backend/prompts/chat_spoken.md`): one to three short sentences, without list nor mark, the source said in
+  the sentence. The answer has the same format, is stored in the same memory, and the model can still break a rule.
 
 ## Project file (`/api/project/export` and `/api/project/import`, UX-05)
 

@@ -683,7 +683,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
 
     def answer(question: str, spoken: bool) -> dict[str, Any]:
         """Runs in a worker thread: one question, read-only, never resent. ``spoken`` is only
-        returned (CTR-04); the prompt variant of a spoken question is VOI-04."""
+        used to choose the short variant of the prompt (VOI-04) and returned (CTR-04)."""
         result, documents = session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
         try:
             try:
@@ -692,7 +692,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                 log.warning("chat_setup_failed error=%s", type(exc).__name__)
                 raise ApiError(503, "setup_error", setup_error_message(exc)) from None
             try:
-                reply = answer_question(question, result, llm, session.memory, documents)
+                reply = answer_question(question, result, llm, session.memory, documents, spoken=spoken)
             except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
                 error = chat_provider_error(exc)
                 log.warning("chat_failed error=%s code=%s", type(exc).__name__, error.code)
