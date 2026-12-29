@@ -1,0 +1,76 @@
+/* The answers read aloud, in the chat panel (VOI-05) */
+.read-aloud__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--page);
+  color: var(--sea-2);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.read-aloud__button:hover {
+  background: var(--side);
+}
+
+.read-aloud__button.is-running,
+.read-aloud__button.is-running:hover {
+  border-color: var(--sea);
+  background: var(--sea);
+  color: var(--on-sea);
+}
+
+/* Bottom of the panel, always visible */
+.voice-bar {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+}
+
+.voice-bar__running {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.voice-bar__running .read-aloud__button {
+  margin-top: 0;
+}
+
+.voice-bar__stub {
+  color: var(--warn);
+}
+
+.voice-bar__problem {
+  color: var(--bad);
+}
+
+.voice-bar__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+
+.voice-bar__switch label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-bar__switch input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--sea);
+}

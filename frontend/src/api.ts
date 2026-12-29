@@ -4,6 +4,7 @@
 import type { PrivacyFacts } from './types'
 import type { CompanyProfile } from './company'
 import type { ChatReply, ChatState, View } from './types'
+import { voiceAnswersOn } from './voice/preference'
 
 export const REPORT_URL = '/api/analysis/report'
 export const SAVED_FILE_URL = '/api/analysis/saved-file'
@@ -78,7 +79,9 @@ export const decide = (index: number, decision: 'approve' | 'reject'): Promise<V
 
 export const getChat = (): Promise<ChatState> => call<ChatState>('/api/analysis/chat')
 
+// `spoken` (CTR-04): the user listens to the answers, so they should be short
 export const askChat = (question: string): Promise<ChatReply> =>
-  post<ChatReply>('/api/analysis/chat', { 'Content-Type': 'application/json' }, JSON.stringify({ question }))
+  post<ChatReply>('/api/analysis/chat', { 'Content-Type': 'application/json' },
+    JSON.stringify({ question, spoken: voiceAnswersOn() }))
 
 export const resetChat = (): Promise<{ messages: [] }> => post<{ messages: [] }>('/api/analysis/chat/reset')

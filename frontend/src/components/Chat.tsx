@@ -15,6 +15,8 @@ import { DictationStatus, MicButton } from './Dictation'
 import { useT } from '../i18n/useT'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
+import { ReadButton, VoiceBar } from './ReadAloud'
+import { useReadAloud } from '../voice/useReadAloud'
 
 const QUOTA_WAIT_SECONDS = 60
 
@@ -134,6 +136,16 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
   }
   const closePanel = () => onOpenChange(false)
 
+  // VOI-05: the voice of the answers. A field that is disabled loses the keyboard: it gets it back after the answer,
+  // unless the user went elsewhere. « Escape » then closes the panel, which stops the voice
+  const voice = useReadAloud(open, sending, messages)
+  const wasSending = useRef(false)
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body
+    if (wasSending.current && !sending && openNow.current && lost) field.current?.focus()
+    wasSending.current = sending
+  }, [sending])
+
   const max = state?.max_chars ?? 1000
   const question = draft.trim()
   // VOI-02: the dictated text joins the draft; it is read, then sent like a typed one
@@ -163,8 +175,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
     } finally {
       setSending(false)
       onBusy(false)   // the other buttons come back, even after an error
-      if (openNow.current) window.setTimeout(() => field.current?.focus(), 0)
-      else setSignal(outcome)   // answered while the panel was closed: the tab says so
+      if (!openNow.current) setSignal(outcome)   // answered while the panel was closed: the tab says so
     }
   }
 
@@ -295,6 +306,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                           {t.chat.toolsUsed}{(message.tools ?? []).map((tool) => t.chat.toolLabel[tool] ?? tool).join(', ')}
                         </p>
                       )}
+                      {message.role === 'assistant' && <ReadButton voice={voice} at={i} text={message.text} />}
                     </li>
                   ))}
                 </ol>
@@ -363,6 +375,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange }: Props) {
                 </p>
               </div>
             </form>
+            <VoiceBar voice={voice} />
           </footer>
         )}
       </aside>
