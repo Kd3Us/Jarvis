@@ -1,6 +1,8 @@
 // BEN-01: optional company input of the upload screen (SIREN / SIRET and NAF code), pure functions.
-// The server checks everything again (api.py); these only avoid useless calls. A Sirene code not
-// guaranteed in NAF rev. 2 (naf_transmis false) is shown, never put in the NAF field.
+// The server checks everything again (api.py); these only avoid useless calls. A Sirene code that is
+// not in NAF rev. 2 is shown, never put in the NAF field (BEN-06: the server converts the NAF 2025).
+
+import type { NafConversion } from './naf2025.ts'
 
 export interface CompanyCode {
   code: string | null
@@ -11,8 +13,9 @@ export interface CompanyCode {
 export interface CompanyProfile {
   siren: string
   code_naf: string | null
-  nomenclature: string
-  naf_transmis: boolean
+  nomenclature: string           // of code_naf: « rév. 2 », « 2025 » or « inconnue »
+  naf_transmis: boolean          // the comparison has its class without any choice
+  conversion: NafConversion | null
   forme_juridique: CompanyCode
   effectif: CompanyCode & { annee: string | null }
   region: CompanyCode
@@ -55,7 +58,7 @@ export function analysisHeaders(siren: string, naf: string): Record<string, stri
   return headers
 }
 
-// The code that may fill the NAF field after a lookup: only one the server would give to the Benchmark
+// The code that may fill the NAF field after a lookup: only one the server would give to the Benchmark as it is
 export function nafToPrefill(profile: CompanyProfile): string | null {
-  return profile.naf_transmis && profile.code_naf ? profile.code_naf : null
+  return profile.naf_transmis && !profile.conversion ? profile.code_naf : null
 }

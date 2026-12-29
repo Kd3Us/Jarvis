@@ -7,7 +7,8 @@
 
 The NAF code proposed by the model is validated (``00.00A``) and only its
 four-digit class reaches the client. BEN-01 (D31): when the code of the analysis is given
-(typed by the user or read in Sirene, ``agents.naf_choice``), any other code is refused and
+(typed by the user or read in Sirene, ``agents.naf_choice``), any other code is refused (BEN-06: or any code
+outside the activities that the table of the Insee gives for a code of the NAF 2025) and
 ``mention_code`` names its origin; otherwise the agent's mention stays ``NAF_MENTION``. Only numbers and validated labels of the
 API answer reach the model. No fictitious fallback (DECISIONS.md, D17): when the
 source is unavailable, the tool says so in a short result and logs
@@ -57,7 +58,13 @@ NAF_MENTION = "code NAF proposé par l'agent d'après l'activité du bilan (non 
 # BEN-01: the code given by the code (agents/naf_choice.py), by origin
 USER_NAF_MENTION = "code NAF saisi par l'utilisateur (non vérifié auprès de Sirene)"
 SIRENE_NAF_MENTION = "code NAF du répertoire Sirene (activité principale déclarée)"
+# BEN-06: {code} is the one of the NAF 2025. The first one comes after one of the two mentions above
+CONVERTED_MENTION = ", {code} en NAF 2025, converti avec la table de l'Insee"
+PICKED_NAF_MENTION = "code NAF choisi par l'utilisateur parmi les équivalents de {code} en NAF 2025 (table de l'Insee)"
+CANDIDATE_NAF_MENTION = ("code NAF choisi par l'agent d'après l'activité du bilan (non officiel) parmi les équivalents de {code} en "
+                         "NAF 2025 (table de l'Insee)")
 GIVEN_CODE_ERROR = "code NAF imposé pour cette analyse : utilise exactement {code}"
+CANDIDATES_ERROR = "code NAF hors de la table de l'Insee pour cette entreprise : choisis parmi {codes}"
 UNSPECIFIED_BAND = "tranche de CA non précisée (*)"  # meaning of "*" not verified: no interpretation
 MOST_REPRESENTED_NOTE = "tranche la plus représentée"
 DEFINITIONS = "marges en % du CA, délais en jours ; définitions INPI à vérifier (base HT ou TTC)"
@@ -224,6 +231,19 @@ def _comparisons(result: dict) -> list[dict] | None:
 # --- tools -------------------------------------------------------------------------------------
 
 
+def _mention() -> str:
+    """Where the NAF code of this analysis comes from, for the source of a finding."""
+    from agents.naf_choice import ORIGIN_PICKED, ORIGIN_USER, current_naf_choice
+
+    choice = current_naf_choice()
+    if choice is None or choice.code is None:
+        return CANDIDATE_NAF_MENTION.format(code=choice.read_code) if choice is not None and choice.candidates else NAF_MENTION
+    if choice.origin == ORIGIN_PICKED:
+        return PICKED_NAF_MENTION.format(code=choice.read_code)
+    mention = USER_NAF_MENTION if choice.origin == ORIGIN_USER else SIRENE_NAF_MENTION
+    return mention if choice.read_code is None else mention + CONVERTED_MENTION.format(code=choice.read_code)
+
+
 def make_lire_reference_secteur_tool(
     fetch: Callable[[str], list[dict]] = fetch_sector_ratios,
     clock: Callable[[], float] = time.monotonic,
@@ -261,13 +281,13 @@ def make_lire_reference_secteur_tool(
         return rows
 
     def lire_reference_secteur(code_naf: str, chiffre_affaires_euros: float | None = None) -> dict:
-        from agents.naf_choice import ORIGIN_USER, given_naf_code
+        from agents.naf_choice import candidate_codes, given_naf_code
 
-        given = given_naf_code()
+        given, candidates = given_naf_code(), candidate_codes()
         if given is not None and code_naf != given.code:
             raise ValueError(GIVEN_CODE_ERROR.format(code=given.code))
-        mention = NAF_MENTION if given is None else (USER_NAF_MENTION if given.origin == ORIGIN_USER
-                                                     else SIRENE_NAF_MENTION)
+        if candidates and code_naf not in candidates:
+            raise ValueError(CANDIDATES_ERROR.format(codes=", ".join(candidates)))
         naf = naf_class(code_naf)
         origin, failure, retrieved_at = ORIGIN_SOURCE, None, ""
         try:
@@ -294,7 +314,7 @@ def make_lire_reference_secteur_tool(
             "source": (f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, "
                        f"{band}, {row['cohort']} entreprises"),
             "code_naf_propose": code_naf,
-            "mention_code": mention,
+            "mention_code": _mention(),
             "definitions": COMPARABLE_DEFINITIONS if comparable_only else DEFINITIONS,
             "indicateurs": indicators,
             "data_year": row["exercice"],

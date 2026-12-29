@@ -153,7 +153,16 @@ const fr = {
     legalForm: 'Forme juridique',
     headcount: 'Effectif',
     region: 'Région',
-    notTransmitted: 'nomenclature non garantie en NAF rév. 2, non transmis à l’analyse',
+    notTransmitted: 'code absent des deux nomenclatures, non transmis à l’analyse',
+    // BEN-06
+    converted: (code: string, naf: string) => `${code} est un code de la nouvelle nomenclature (NAF 2025). Echo compare votre `
+      + `entreprise à la classe ${naf} de l’ancienne, d’après la table de l’Insee.`,
+    several: (code: string, count: number) => `${code} est un code de la nouvelle nomenclature (NAF 2025). Dans l’ancienne, celle `
+      + `des chiffres des secteurs, il correspond à ${count} activités d’après la table de l’Insee. Choisissez la plus proche de la vôtre.`,
+    yourActivity: 'Votre activité',
+    noChoice: 'Sans choix, l’agent choisit parmi elles d’après l’activité écrite dans votre bilan.',
+    noEquivalent: (code: string) => `${code} est un code de la nouvelle nomenclature (NAF 2025). L’Insee ne lui donne pas d’équivalent `
+      + 'dans l’ancienne, celle des chiffres des secteurs. Saisissez un code de l’ancienne ; sinon, Echo en propose un d’après votre bilan.',
     ceased: 'Entreprise cessée selon Sirene',
     source: (date: string) => `Répertoire Sirene, consulté le ${date}`,
     unknown: 'non renseigné',
@@ -506,7 +515,15 @@ const en: Dictionary = {
     legalForm: 'Legal form',
     headcount: 'Headcount',
     region: 'Region',
-    notTransmitted: 'nomenclature not guaranteed as NAF rev. 2, not passed to the analysis',
+    notTransmitted: 'code in neither classification, not passed to the analysis',
+    converted: (code: string, naf: string) => `${code} is a code of the new classification (NAF 2025). Echo compares your company `
+      + `with the class ${naf} of the old one, according to the table of the Insee.`,
+    several: (code: string, count: number) => `${code} is a code of the new classification (NAF 2025). In the old one, used by the `
+      + `figures of the sectors, it corresponds to ${count} activities according to the table of the Insee. Choose the closest to yours.`,
+    yourActivity: 'Your activity',
+    noChoice: 'If you choose none, the agent chooses among them from the activity written in your balance sheet.',
+    noEquivalent: (code: string) => `${code} is a code of the new classification (NAF 2025). The Insee gives it no equivalent in the `
+      + 'old one, used by the figures of the sectors. Type a code of the old one; otherwise Echo proposes one from your balance sheet.',
     ceased: 'Company ceased according to Sirene',
     source: (date: string) => `Sirene register, consulted on ${date}`,
     unknown: 'not given',

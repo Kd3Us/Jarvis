@@ -35,6 +35,7 @@ from agents.agent import FINDINGS_TOOL_NAME, RunState
 from agents.findings import Finding
 from agents.limits import (
     LIMIT_CODES,
+    NAF_CHOSEN_LINE,
     NAF_LINE,
     REVENUE_MISSING_LINE,
     SECTOR_STALE_LINE,
@@ -42,11 +43,20 @@ from agents.limits import (
     AnalysisLimits,
     limits_sentences,
 )
-from agents.naf_choice import NAF_USER_CODE, ORIGIN_USER, USER_NAF_LINE, NafChoice
+from agents.naf_choice import (
+    NAF_USER_CODE,
+    ORIGIN_USER,
+    USER_NAF_LINE,
+    NafChoice,
+    choose_naf,
+)
 from agents.orchestrator import STATUS_DONE, AgentTool, run_analysis
 from agents.sector_date import SOURCE_SUFFIX
 from agents.specialists.benchmark import SPEC
+from company_fakes import LA_POSTE_SIREN, la_poste_fields
+from company_fakes import FakeFetch as FakeDirectory
 from externals_api.base_api import ExternalApiError
+from services.company_lookup import CompanyLookup
 from test_agent_benchmark import ROW, SOURCE
 from test_agents_orchestrator import (
     RoutedFakeLLM,
@@ -581,6 +591,25 @@ def test_v2_without_naf_code_the_activity_is_in_the_task_and_the_agent_proposes(
     [found] = benchmark_findings(result.findings)
     assert NAF_MENTION in found.source and found.chiffre == GROSS_LINE
     assert NAF_LINE in result.answer
+
+
+@pytest.mark.integration
+def test_v2_with_a_naf_2025_code_the_agent_gets_the_activities_and_the_one_of_the_document():
+    """BEN-06, on the path of the React screen: 46.64J is 46.64Z or 46.69B in the NAF rév. 2."""
+    lookup = CompanyLookup(fetch=FakeDirectory({LA_POSTE_SIREN: la_poste_fields(activite_principale="46.64J")}), today=lambda: DAY_STALE)
+    benchmark = [tool_call("lire_reference_secteur", call_id="r1", code_naf="46.69C", chiffre_affaires_euros=5000000),
+                 tool_call("lire_reference_secteur", call_id="r2", code_naf="46.69B", chiffre_affaires_euros=5000000),
+                 record(GROSS_CONSTAT_V2)]
+    result, llm = run_v2(benchmark, naf=lambda: choose_naf(None, LA_POSTE_SIREN, None, lookup),
+                         documents={"bilan.pdf": BILAN_PDF.read_bytes()})
+    calls = llm.calls_of("benchmark")
+    task = calls[0]["messages"][1]["content"]
+    assert "<codes_naf_possibles>\n46.64Z " in task and "\n46.69B " in task
+    assert "<activite_bilan>" in task and "commerce de gros alimentaire" in task
+    assert "46.64Z, 46.69B" in str(calls[1]["messages"][-1]["content"])          # 46.69C is not in the table: refused
+    [found] = benchmark_findings(result.findings)
+    assert "parmi les équivalents de 46.64J en NAF 2025" in found.source
+    assert NAF_CHOSEN_LINE.format(naf="46.69") in result.answer and NAF_LINE not in result.answer
 
 
 # --- 10. limits and documentation -------------------------------------------------------------------------

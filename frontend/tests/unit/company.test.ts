@@ -1,6 +1,6 @@
 // BEN-01: minimal company input of the upload screen, pure functions (src/company.ts).
 // The server checks everything again; these functions only avoid useless calls and
-// never prefill a Sirene code that is not guaranteed in NAF rev. 2.
+// never prefill a Sirene code that is not in NAF rev. 2.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -17,6 +17,7 @@ const PROFILE: CompanyProfile = {
   code_naf: '53.10Z',
   nomenclature: 'rév. 2',
   naf_transmis: true,
+  conversion: null,
   forme_juridique: { code: '5510', libelle: "Société anonyme à conseil d'administration" },
   effectif: { code: '53', libelle: '10 000 salariés et plus', annee: '2024' },
   region: { code: '11', libelle: 'Île-de-France' },
@@ -64,12 +65,17 @@ describe('analysisHeaders', () => {
 })
 
 describe('nafToPrefill', () => {
-  test('a code guaranteed in rev. 2 can fill the NAF field', () => {
+  test('a code of the NAF rev. 2 can fill the NAF field', () => {
     assert.equal(nafToPrefill(PROFILE), '53.10Z')
   })
 
-  test('a code not guaranteed in rev. 2 is shown, never prefilled', () => {
-    assert.equal(nafToPrefill({ ...PROFILE, nomenclature: 'non garantie', naf_transmis: false }), null)
+  test('a code of an unknown version is shown, never prefilled', () => {
+    assert.equal(nafToPrefill({ ...PROFILE, code_naf: '00.00Z', nomenclature: 'inconnue', naf_transmis: false }), null)
+  })
+
+  test('BEN-06: a code of the NAF 2025 is not prefilled, the report says that it comes from Sirene', () => {
+    const conversion = { code: '53.10Y', label: 'Activités de poste', compared_class: '53.10', equivalents: [{ code: '53.10Z', label: 'Poste' }] }
+    assert.equal(nafToPrefill({ ...PROFILE, code_naf: '53.10Y', nomenclature: '2025', conversion }), null)
   })
 
   test('no code: nothing to prefill', () => {

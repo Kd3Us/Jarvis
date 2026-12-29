@@ -2,6 +2,7 @@
 
 - POST /api/company {"id": "<SIREN|SIRET>"}: the profile (NAF code, legal form, headcount, region), or a
   clear error with the manual path.
+- GET /api/naf-2025?code=46.39Y (BEN-06): what a code of the NAF 2025 is in the NAF rév. 2.
 - POST /api/analysis: optional ``X-Echo-Siren`` and ``X-Echo-Naf``, checked before anything
   starts; the server does the lookup itself (never trusts an origin sent by the client).
 """
@@ -13,8 +14,10 @@ from urllib.parse import quote
 
 import pytest
 from agents.naf_choice import (
+    CONVERTED_NAF_LINE,
     FICTITIOUS_DOCUMENT_LINE,
     LOOKUP_FAILED_LINE,
+    PICKED_NAF_LINE,
     SIRENE_NAF_LINE,
     USER_NAF_LINE,
 )
@@ -87,6 +90,7 @@ def test_a_siren_gives_the_company_profile():
         "code_naf": "53.10Z",
         "nomenclature": "rév. 2",
         "naf_transmis": True,
+        "conversion": None,
         "forme_juridique": {"code": "5510", "libelle": "Société anonyme à conseil d'administration"},
         "effectif": {"code": "53", "libelle": "10 000 salariés et plus", "annee": "2024"},
         "region": {"code": "11", "libelle": "Île-de-France"},
@@ -174,6 +178,82 @@ def test_the_lookup_logs_never_contain_the_siren(caplog):
     client, _, _ = build()
     client.post("/api/company", json={"id": LA_POSTE_SIREN}, headers=ECHO)
     assert not any(LA_POSTE_SIREN in record.getMessage() for record in caplog.records)
+
+
+# --- NAF 2025 (BEN-06) ---------------------------------------------------------------------------------
+
+
+@pytest.mark.contract
+def test_the_profile_of_a_company_in_naf_2025_gives_the_activities_to_choose_from():
+    client, _, factory = build(answers={LA_POSTE_SIREN: la_poste_fields(activite_principale="47.24Y")})
+    company = client.post("/api/company", json={"id": LA_POSTE_SIREN}, headers=ECHO).json()["company"]
+    assert (company["code_naf"], company["nomenclature"], company["naf_transmis"]) == ("47.24Y", "2025", False)
+    assert company["conversion"]["compared_class"] is None
+    assert [old["code"] for old in company["conversion"]["equivalents"]] == ["10.71B", "47.24Z", "47.81Z", "47.91B", "47.99A", "47.99B"]
+    assert factory.calls == 0
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("typed", ["46.39Y", " 46.39y "])
+def test_a_naf_2025_code_is_explained_without_any_call(typed):
+    client, fetch, factory = build()
+    response = client.get("/api/naf-2025", params={"code": typed})
+    assert response.status_code == 200
+    assert response.json() == company_conversion("46.39Y") and response.json()["compared_class"] == "46.39"
+    assert fetch.calls == [] and factory.calls == 0
+
+
+def company_conversion(code: str) -> dict:
+    """The same object as in the profile of a company: the screen has one component for both."""
+    client, _, _ = build(answers={LA_POSTE_SIREN: la_poste_fields(activite_principale=code)})
+    return client.post("/api/company", json={"id": LA_POSTE_SIREN}, headers=ECHO).json()["company"]["conversion"]
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize(("code", "status", "error"), [
+    ("46.39", 400, "invalid_naf"), ("", 400, "invalid_naf"), ("46.39Y<script>", 400, "invalid_naf"),
+    ("46.39B", 404, "naf_not_found"),        # a code of the old version has nothing to convert
+    ("99.99Y", 404, "naf_not_found"),
+])
+def test_what_is_not_a_naf_2025_code_is_refused(code, status, error):
+    client, _, _ = build()
+    response = client.get("/api/naf-2025", params={"code": code})
+    assert (response.status_code, error_code(response)) == (status, error)
+    assert "script" not in response.json()["error"]["message"]
+
+
+@pytest.mark.integration
+def test_a_typed_naf_2025_code_is_converted_for_the_analysis():
+    client, fetch, _ = build()
+    answer = answer_after(client, start(client, data=REAL_PDF, **{"X-Echo-Naf": "46.39Y"}))
+    assert USER_NAF_LINE.format(code="46.39Y") in answer
+    assert CONVERTED_NAF_LINE.format(code="46.39Y", naf_class="46.39", edition="octobre 2026") in answer
+    assert fetch.calls == []
+
+
+@pytest.mark.integration
+def test_the_activity_picked_on_the_screen_goes_to_the_report_with_the_code_that_was_read():
+    client, fetch, _ = build(answers={LA_POSTE_SIREN: la_poste_fields(activite_principale="47.24Y")})
+    answer = answer_after(client, start(client, data=REAL_PDF, **{"X-Echo-Siren": LA_POSTE_SIREN, "X-Echo-Naf": "47.24Y>47.81Z"}))
+    assert PICKED_NAF_LINE.format(code="47.81Z", read_code="47.24Y", edition="octobre 2026") in answer
+    assert fetch.calls == []
+
+
+@pytest.mark.contract
+@pytest.mark.parametrize("naf", ["47.24Y>62.01Z", "46.39B>46.39A", "47.24Y>", "46.71Y"])
+def test_a_wrong_pick_or_a_code_that_does_not_exist_starts_nothing(naf):
+    client, fetch, factory = build()
+    response = start(client, data=REAL_PDF, **{"X-Echo-Naf": naf})
+    assert (response.status_code, error_code(response)) == (400, "invalid_naf")
+    assert fetch.calls == [] and factory.calls == 0
+
+
+@pytest.mark.integration
+def test_the_siren_of_a_real_document_works_after_the_switch():
+    client, fetch, _ = build(answers={LA_POSTE_SIREN: la_poste_fields(activite_principale="53.10Y")})
+    answer = answer_after(client, start(client, data=REAL_PDF))
+    assert fetch.calls == [LA_POSTE_SIREN]
+    assert CONVERTED_NAF_LINE.format(code="53.10Y", naf_class="53.10", edition="octobre 2026") in answer
 
 
 # --- POST /api/analysis with a SIREN or a NAF code ----------------------------------------------------

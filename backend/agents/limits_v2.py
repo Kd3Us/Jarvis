@@ -24,7 +24,9 @@ from agents.limits import (
     INCONSISTENCY_PREFIX,
     INDICATORS_UNIT_LINE,
     MISSING_SECTIONS_LINE,
+    NAF_CHOSEN_LINE,
     NAF_LINE,
+    NO_ACTIVITY_LINE,
     NO_SYNTHESIS_LINE,
     NOT_CALLED_LINE,
     PARTIAL_AGENT_LINE,
@@ -40,6 +42,7 @@ from agents.limits import (
     fictitious_line,
     more_inconsistencies_line,
 )
+from agents.naf_choice import NAF_NOT_REV2_CODE
 
 INCOMPLETE_CODE = "incomplete"
 
@@ -58,6 +61,8 @@ _TEMPLATES: tuple[tuple[str, str], ...] = (
     (more_inconsistencies_line(1).replace("1", "{count}"), INCONSISTENCY_CODE),
     (more_inconsistencies_line(2).replace("2", "{count}"), INCONSISTENCY_CODE),
     (CHECK_WARNING_PREFIX + "{message}", INCONSISTENCY_CODE),
+    (NAF_CHOSEN_LINE, "naf_unofficial"),
+    (NO_ACTIVITY_LINE, NAF_NOT_REV2_CODE),
     (NAF_LINE, "naf_unofficial"),
     (SECTOR_CLASS_MISSING_LINE, SECTOR_CLASS_MISSING_CODE),
     (SECTOR_YEAR_LINE, "sector_year"),
