@@ -1,0 +1,30 @@
+/* BEN-02: the activity of the typed NAF code, and the close ones */
+
+.company__activity {
+  margin: 0.35rem 0 0;
+  font-weight: 600;
+}
+
+.close-activities {
+  margin-top: 0.35rem;
+}
+
+.close-activities > summary {
+  padding: 0.25rem 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.close-activities ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding-left: 1.1rem;
+}
+
+.close-activities__reason {
+  display: block;
+  color: var(--muted);
+  font-size: 0.94em;
+}

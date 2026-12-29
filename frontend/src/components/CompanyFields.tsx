@@ -9,6 +9,7 @@ import { naf2025Code, shownNaf } from '../naf2025.ts'
 import { Naf2025 } from './Naf2025'
 import { nafToPrefill, normalizeCompanyId, type CompanyProfile } from '../company'
 import { useT } from '../i18n/useT'
+import { NafActivity } from './NafActivity'
 
 interface Props {
   siren: string
@@ -116,6 +117,7 @@ export function CompanyFields({ siren, naf: kept, disabled, onSiren, onNaf }: Pr
         <label htmlFor={`${id}-naf`}>{t.company.nafLabel}</label>
         <input id={`${id}-naf`} ref={nafField} type="text" autoComplete="off" spellCheck={false} placeholder="00.00A"
           value={naf} disabled={disabled} onChange={(event) => onNaf(event.target.value)} />
+        <NafActivity naf={naf} />
       </div>
       <Naf2025 naf={kept} read={profile?.conversion ?? null} disabled={disabled} onNaf={onNaf} />
     </fieldset>

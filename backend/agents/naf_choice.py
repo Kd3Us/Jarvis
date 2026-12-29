@@ -41,6 +41,7 @@ from services.company_lookup import (
     normalize_identifier,
     siren_of,
 )
+from services.naf_neighbours import UnknownNafCode, close_codes, naf_label
 
 ORIGIN_USER = "saisi"
 ORIGIN_SIRENE = "sirene"
@@ -143,6 +144,14 @@ def validate_naf_code(raw: Any) -> str:
     if not _NAF_CODE.fullmatch(code):
         raise InvalidNafCode
     return code
+
+
+def describe_naf(raw: Any) -> dict[str, Any]:
+    """BEN-02, ``GET /api/naf``: the label of a typed code, the class that the Benchmark compares, and the closest
+    activities. Raises InvalidNafCode or UnknownNafCode."""
+    code = validate_naf_code(raw)
+    return {"code": code, "label": naf_label(code), "compared_class": code[:5],
+            "close": [activity.to_json() for activity in close_codes(code)]}
 
 
 def _limit(code: str, text: str) -> dict[str, str]:
@@ -306,8 +315,10 @@ __all__ = [
     "USER_NAF_LINE",
     "InvalidNafCode",
     "NafChoice",
+    "UnknownNafCode",
     "choose_naf",
     "current_naf_choice",
+    "describe_naf",
     "given_naf_code",
     "naf_available",
     "naf_notice",

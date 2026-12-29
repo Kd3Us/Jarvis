@@ -247,6 +247,10 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   instead. A new code (NAF 2025, given by the directory from January 2027) is converted with the table of the Insee, and the
   user picks his activity when it leads to several ([D63](docs/decisions/D63-naf-2025.md)). For example,
   the demo company, Sorvenac Distribution SAS (fictitious, DAT-11), is typed `46.39B` (class 4639).
+- Under « Code NAF » the screen shows what the code means and the closest activities, each one with its reason
+  (BEN-02, [D56](docs/decisions/D56-close-activities.md)): same class, same group, or same division with a word in
+  common. The comparison stays on the class of the code. When the source has nothing for this class, « Limites » proposes
+  up to three codes of other classes to try.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
   one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA

@@ -213,6 +213,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
 | GET | `/api/privacy` | | `200 {"retention_hours", "text_provider", "voice_provider"}` (QUA-05) | |
 | POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
+| GET | `/api/naf` | `?code=46.39B` | `200` label and close activities (BEN-02), see « Activity » below | `400 invalid_naf`, `404 naf_not_found` |
 
 Errors any route can return:
 
@@ -275,6 +276,28 @@ Errors any route can return:
 - The report exists only once the `exporter_rapport` action is approved, whatever
   the client does. A loaded saved analysis always has its actions back « en attente »
   (`agents/saved_analysis.py`): a human must approve again.
+
+## Activity (`GET /api/naf?code=46.39B`, BEN-02)
+
+What a NAF rév. 2 code means, and the closest activities, from the nomenclature of the INSEE kept in
+[data/sector/naf_rev2.json](../data/sector/README.md): nothing is called. Implemented in
+[naf_neighbours.py](../backend/services/naf_neighbours.py), tested in `jarvis_tests/test_naf_neighbours.py`.
+
+```json
+{"code": "46.39B", "label": "Commerce de gros (commerce interentreprises) alimentaire non spécialisé",
+ "compared_class": "46.39",
+ "close": [
+   {"code": "46.39A", "label": "Commerce de gros (commerce interentreprises) de produits surgelés", "level": "class",
+    "reason": "Même classe 46.39 : Commerce de gros non spécialisé de denrées, boissons et tabac."},
+   {"code": "46.38B", "label": "Commerce de gros (commerce interentreprises) alimentaire spécialisé divers", "level": "group",
+    "reason": "Même groupe 46.3 : Commerce de gros de produits alimentaires, de boissons et de tabac. Mot commun : alimentaire."}
+ ]}
+```
+
+- `close`: five at most (two shown here), the closest first, empty when nothing is close. `level`: `class`, `group` or
+  `division`.
+- `compared_class`: what the Benchmark compares, as a whole: the codes of `level` `class` are part of it.
+- Labels and reasons are French texts. Errors: `400 invalid_naf` (format), `404 naf_not_found` (no such code in the NAF rév. 2).
 
 ## Company (`POST /api/company`, BEN-01)
 

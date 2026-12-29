@@ -63,7 +63,12 @@ from agents.chat import (
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
-from agents.naf_choice import InvalidNafCode, validate_naf_code
+from agents.naf_choice import (
+    InvalidNafCode,
+    UnknownNafCode,
+    describe_naf,
+    validate_naf_code,
+)
 from agents.orchestrator import AnalysisResult
 from agents.project_file import (
     MAX_PROJECT_BYTES,
@@ -639,6 +644,16 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                 raise ApiError(404, "company_not_found", exc.message) from None
             raise ApiError(503, "company_lookup_unavailable", exc.message) from None
         return {"company": profile.to_json()}
+
+    @app.get("/api/naf")
+    def naf(code: str) -> dict[str, Any]:
+        """BEN-02: the label of a NAF code and the closest activities, from the nomenclature only: nothing is called."""
+        try:
+            return describe_naf(code)
+        except InvalidNafCode as exc:
+            raise ApiError(400, "invalid_naf", str(exc)) from None
+        except UnknownNafCode as exc:
+            raise ApiError(404, "naf_not_found", str(exc)) from None
 
     @app.post("/api/analysis/example")
     def example(contract: Contract = "1") -> dict[str, Any]:
