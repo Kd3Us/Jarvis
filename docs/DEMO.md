@@ -45,8 +45,9 @@ The day before:
 - [ ] The chat question of the script is the first suggestion of the panel: « Mes ventes
       augmentent de 20 %, mais ma marge va mal : pourquoi ? » (nothing to paste). The suggestions
       come from the findings (UX-07): this one needs the sales in « Ce qui va bien » and the margins
-      in « Ce qui va mal ». The prompt asks for it and the code adds a forgotten indicator (D36), but it
-      does not correct a side chosen by the model: check it on the backup analysis.
+      in « Ce qui va mal ». The prompt asks for it, and the code adds a forgotten indicator (D36) and corrects a
+      wrong side ([D72](decisions/D72-side-from-the-code.md)), but not in a backup analysis saved before this
+      rule: check it there.
 - [ ] Browser zoom set for the projector. Notifications off.
 
 ## 2. Script

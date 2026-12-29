@@ -480,6 +480,8 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   Synthèse records « action » findings; six indicators (growth, gross, operating and net margin, current
   ratio, receivables in days) and the comparable margins get a finding written by the code when the
   model left them out; a margin under the median of the sector is « mauvais », « bon » from the median up.
+  A Bilan finding with the wrong type, or that writes « hausse de 5 points » for a fall of 5 points, is
+  replaced by the one of the code (DAT-14, [D72](decisions/D72-side-from-the-code.md)).
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 
@@ -986,7 +988,7 @@ changes.
 | `agent` | text | the agent that recorded it, set by the code (as in v1) |
 | `kind` | `good`, `bad`, `action` | |
 | `origin` | `extracted`, `computed`, `ai` | see below |
-| `text` | non-blank text | written by an agent, or by the code for a required indicator the agent left out (INT-01); never cut |
+| `text` | non-blank text | written by an agent, or by the code for a required indicator the agent left out (INT-01) or a finding that contradicts its figures (DAT-14); never cut |
 | `indicator_id` | id or `null` | see « Indicator ids » |
 | `value` | `{"number", "unit"}` or `null` | |
 | `formula_latex` | raw LaTeX or `null` | no `$` delimiters: the screen adds them |
@@ -1000,8 +1002,8 @@ changes.
 ### What `origin` means
 
 **`origin` qualifies `value` and its `inputs`, not the wording of `text`.** The sentence is written by
-a model, or by the code for a required indicator the model left out (INT-01); `origin` says where the
-structured number comes from:
+a model, or by the code for a required indicator the model left out (INT-01) or a finding that contradicts
+its figures (DAT-14); `origin` says where the structured number comes from:
 
 | | `extracted` | `computed` | `ai` |
 |---|---|---|---|

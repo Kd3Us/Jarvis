@@ -642,6 +642,9 @@ Details: DECISIONS.md, D36.
     `prompts/balance_sheet_indicators.md` (tested);
   - the side of a sector comparison is the one of the median: a finding on the other side is refused,
     and the model can send it again;
+  - `corrects_findings` (DAT-14): a finding of the Bilan on the wrong side (`DIRECTIONS`), or that writes « hausse de 5
+    points » for a fall of 5 points, is replaced by the sentence of the code, without another call to the model
+    (`test_side_from_the_code.py`). Off in `model_benchmark`, which counts the wrong sides;
   - `action_agents`: only the Synthèse is offered the type « action ». This one applies without a balance
     sheet too.
 
