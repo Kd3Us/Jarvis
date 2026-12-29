@@ -15,6 +15,11 @@ import { joinDraft } from '../voice/recording'
 import { useDictation } from '../voice/useDictation'
 import { DictationStatus, MicButton } from './Dictation'
 import { useT } from '../i18n/useT'
+import { flushSync } from 'react-dom'
+import { askAboutImage } from '../image/askAboutImage'
+import type { AttachedImage } from '../image/prepareImage'
+import { useAttachedImage } from '../image/useAttachedImage'
+import { AttachedImageStatus, AttachImageButton } from './ImageQuestion'
 import type { ChatMessage, ChatState } from '../types'
 import { Answer } from './Answer'
 import { ReadButton, VoiceBar } from './ReadAloud'
@@ -98,6 +103,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   const [problem, setProblem] = useState<Problem | null>(null)
   const [quotaLeft, setQuotaLeft] = useState(0)
   const [signal, setSignal] = useState<Signal>(null)
+  const photo = useAttachedImage()
   const field = useRef<HTMLTextAreaElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const tab = useRef<HTMLButtonElement>(null)
@@ -191,8 +197,41 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   const canSend = !!state?.available && !disabled && !sending && quotaLeft <= 0 && question.length > 0 && !tooLong
     && dictation.phase === 'idle'
 
+  // REV-02: another image, or none: an error about the previous one is over. The wait after too many requests is not.
+  function imageChanged() {
+    setProblem((current) => (current?.code === 'rate_limited' ? current : null))
+    field.current?.focus()
+  }
+
+  // With an image attached, the question goes with it to a separate call, which does not know the analysis (D62)
+  async function sendAboutImage(image: AttachedImage) {
+    setSending(true)
+    setProblem(null)
+    onBusy(true)
+    let outcome: Signal = 'answer'
+    try {
+      const reply = await askAboutImage(question, image.dataUrl)
+      setState((current) => (current ? { ...current, messages: reply.messages } : current))
+      setDraft('')   // the image stays: the next question is about it too
+    } catch (error) {
+      outcome = 'error'
+      const next = problemOf(error)
+      setProblem(next)
+      if (next.code === 'rate_limited') setQuotaLeft(QUOTA_WAIT_SECONDS)
+    } finally {
+      flushSync(() => setSending(false))   // the field is enabled again at once
+      onBusy(false)
+      // Disabled, it had lost the keyboard: it gets it back, unless the user went elsewhere
+      const lost = document.activeElement === null || document.activeElement === document.body
+      if (!openNow.current) setSignal(outcome)
+      else if (lost) field.current?.focus()
+    }
+  }
+
   async function send() {
     if (!canSend) return
+    if (photo.preparing) return   // it would go without the image, to the analysis
+    if (photo.image) return sendAboutImage(photo.image)
     setSending(true)
     setProblem(null)
     setLive({ question, text: '', tools: [] })
@@ -234,6 +273,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
     setProblem(null)
     try {
       const reply = await resetChat()
+      photo.remove()
       setState((current) => (current ? { ...current, messages: reply.messages } : current))
       field.current?.focus()
     } catch (error) {
@@ -297,7 +337,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
             <span className="chat-panel__avatar" aria-hidden="true"><SparkIcon /></span>
             <div>
               <h2 id="chat-title" className="chat-panel__title">{t.chat.title}</h2>
-              <p className="chat-panel__sub">{t.chat.subtitle}</p>
+              <p className="chat-panel__sub">{photo.image ? t.image.subtitle : t.chat.subtitle}</p>
             </div>
           </div>
           <div className="chat-panel__actions">
@@ -419,16 +459,18 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
             }}>
               {/* 5. Field + send button in the same box */}
               <label htmlFor="chat-question" className="visually-hidden">{t.chat.fieldLabel}</label>
+              <AttachedImageStatus photo={photo} disabled={sending} onRemoved={imageChanged} />
               <div className="chat__box">
+                <AttachImageButton photo={photo} disabled={disabled || sending} onChosen={imageChanged} />
                 <textarea
                   id="chat-question"
                   ref={field}
                   className="chat__field"
                   rows={2}
-                  placeholder={t.chat.placeholder}
+                  placeholder={photo.image ? t.image.placeholder : t.chat.placeholder}
                   value={draft}
                   disabled={disabled || sending}
-                  aria-describedby="chat-help chat-count"
+                  aria-describedby={photo.image ? 'chat-image chat-help chat-count' : 'chat-help chat-count'}
                   aria-invalid={tooLong}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {

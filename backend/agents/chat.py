@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 
 CHAT_AGENT_NAME = "chat"
 CHAT_TOOL_NAMES: tuple[str, ...] = ("lire_document", "calculer", "rechercher_rag")
+IMAGE_SOURCE = "image"   # in the place of the tools: an answer read in an image (REV-02, agents/image_chat.py)
 MAX_QUESTION_CHARS = 1000
 CHAT_MAX_TURNS = 3
 MODEL_EXCHANGES = 3
@@ -311,12 +312,19 @@ class ChatMemory:
 
     def messages_for_model(self) -> list[dict]:
         with self._lock:
-            recent = list(self._exchanges)[-self._model_exchanges:] if self._model_exchanges else []
+            # REV-02: what was read in an image never reaches the model that discusses the analysis
+            about_analysis = [exchange for exchange in self._exchanges if IMAGE_SOURCE not in exchange[2]]
+            recent = about_analysis[-self._model_exchanges:] if self._model_exchanges else []
         messages: list[dict] = []
         for question, answer, _ in recent:
             messages.append({"role": "user", "content": question})
             messages.append({"role": "assistant", "content": _shorten(answer, HISTORY_ANSWER_CHARS)})
         return messages
+
+    def about_images(self) -> list[tuple[str, str]]:
+        """The questions about images and their answers, oldest first: only for the image model (REV-02)."""
+        with self._lock:
+            return [(question, answer) for question, answer, tools in self._exchanges if IMAGE_SOURCE in tools]
 
     def display(self) -> list[dict]:
         shown: list[dict] = []

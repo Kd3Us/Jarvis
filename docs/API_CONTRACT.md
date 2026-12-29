@@ -9,6 +9,7 @@
 > that return the analysis take `?contract=2` (the React screen does). v1 stays the default.
 > The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
 > « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
+> Its image is **superseded** by « Question about an image (REV-02) » (`/api/analysis/chat/image`), same format and limit.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
 Any change to a route, schema or event must update this file in the same PR.
@@ -209,6 +210,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/project/export` | | `200` attachment `projet_echo.json` (UX-05) | see « Project file » below |
 | POST | `/api/project/import` | project JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | see « Project file » below |
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
+| POST | `/api/analysis/chat/image` | `{"question": "...", "image": "data:image/jpeg;base64,..."}`, `Content-Type: application/json`, 4 MB max | `200 ChatReply` | see « Question about an image (REV-02) » |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/simulate` | `{"selling_price_pct": 3}`, `Content-Type: application/json`, 1 KB max | `200 SimulationResult` (UX-09) | see « Simulation » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
@@ -665,7 +667,7 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
 | Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag`. Nothing else is registered: no tool records a finding, approves, rejects or exports |
 | Model calls per question | 3 at most (then a fixed message) |
 | Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
-| Memory sent to the model | last 3 exchanges, each answer cut to 800 characters |
+| Memory sent to the model | last 3 exchanges about the analysis, among the 10 kept, each answer cut to 800 characters |
 | Answer | `max_tokens` of the `chat` role on Together (2 048 by default, `LLM_MAX_TOKENS_CHAT`), 1 024 on Groq; `temperature` 0.2 |
 | Provider retries | 2 per model call (own provider, `chat` role). The application never resends a question |
 
@@ -714,6 +716,43 @@ chat cannot read the PDF again. **A file that is refused changes nothing.**
   `amounts`…).
 - **The file proves nothing**: it is not signed. Someone who changes a sentence or a result in it changes the report. Only
   the amounts used by a calculation are compared with the balance sheet.
+
+---
+
+# Question about an image (REV-02)
+
+`POST /api/analysis/chat/image`, implemented in `backend/agents/image_chat.py` and `backend/api.py`, tested in
+`jarvis_tests/test_image_chat.py` and `jarvis_tests/test_api_image.py`. Decision:
+[D62](decisions/D62-image-questions.md). The answer joins the conversation of `GET /api/analysis/chat`, but **a separate
+call gives it, which does not know the analysis**, and the model of the chat never receives it.
+
+Request (`application/json`):
+
+```json
+{"question": "Quel est le total ?", "image": "data:image/jpeg;base64,/9j/4AAQ…"}
+```
+
+- `question`: as for the chat, 1 to 1 000 characters.
+- `image`: required **for every question, the next ones about the same image too**: the API keeps nothing of it. A data URL
+  of a JPEG or a PNG, 4 MB at most once encoded. The screen makes it smaller before (2,048 pixels at most, JPEG). An address
+  (`https://…`) is refused.
+
+Response `200`: `answer`, `messages`, `llm_calls` (1) and `total_tokens`, as for the chat. `tools` is `["image"]`: this is how
+the screen and the code recognize what was read in an image. The text ends with a reminder added by the code.
+
+Errors: those of the chat, and:
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_image` | Not a data URL, neither JPEG nor PNG, or bytes that are not those of its type |
+| 413 | `payload_too_large` | Image over 4 MB once encoded |
+| 502 | `image_refused` | The provider did not accept the image (its 400, 413, 415 or 422) |
+
+- The model receives its instructions (`backend/prompts/image.md`), the last 3 questions about images with their answers cut
+  to 800 characters, « [image envoyée précédemment] » in the place of their image, then the question and the image. No tool.
+- `max_tokens` of the `image` role (`LLM_MAX_TOKENS_IMAGE`: 2 048 on Together, 1 024 on Groq), `temperature` 0, one call,
+  2 retries of the provider, no fallback model.
+- The logs hold sizes and tokens only. No streaming.
 
 ---
 

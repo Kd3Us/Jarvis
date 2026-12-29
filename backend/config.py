@@ -71,7 +71,7 @@ DEFAULT_MODELS: dict[str, dict[str, str]] = {
     PROVIDER_GROQ: {
         ROLE_AGENTS: GROQ_DEFAULT_MODEL,
         ROLE_RESEARCH: GROQ_DEFAULT_MODEL,
-        ROLE_IMAGE: "",
+        ROLE_IMAGE: GROQ_DEFAULT_MODEL,   # reads images (REV-02)
         ROLE_FALLBACK: "",       # no fallback on Groq
         ROLE_SPEECH: "",
         ROLE_DICTATION: "",
@@ -191,11 +191,13 @@ def _float_env(name: str, default: float) -> float:
 
 
 def max_tokens_for(role: str, provider_name: str | None = None) -> int:
-    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider."""
-    if role not in MAX_TOKENS_ROLES:
+    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider.
+
+    A question about an image (REV-02) has the default of the chat."""
+    if role not in (*MAX_TOKENS_ROLES, ROLE_IMAGE):
         raise ValueError(f"rôle sans max_tokens : {role!r}")
-    name = provider_name or provider()
-    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", DEFAULT_MAX_TOKENS[name][role])
+    default = DEFAULT_MAX_TOKENS[provider_name or provider()][ROLE_CHAT if role == ROLE_IMAGE else role]
+    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", default)
 
 
 def request_token_limit() -> int:
