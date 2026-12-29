@@ -42,8 +42,10 @@ version (sending, resizing, answer of the model), and **the figures of the balan
 - **Tests (written first)**: `test_image_chat.py`, `test_api_image.py`, `image-size.test.ts`, `image-question.test.tsx`. In a real
   browser, with a fake model: a photo of 12 megapixels stored on its side, with a GPS position, arrives upright, 1536 × 2048, without it.
 - **Limits**:
-  - **No real model has answered yet.** To try: the total of a real receipt, its small print, a photo over 5 MB, a second question about
+  - **No result with a real model is recorded.** To write down: the total of a real receipt, its small print, a photo over 5 MB, a second question about
     the same image. How a provider refuses an image is not known either: we wait for a 400, 413, 415 or 422.
+  - **A first try is not checked yet.** On 2026-12-29 the project lead asked about the photo of a receipt: the chat answered, but one price
+    does not fit the subtotal. Nothing says yet whether the photo, its size once reduced or the model is at fault.
   - The answer can be wrong, and the user is the only check. An order written in an image can change the words of this answer,
     and of the next ones about images, nothing else.
   - The chat about the analysis does not know what was said about an image: a question that mixes the two gets no good answer.
