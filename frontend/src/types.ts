@@ -185,4 +185,18 @@ export interface View {
   progress: { agent: string; call_number: number; tools?: string[] }[]
   // v2 or v1 from the API (api.ts); v2 from the development fixture (dev/fixture.ts)
   result: AnyResult | null
+  // QUA-05: when the server deletes everything (ISO 8601, UTC); null or absent: nothing to delete
+  expires_at?: string | null
+}
+
+// GET /api/privacy (QUA-05): what the notice of the upload screen needs
+export interface Service {
+  name: string
+  policy_url: string
+}
+
+export interface PrivacyFacts {
+  retention_hours: number
+  text_provider: Service | null
+  voice_provider: Service
 }

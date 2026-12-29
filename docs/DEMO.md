@@ -138,8 +138,9 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   (if the tables were not read, in the formulas of the Bilan findings); nothing found, no comparison,
   and « Limites » says so
   ([DECISIONS.md D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)).
-- **« Où partent les données du bilan ? »** The PDF is never written to disk. Its extracted
-  text stays in the API memory until the next analysis (for the chat), and it is sent to
+- **« Où partent les données du bilan ? »** The PDF is never written to disk. It stays with
+  its text in the API memory until the next analysis, 24 hours at most
+  ([PRIVACY.md](PRIVACY.md), with what the providers keep), and it is sent to
   Together (and, for a passthrough model, to the host of that model) for the analysis, then
   each time the chat rereads it. The demo data is fictitious. See
   [DECISIONS.md D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits).

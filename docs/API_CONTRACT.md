@@ -210,6 +210,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | GET | `/api/analysis/chat` | | `200 ChatState` | |
 | POST | `/api/analysis/chat` | `{"question": "..."}`, `Content-Type: application/json`, 8 KB max | `200 ChatReply` | see « Chat » below |
 | POST | `/api/analysis/chat/reset` | | `200 {"messages": []}` | `409 chat_busy` |
+| GET | `/api/privacy` | | `200 {"retention_hours", "text_provider", "voice_provider"}` (QUA-05) | |
 | POST | `/api/company` | `{"id": "<SIREN or SIRET>"}`, `Content-Type: application/json`, 1 KB max | `200 {"company": CompanyProfile}` (BEN-01) | `400 invalid_identifier`, `404 company_not_found`, `503 company_lookup_unavailable` |
 
 Errors any route can return:
@@ -249,6 +250,12 @@ Errors any route can return:
 - The text extracted from the last uploaded PDF stays in the API memory (never on disk)
   until the next analysis, a loaded analysis or the API stops, so the chat can read it
   again. A saved analysis or the example has no document text.
+- **Retention (QUA-05, [D46](decisions/D46-retention.md))**: 24 hours at most after a PDF or a saved analysis arrived
+  (`ECHO_RETENTION_HOURS`, shorter only), the text, the analysis, the decisions and the chat are deleted. The state is
+  then the empty one: `GET /api/analysis` gives `"status": "vide"`, the chat answers `409 no_analysis`, the report
+  `403 approval_required`. A question does not extend the delay; an analysis or a question in progress ends first.
+- `GET /api/privacy` (QUA-05): what the notice of the upload screen needs. `text_provider` and `voice_provider` are
+  `{"name": "Together AI", "policy_url": "https://…"}`; `text_provider` is `null` when `LLM_PROVIDER` is unknown.
 - The React screen offers « Charger une analyse » (`POST /api/analysis/saved`) and
   « Enregistrer l'analyse » (`GET /api/analysis/saved-file`); it has no button for
   `POST /api/analysis/example` any more (the Streamlit screen still has its own example button).
@@ -324,9 +331,12 @@ attempt, cache 24 h in memory (« not found » cached, failures never). No model
   "progress": [{"agent": "extraction", "call_number": 1, "tools": []},
                {"agent": "orchestrateur", "call_number": 2, "tools": ["agent_bilan"]},
                {"agent": "bilan", "call_number": 3}],
-  "result": null
+  "result": null,
+  "expires_at": "2026-12-29T10:15:00+00:00"
 }
 ```
+
+`expires_at` (QUA-05): when everything is deleted, ISO 8601 in UTC; `null` when there is nothing to delete.
 
 `progress` lists the model calls as they happen (agent recognised by its system
 prompt, `non identifié` otherwise). Since INT-01 the first entry is `extraction`, the reading of the

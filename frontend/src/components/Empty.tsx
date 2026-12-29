@@ -2,6 +2,7 @@ import { useT } from '../i18n/useT'
 import { signLabel } from '../labels'
 import { CompanyFields } from './CompanyFields'
 import { DropZone } from './DropZone'
+import { PrivacyNote } from './Privacy'
 import { Sign } from './Sign'
 
 const LEGEND = ['mauvais', 'bon', 'action'] as const
@@ -76,6 +77,8 @@ export function Empty({ file, busy, onFile, onRefuse, onLaunch, siren, naf, onSi
         </div>
         <DropZone variant="large" file={file} disabled={busy} onFile={onFile} onRefuse={onRefuse} />
         <CompanyFields siren={siren} naf={naf} disabled={busy} onSiren={onSiren} onNaf={onNaf} />
+        {/* QUA-05: just before the button that sends the document */}
+        <PrivacyNote />
         <button type="button" className="sheet__launch" disabled={!file || busy} onClick={onLaunch}>
           {t.common.launch}
           <ArrowIcon />
