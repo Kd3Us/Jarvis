@@ -26,6 +26,9 @@ BEN-04 (D33): ``comparable_only`` (only the real Benchmark agent sets it, as ``l
 the default tool still returns the four indicators. A class absent from the source adds
 ``classe_naf_absente`` to the failure. With a normalized balance sheet in the analysis, the result
 adds ``comparaisons``, the lines computed by the code (``agents.sector_comparison``).
+
+BEN-07 (D73), with ``comparable_only``: the gross margin stays for the companies that resell goods only (``sells_goods``), and an
+unusual median of the exercice kept (``unusual_medians``) adds ``EARLIER_MEDIANS_KEY``: those of the years before, for the code alone.
 """
 
 from __future__ import annotations
@@ -34,8 +37,9 @@ import logging
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 from externals_api.base_api import ExternalApiError
@@ -71,7 +75,8 @@ DEFINITIONS = "marges en % du CA, délais en jours ; définitions INPI à vérif
 # BEN-04: definitions of the INPI read in its documentation (D33)
 COMPARABLE_DEFINITIONS = ("marges en % du CA ; délais clients et fournisseurs non comparés "
                           "(INPI : bases TTC et 360 jours)")
-COMPARABLE_INDICATORS = ("marge_brute_pct", "marge_nette_pct")
+GROSS_MARGIN, NET_MARGIN = "marge_brute_pct", "marge_nette_pct"
+COMPARABLE_INDICATORS = (GROSS_MARGIN, NET_MARGIN)
 UNAVAILABLE_INSTRUCTION = (
     "Source sectorielle indisponible : n'enregistre aucune comparaison et dis-le dans ton résumé."
 )
@@ -84,6 +89,15 @@ NO_ACTIVITY_INSTRUCTION = (
 # BEN-03: freshness of the data and origin of the rows
 MAX_DATA_AGE_YEARS = 2          # data of year N are expected until 31/12 of N+2
 MIN_COHORT_SHARE = 0.5          # of the largest cohort of the same band in the class
+# BEN-07: what makes the median of an exercice unusual
+MIN_YEARS_BEFORE = 3
+MIN_UNUSUAL_GAP = 0.5           # point
+EARLIER_MEDIANS_KEY = "medianes_precedentes"   # taken off by agents.agent before the model reads the result
+# BEN-07: the companies that buy and resell goods, the only ones whose gross margin looks the same in the source and in Echo (D73).
+# In these divisions, some are paid for a service: repair of cars, agents and tobacconists on commission
+_TRADE_DIVISIONS = ("45", "46", "47")
+_TRADE_SERVICES = ("452", "461", "4726")
+GROSS_MARGIN_NOT_COMPARED = " ; marge brute non comparée pour cette activité (l'INPI la mesure autrement)"
 ORIGIN_SOURCE = "source"
 ORIGIN_LOCAL_COPY = "copie_locale"
 
@@ -111,6 +125,11 @@ def naf_class(code_naf: str) -> str:
     if not isinstance(code_naf, str) or not _NAF_CODE.fullmatch(code_naf):
         raise ValueError("code NAF invalide : format attendu 00.00A (exemple de format seulement : 10.51A)")
     return code_naf[:2] + code_naf[3:5]
+
+
+def sells_goods(naf: str) -> bool:
+    """Whether the companies of this class (``"4639"``) mostly resell goods: their gross margin can be compared (BEN-07)."""
+    return naf.startswith(_TRADE_DIVISIONS) and not naf.startswith(_TRADE_SERVICES)
 
 
 # --- rows of the API (untrusted) -----------------------------------------------------------------
@@ -207,6 +226,39 @@ def _choose(rows: list[dict], revenue: float | None) -> tuple[dict, str] | None:
     latest = max(row["exercice"] for row in rows)
     best = max((row for row in rows if row["exercice"] == latest), key=lambda row: row["cohort"])
     return best, f"{_band_text(best['band'])}, {MOST_REPRESENTED_NOTE}"
+
+
+def unusual_medians(rows: list[dict], kept: dict, names: Iterable[str] = COMPARABLE_INDICATORS) -> dict[str, dict]:
+    """BEN-07: the margins whose median is unusual in the exercice of the row ``kept``: ``{name: {"de", "a", "basse", "haute"}}``, first
+    and last year before, rows of the lowest and of the highest median of these years.
+
+    Unusual: at least MIN_UNUSUAL_GAP away from the medians of the years before, and further from them than they are from one another. The
+    years before are those just before, without a gap, for the same band of revenue: MIN_YEARS_BEFORE at least, else nothing says what is
+    usual."""
+    by_year = {int(row["exercice"]): row for row in rows if row["band"] == kept["band"]}
+    last, found = int(kept["exercice"]) - 1, {}
+    for name in names:
+        median, before, year = kept["indicators"][name]["q50"], [], last
+        while year in by_year and (earlier := by_year[year]["indicators"][name]["q50"]) is not None:
+            before.append((earlier, by_year[year]))
+            year -= 1
+        if median is None or len(before) < MIN_YEARS_BEFORE:
+            continue
+        (low, low_row), (high, high_row) = min(before, key=itemgetter(0)), max(before, key=itemgetter(0))
+        gap = round(max(median - high, low - median), 2)
+        if gap >= MIN_UNUSUAL_GAP and gap > round(high - low, 2):
+            found[name] = {"de": year + 1, "a": last, "basse": low_row, "haute": high_row}
+    return found
+
+
+def _source(naf: str, row: dict, band: str) -> str:
+    return f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, {band}, {row['cohort']} entreprises"
+
+
+def _median_reading(naf: str, name: str, row: dict, retrieved_at: str) -> dict:
+    """The median of one margin in another exercice, in the form of a result of the tool: ``agents.evidence`` reads it the same way."""
+    return {"disponible": True, "source": _source(naf, row, _band_text(row["band"])), "retrieved_at": retrieved_at,
+            "indicateurs": {name: {"q50": row["indicators"][name]["q50"]}}}
 
 
 def _unavailable(code: str, reason: str, absent_class: str | None = None) -> dict:
@@ -306,16 +358,17 @@ def make_lire_reference_secteur_tool(
         row, band = chosen
         if origin == ORIGIN_LOCAL_COPY:
             retrieved_at = row["retrieved_at"]
-        indicators = row["indicators"]
+        indicators, definitions = row["indicators"], DEFINITIONS
         if comparable_only:
-            indicators = {name: indicators[name] for name in COMPARABLE_INDICATORS}
+            compared = [name for name in COMPARABLE_INDICATORS if name != GROSS_MARGIN or sells_goods(naf)]
+            indicators = {name: indicators[name] for name in compared}
+            definitions = COMPARABLE_DEFINITIONS + ("" if GROSS_MARGIN in compared else GROSS_MARGIN_NOT_COMPARED)
         result = {
             "disponible": True,
-            "source": (f"{SOURCE_NAME}, classe NAF {naf}, exercice {row['exercice']}, "
-                       f"{band}, {row['cohort']} entreprises"),
+            "source": _source(naf, row, band),
             "code_naf_propose": code_naf,
             "mention_code": _mention(),
-            "definitions": COMPARABLE_DEFINITIONS if comparable_only else DEFINITIONS,
+            "definitions": definitions,
             "indicateurs": indicators,
             "data_year": row["exercice"],
             "retrieved_at": retrieved_at,
@@ -325,6 +378,11 @@ def make_lire_reference_secteur_tool(
         comparisons = _comparisons(result)
         if comparisons is not None:
             result["comparaisons"] = comparisons
+        unusual = unusual_medians(rows, row, indicators) if comparable_only else {}
+        if unusual:
+            result[EARLIER_MEDIANS_KEY] = {
+                name: {**found, **{end: _median_reading(naf, name, found[end], retrieved_at) for end in ("basse", "haute")}}
+                for name, found in unusual.items()}
         return result
 
     return Tool(

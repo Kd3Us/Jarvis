@@ -95,7 +95,8 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   (non vérifié auprès de Sirene) », and « Limites » says « Code NAF 46.39B saisi par
   l'utilisateur : non vérifié auprès du répertoire Sirene. ». Expected comparison, both in « Ce qui va
   mal »: gross margin 20,00 % against a median of 20,44 % (between the first quartile and the median); net
-  margin 0,44 % against 3,13 % (under the first quartile). Without a typed code, the agent proposes a code
+  margin 0,44 % against 3,13 % (under the first quartile), with a reserve that starts with the year: 2021 is unusual, the
+  median was between 1,21 and 1,54 % from 2017 to 2020 (D73). Without a typed code, the agent proposes a code
   from the activity of the balance sheet (46.39B expected, not guaranteed). Each finding names its `indicateur_secteur` (gross or net
   margin: the delays are not compared, D33) and its text ends with « Réserve : … », added by the
   code. Without network, the local copy of real data answers for class 4639: same source, followed by

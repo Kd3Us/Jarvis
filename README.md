@@ -286,6 +286,8 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   (BEN-02, [D56](docs/decisions/D56-close-activities.md)): same class, same group, or same division with a word in
   common. The comparison stays on the class of the code. When the source has nothing for this class, « Limites » proposes
   up to three codes of other classes to try.
+- Two cautions are written by the code ([D73](docs/decisions/D73-sector-cautions.md)). The reserve of a finding says when the median of
+  the year is unusual, with those of the years before. The gross margin is compared for the companies that resell goods only.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
   one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA

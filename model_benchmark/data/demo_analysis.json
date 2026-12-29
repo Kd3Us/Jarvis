@@ -118,7 +118,7 @@
     },
     {
       "type": "mauvais",
-      "texte": "La marge nette est sous la médiane du secteur. Réserve : le dénominateur du ratio sectoriel n'est pas publié par l'INPI (chiffre d'affaires supposé) ; formule sectorielle déduite de celle du jeu INPI par entreprise.",
+      "texte": "La marge nette est sous la médiane du secteur. Réserve : données de 2021, année inhabituelle (de 2017 à 2020, la médiane du secteur était entre 1,21 et 1,54 %) ; le dénominateur du ratio sectoriel n'est pas publié par l'INPI (chiffre d'affaires supposé) ; formule sectorielle déduite de celle du jeu INPI par entreprise.",
       "source": "Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice 2021, CA 2M-10M, 162 entreprises ; code NAF saisi par l'utilisateur (non vérifié auprès de Sirene) — données de l'exercice 2021, copie locale du 27/12/2026 (source data.economie.gouv.fr indisponible)",
       "chiffre": "0,44 % contre une médiane de 3,13 % (exercice 2021), écart -2,69 points, sous le 1er quartile",
       "formule": "",
@@ -1619,9 +1619,52 @@
             "page": 2,
             "label": "Chiffre d'affaires net",
             "fictitious": false
+          },
+          {
+            "type": "external",
+            "provider": "data.economie.gouv.fr",
+            "dataset": "ratios_inpi_bce_sectors",
+            "locator": "classe NAF 4639, exercice 2019, CA 2M-10M, 220 entreprises, champ part_ca_resultat_net_q50",
+            "data_date": "2019",
+            "retrieved_at": "2026-12-27",
+            "fictitious": false
+          },
+          {
+            "type": "external",
+            "provider": "data.economie.gouv.fr",
+            "dataset": "ratios_inpi_bce_sectors",
+            "locator": "classe NAF 4639, exercice 2017, CA 2M-10M, 253 entreprises, champ part_ca_resultat_net_q50",
+            "data_date": "2017",
+            "retrieved_at": "2026-12-27",
+            "fictitious": false
           }
         ],
-        "text_numbers": []
+        "text_numbers": [
+          {
+            "text": "1,21",
+            "start": 144,
+            "end": 148,
+            "value": 1.21,
+            "unit": "percent",
+            "status": "sourced",
+            "source_refs": [
+              3
+            ],
+            "reason": null
+          },
+          {
+            "text": "1,54 %",
+            "start": 152,
+            "end": 158,
+            "value": 1.54,
+            "unit": "percent",
+            "status": "sourced",
+            "source_refs": [
+              4
+            ],
+            "reason": null
+          }
+        ]
       },
       {
         "indicator_id": "",

@@ -574,7 +574,7 @@ class AgentTool(Tool):
             self._builder = sector_v2_findings_builder(self.state.sector_outputs, self._balance_sheet,
                                                        current_blocked(), by_median=self.rules is not None)
         elif sector:
-            self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder()
+            self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder(self.state.sector_outputs)
         elif indicator_mode:
             blocked = current_blocked()
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
@@ -773,13 +773,19 @@ class AgentTool(Tool):
         return self.spec.get(MIN_FINDINGS_KEY, DEFAULT_MIN_FINDINGS)
 
     def _sector_unavailable(self, marks: _Marks) -> bool:
-        """The sector source was read during this call and gave no ratio (``evidence.py``)."""
+        """The sector source was read during this call and gave no ratio (``evidence.py``), or none to compare (BEN-07)."""
         read = any(step.agent == self.spec["name"] and step.tool == SECTOR_TOOL_NAME and step.event == EVENT_OK
                    for step in self.state.trace[marks.trace:])
         if not read:
             return False
         new = self._register()[marks.evidence:]
-        return not any(source.get("type") == "external" for item in new for source in item.sources)
+        if not any(source.get("type") == "external" for item in new for source in item.sources):
+            return True
+        if self._sector_v2:
+            return not compare(self.state.sector_outputs.get(self.spec["name"]), self._balance_sheet, current_blocked())
+        # Without a balance sheet, only the agent knows whether the Bilan gave the net margin, the one that is left outside trade
+        reading = self.state.sector_readings.get(self.spec["name"])
+        return reading is not None and not reading.gross_margin
 
     def _has_action(self, tool_name: str) -> bool:
         return any(action.agent == self.spec["name"] and action.tool.name == tool_name

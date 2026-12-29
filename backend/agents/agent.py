@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from providers.base import LLMProvider, Usage
+from tools.sector_benchmark import EARLIER_MEDIANS_KEY
 
 from agents.calculator_tool import current_balance_sheet, current_blocked
 from agents.completion import AgentRun
@@ -201,7 +202,8 @@ def record_findings(state: RunState, agent_name: str, constats: list[dict], fict
 class _EvidenceTool(Tool):
     """A tool whose successful results feed the register of evidence of the agent (DAT-08).
 
-    Same name, schema and behaviour as ``inner``: the model sees no difference.
+    Same name, schema and behaviour as ``inner``: the model sees no difference, but the medians of the other years, which are kept
+    for the code (BEN-07).
     """
 
     def __init__(self, inner: Tool, register: list[Evidence],
@@ -227,6 +229,8 @@ class _EvidenceTool(Tool):
             if reading is not None:
                 self.readings[self.agent] = reading
             self._remember_sector(output, reading is not None)
+            if isinstance(output, dict) and EARLIER_MEDIANS_KEY in output:
+                return {name: value for name, value in output.items() if name != EARLIER_MEDIANS_KEY}
         return output
 
     def _remember_sector(self, output: Any, succeeded: bool) -> None:
