@@ -210,6 +210,7 @@ summarized arguments, attempt, error code.
 | A specialist cannot call another agent. | [orchestrator.py](../backend/agents/orchestrator.py) `validate_spec` | `test_agents_orchestrator.py` |
 | `calculer` accepts only numbers, `+ - * /` and parentheses, 200 characters at most. | [calculator_tool.py](../backend/agents/calculator_tool.py), [tools/calculator.py](../backend/tools/calculator.py) | `test_calculator.py`, `test_balance_sheet.py` |
 | Local API: Host limited to 127.0.0.1 / localhost, Origin limited to the local screen, `X-Echo: 1` header on every POST, one analysis at a time. | [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_api_security.py` |
+| A scan is refused at the upload, even when a program added a text to it: its figures could be wrong without anything showing it. A normal PDF with a logo, a background or a watermark passes ([D58](decisions/D58-scanned-documents.md)). | [tools/scanned_pdf.py](../backend/tools/scanned_pdf.py), [agents/documents.py](../backend/agents/documents.py) `load_document` | `test_scanned_text.py` |
 | No automatic restart of an analysis. Only the provider retries a call (Together: 3 retries then the fallback model; Groq SDK: 5 retries), never on 400, 401, 402, 403, 404. | [together_provider.py](../backend/providers/together_provider.py), [groq_provider.py](../backend/providers/groq_provider.py), [api_session.py](../backend/api_session.py) | `test_together_errors.py`, `test_cost_reduction.py` |
 | Read-only chat: its registry accepts only `lire_document`, `calculer` and `rechercher_rag`, refuses any tool with human validation, and the chat does not get the `RunState`. It can neither record a finding, nor validate, nor export. | [agents/chat.py](../backend/agents/chat.py) `build_chat_registry` | `test_chat.py`, `test_api_chat.py` |
 | Chat: analysis data outside the system prompt, one line per item, `<` and `>` escaped; PDF text never in the context; tool result cut at 2 500 characters with a notice; « Données fictives » line added after `rechercher_rag`; 3 model calls at most; one question at a time (`409 chat_busy`); question and answer absent from the logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
@@ -264,9 +265,9 @@ List to update with every fix.
   proposed by the model, not official; INPI definitions (with or without VAT) to check; no
   fallback if the source is unavailable (no comparison); unknown quotas of the public API;
   licence to confirm before the demo (Etalab Licence Ouverte expected).
-- **Screen analysis** ([D36](DECISIONS.md)): a scanned PDF is refused at upload (no text recognition); the sector is
-  compared for year N only; on the English screen the numbers computed by the code and the labels are in
-  English, but the sentences and the figures sent as text (Benchmark, internal data) stay in French;
+- **Screen analysis** ([D36](DECISIONS.md)): a scanned PDF is refused at upload, even when it holds a text
+  ([D58](decisions/D58-scanned-documents.md)); the sector is compared for year N only; on the English screen the
+  numbers computed by the code and the labels are in English, but the sentences and the figures sent as text (Benchmark, internal data) stay in French;
   Streamlit does not read the balance sheet.
 - **Revenue N** ([D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)):
   without a balance sheet, read only from the formulas written by the Bilan agent. If the growth formula

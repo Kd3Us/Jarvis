@@ -166,6 +166,7 @@ Notes:
   retried automatically. If the provider limit is reached, wait a moment and start
   it again yourself, or click « Charger une analyse » in the top bar to show a saved
   analysis (no model call).
+- A scan is refused, even when a program added a text to it (DAT-10, D58): upload the PDF exported by the accounting software.
 - The analysis starts by reading the amounts of the balance sheet in the tables of the PDF (INT-01, D36):
   the model says which line is which, the code reads the numbers and computes the indicators. If this
   reading fails, the analysis goes on from the text of the PDF and « Limites » say why.
