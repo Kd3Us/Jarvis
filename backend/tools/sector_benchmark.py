@@ -244,6 +244,22 @@ def _mention() -> str:
     return mention if choice.read_code is None else mention + CONVERTED_MENTION.format(code=choice.read_code)
 
 
+def _written(mention: str) -> str:
+    """The pattern of a mention, whatever its code."""
+    return re.escape(mention).replace(re.escape("{code}"), r"\d{2}\.\d{2}[A-Z]")
+
+
+_ANY_MENTION = re.compile("(?:{})(?:{})?".format("|".join(map(_written, (
+    NAF_MENTION, USER_NAF_MENTION, SIRENE_NAF_MENTION, PICKED_NAF_MENTION, CANDIDATE_NAF_MENTION))), _written(CONVERTED_MENTION)))
+
+
+def without_code_mention(source: str) -> str:
+    """``source`` as the other agents read it (UX-13): where the NAF code comes from is for the reader. The Synthèse had made an action
+    of « non vérifié auprès de Sirene »."""
+    found = _ANY_MENTION.search(source)
+    return source if found is None else source[: found.start()].rstrip(" ;,(«") + source[found.end():]
+
+
 def make_lire_reference_secteur_tool(
     fetch: Callable[[str], list[dict]] = fetch_sector_ratios,
     clock: Callable[[], float] = time.monotonic,

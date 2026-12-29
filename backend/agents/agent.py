@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,6 +10,7 @@ from typing import Any
 
 from providers.base import LLMProvider, Usage
 
+from agents.action_rules import allowed_actions, sector_figures
 from agents.calculator_tool import current_balance_sheet, current_blocked
 from agents.completion import AgentRun
 from agents.errors import ApprovalNotPendingError
@@ -87,8 +87,6 @@ class RunState:
     ``sector_outputs`` (BEN-04): agent name -> that successful result as returned (the comparison lines of
     the code are computed from it); ``sector_missing``: agent name -> NAF class absent from the ratios,
     when its last reading said so (cleared by a later successful reading).
-    ``told_365_days`` (UX-13): an action on 360 days was refused in this analysis, the next ones are recorded.
-    ``sent_back``: the findings of that call, recorded at the end of the run when the agent sends nothing else.
     """
 
     findings: list[Finding] = field(default_factory=list)
@@ -106,8 +104,6 @@ class RunState:
     sector_readings: dict[str, SectorReading] = field(default_factory=dict)
     sector_outputs: dict[str, dict] = field(default_factory=dict)
     sector_missing: dict[str, str] = field(default_factory=dict)
-    told_365_days: bool = False
-    sent_back: list[Finding] = field(default_factory=list)
 
 
 FICTITIOUS_REFUSAL = (
@@ -115,20 +111,6 @@ FICTITIOUS_REFUSAL = (
     "l'entreprise analysée. N'en tire aucune action ni conclusion ; renvoie seulement les "
     "constats fondés sur les données déposées."
 )
-
-
-# UX-13 (D69). 360 beside an operation is a number of days, unless something else is counted (« 12 × 360 € »). A mistake here costs
-# one call to the model, never an action
-_ON_360_DAYS = re.compile(
-    r"(?:[×÷/]|(?<!\*)\*|\bx|\btimes|\b(?:multipli|divis)\w*\s+par|\bbase(?: de)?)\s*360(?!\s*[\d€%]|[.,]\d)"
-    r"|(?<![\d.,])(?<!\d\s)360\s*(?:jours?\s*)?(?:×|\*(?!\*)|x\b)", re.IGNORECASE)
-YEAR_REFUSAL = ("action refusée : son calcul compte 360 jours par an, alors qu'Echo en compte 365. Renvoie les constats de cet appel, "
-                "sans cette formule ni les chiffres qu'elle donne : le calcul est dans le constat du Bilan.")
-
-
-def action_on_360_days(constats: list) -> bool:
-    return any(_ON_360_DAYS.search(f"{item.get('texte')} ; {item.get('formule')}") for item in constats
-               if isinstance(item, dict) and item.get("type") == ACTION_TYPE)
 
 
 def _french_texts(constats: list, agent_name: str) -> list:
@@ -157,7 +139,8 @@ def _default_builder(constats: list, agent_name: str) -> list[Finding]:
 
 
 def _finding_key(finding: Finding) -> tuple[str, str, str, str]:
-    return finding.agent, finding.type, finding.texte, finding.source
+    # An action is the same whatever its source: sent again, its source is often written otherwise (UX-13)
+    return finding.agent, finding.type, finding.texte, "" if finding.type == ACTION_TYPE else finding.source
 
 
 def _tool_description(schema: dict) -> str:
@@ -169,14 +152,24 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
                    schema: dict | None = None, builder: FindingsBuilder | None = None,
                    skip_known: bool = False) -> Tool:
     build = builder or _default_builder
+    known = skip_known
 
     def record(constats: list[dict]) -> dict:
+        nonlocal known
         # Build every finding first: one invalid finding records none (all or nothing)
         new = build(_french_texts(constats, agent_name), agent_name)
         if fictitious_data is False and any(
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
             raise ValueError(FICTITIOUS_REFUSAL)
+        # UX-13: an action that breaks a rule is left out, alone; the agent reads why and can send another one
+        sent = len(new)
+        new, refusal = allowed_actions(new, sector_figures(state.sector_outputs, state.findings, current_balance_sheet(),
+                                                           current_blocked()))
+        if refusal:
+            log.info("actions_left_out agent=%s count=%d", agent_name, sent - len(new))
+        if refusal and not new:
+            raise ValueError(refusal)
         # DAT-08: typed sources from the register only, before the v1 « DONNÉES FICTIVES » prefix
         attach_sources(new, state.evidence.setdefault(agent_name, []),
                        balance_sheet=current_balance_sheet(), code_action_source=builder is not None)
@@ -189,8 +182,8 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
         if reading is not None:
             for finding in new:
                 finding.source = with_sector_date(finding.source, reading)
-        if skip_known:
-            # QUA-02 retry: a finding already recorded (same agent, type, text, source) is not added twice
+        if known:
+            # QUA-02 retry, or an action to replace: a finding already recorded is not added twice
             seen = {_finding_key(f) for f in state.findings}
             kept = []
             for finding in new:
@@ -198,13 +191,9 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
                     seen.add(_finding_key(finding))
                     kept.append(finding)
             new = kept
-        # UX-13: said once. An agent that insists still gives its actions, and without a balance sheet the calculations are its own
-        if not state.told_365_days and current_balance_sheet() is not None and action_on_360_days(constats):
-            state.told_365_days, state.sent_back = True, new
-            raise ValueError(YEAR_REFUSAL)
-        state.sent_back = []
+        known = known or bool(refusal)
         state.findings.extend(new)
-        return {"enregistres": len(new)}
+        return {"enregistres": len(new), **({"refus": refusal} if refusal else {})}
 
     return Tool(
         name=FINDINGS_TOOL_NAME,
@@ -374,8 +363,6 @@ class Agent:
             _record_outcome(state, self.name, succeeded=False)
             raise
         finally:
-            state.findings.extend(state.sent_back)
-            state.sent_back = []
             _add_usage(state, self.name, result)
             # Identifiers and numbers only; the orchestrator's duration includes its specialists
             log.info("agent_done agent=%s duration_ms=%d llm_calls=%d",
