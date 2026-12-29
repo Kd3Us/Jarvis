@@ -8,6 +8,7 @@ import { Empty, EmptyHero } from './components/Empty'
 import { LanguageToggle } from './components/LanguageToggle'
 import { ExpiredNotice } from './components/Privacy'
 import { Results, ResultsAlerts, ResultsHero } from './components/Results'
+import { PageViewer } from './components/PageViewer'
 import { Running, RunningHero } from './components/Running'
 import { Toolbar } from './components/Toolbar'
 import { Validation } from './components/Validation'
@@ -341,7 +342,9 @@ export default function App() {
           {view === null && !problem && <p className="muted">{t.app.connecting}</p>}
           {view && running && <Running view={view} />}
           {view && !running && result && report && (
-            <Results report={report} result={result} tab={tab} onTab={setTab} />
+            <PageViewer available={view.document?.viewable === true}>
+              <Results report={report} result={result} tab={tab} onTab={setTab} />
+            </PageViewer>
           )}
           {welcome && (
             <Empty file={file} busy={locked} onFile={onFile} onRefuse={onRefuse} onLaunch={launch}

@@ -154,7 +154,9 @@ not conflict here.
   uploaded PDF, after the end of the analysis, so the chat can reread it with
   `lire_document` ([api_session.py](../backend/api_session.py)). It is replaced by the next
   analysis, cleared when a saved analysis or the example is loaded, and lost when the API
-  stops. The PDF bytes are still not kept. Nothing is written to disk.
+  stops. Nothing is written to disk.
+- **Amendment (UX-04, [D55](decisions/D55-cited-page.md))**: the PDF itself is kept with its text, for the
+  same time, so the screen can open the page a figure comes from.
 - **Consequence**: a refused file stops the analysis without a model call (code
   `DOCUMENT_REFUSE`). A saved analysis keeps the name, pages and size, never the text: the
   chat cannot reread the document of a reloaded analysis.

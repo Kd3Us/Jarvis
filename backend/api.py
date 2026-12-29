@@ -7,6 +7,7 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
 - Local only: unknown Host refused (DNS rebinding), any Origin other than the local
   frontend refused, every POST needs ``X-Echo: 1`` (forces a CORS preflight).
 - The PDF is read from the raw body into memory (multipart would spool it to disk).
+  ``POST /api/analysis/document`` (UX-04) gives it back, to open the page a figure comes from.
 - Human validation is enforced here: no report until the export is approved.
 - Text from the model, the PDF or a saved file goes out as plain JSON strings.
 - Chat about the finished analysis (``agents/chat.py``): read-only tools, one question at
@@ -36,6 +37,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import sys
 import time
 from collections.abc import AsyncIterator, Callable
@@ -94,6 +96,7 @@ from analysis_view import (
     trace_rows,
 )
 from api_session import (
+    STATUS_RUNNING,
     AnalysisFailed,
     AnalysisSession,
     Busy,
@@ -109,6 +112,7 @@ from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
 from providers.errors import ProviderError
 from services.balance_sheet_reader import read_balance_sheet
+from services.cited_page import open_at
 from services.company_lookup import (
     CompanyLookup,
     CompanyLookupError,
@@ -155,6 +159,8 @@ FILENAME_HEADER = "x-echo-filename"
 SIREN_HEADER = "x-echo-siren"
 NAF_HEADER = "x-echo-naf"
 MAX_SAVED_BYTES = 2 * 1024 * 1024
+MAX_SOURCE_BYTES = 4 * 1024
+MAX_LABEL_CHARS = 500
 MAX_CHAT_BYTES = 8 * 1024
 MAX_COMPANY_BYTES = 1024
 _MIB = 1024 * 1024
@@ -345,7 +351,7 @@ def view_json(session: AnalysisSession, contract: Contract = "1") -> dict[str, A
     return {
         "status": snap["status"],
         "elapsed_s": snap["elapsed_s"],
-        "document": {"name": snap["document_name"]} if snap["document_name"] else None,
+        "document": {"name": snap["document_name"], "viewable": snap["document_viewable"]} if snap["document_name"] else None,
         "progress": snap["progress"],
         "result": result_json(result, contract) if result is not None else None,
         "expires_at": snap["expires_at"],
@@ -419,6 +425,21 @@ def company_headers(request: Request) -> tuple[str | None, str | None]:
     except InvalidNafCode as exc:
         raise ApiError(400, "invalid_naf", str(exc)) from None
     return siren, code_naf
+
+
+def cited_source(data: bytes) -> tuple[str | None, int, str, float | None]:
+    """``{"document", "page", "label", "value"}`` of a source of the report (UX-04); ``document``, ``value`` optional."""
+    try:
+        body = json.loads(data.decode("utf-8"))
+    except ValueError:   # UnicodeDecodeError and JSONDecodeError are two of them
+        body = None
+    if isinstance(body, dict) and set(body) <= {"document", "page", "label", "value"}:
+        document, page, label, value = (body.get(key) for key in ("document", "page", "label", "value"))
+        number = type(value) is int or (type(value) is float and math.isfinite(value))
+        named = document is None or isinstance(document, str)
+        if named and type(page) is int and isinstance(label, str) and 0 < len(label.strip()) <= MAX_LABEL_CHARS and (value is None or number):
+            return document, page, label, value
+    raise ApiError(400, "invalid_request", "Requête invalide : envoyez la page et le libellé de la source.")
 
 
 async def guard(request: Request, call_next):
@@ -535,6 +556,25 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     @app.get("/api/analysis")
     def current(contract: Contract = "1") -> dict[str, Any]:
         return view_json(session, contract)
+
+    @app.post("/api/analysis/document")
+    async def document(request: Request) -> Response:
+        """UX-04: the PDF of the analysis, to open at the page of a figure, with its line highlighted in a copy."""
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez la source en JSON : {"page": 1, "label": "…"}.')
+        name, page, label, value = cited_source(await read_body(request, MAX_SOURCE_BYTES, "Requête trop lourde : 4 Ko au plus."))
+        if session.snapshot()["status"] == STATUS_RUNNING:
+            raise Busy()
+        pdf = session.pdf(name)
+        if pdf is None:
+            raise ApiError(409, "document_unavailable", f"Echo n'a plus ce PDF : ouvrez votre fichier à la page {page}.")
+        try:
+            opened = await run_in_threadpool(open_at, pdf, page, label, value)
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        log.info("document_page page=%d highlight=%s", page, opened.highlight)
+        return Response(opened.pdf, media_type="application/pdf",
+                        headers={"X-Echo-Highlight": opened.highlight, "X-Echo-View": opened.view})
 
     @app.post("/api/analysis", status_code=202)
     async def start(request: Request, contract: Contract = "1") -> dict[str, Any]:

@@ -201,6 +201,7 @@ Version: 1.0. Implemented in `backend/api.py` (routes, JSON) and `backend/api_se
 | POST | `/api/analysis` | raw PDF, `Content-Type: application/pdf`, `X-Echo-Filename`; optional `X-Echo-Siren`, `X-Echo-Naf` (BEN-01) | `202 View` | `400 invalid_request`, `400 invalid_identifier`, `400 invalid_naf`, `400 document_refuse`, `413 payload_too_large`, `415 unsupported_media_type`, `409 analysis_running`, `409 chat_busy`, `503 setup_error` |
 | POST | `/api/analysis/example` | | `200 View` (saved mode, no model call; not used by the React screen) | `409 analysis_running`, `409 chat_busy`, `500 internal_error` (example file missing or unreadable) |
 | POST | `/api/analysis/saved` | saved JSON, `Content-Type: application/json`, 2 MB max | `200 View` (saved mode, no model call) | `400 invalid_saved`, `413`, `415`, `409 analysis_running`, `409 chat_busy` |
+| POST | `/api/analysis/document` | `{"document": "bilan.pdf", "page": 1, "label": "Créances clients", "value": 1588800}`, `Content-Type: application/json`, 4 KB max | `200` the PDF (UX-04) | see « Page of a figure » below |
 | GET | `/api/analysis/saved-file` | | `200` attachment `analyse_echo.json` | `409 nothing_to_save` (no result, error or incomplete) |
 | POST | `/api/analysis/pending/{index}/approve` | | `200 View` | `409 not_pending`, `409 no_analysis`, `409 analysis_running`, `409 chat_busy`, `500 decision_failed` |
 | POST | `/api/analysis/pending/{index}/reject` | | `200 View` | same as approve |
@@ -238,7 +239,8 @@ Errors any route can return:
   (`safe_name`: no tag, no slash, no line break, 80 characters max). Missing or not
   valid UTF-8: `400 invalid_request`.
 - The PDF is read from the raw body into memory (never multipart, never written to
-  disk), 5 MB and 20 pages max, checked with `check_upload` before any model call.
+  disk), 5 MB and 20 pages max, checked with `check_upload` before any model call. It stays in memory as long as
+  its text (UX-04, [D55](decisions/D55-cited-page.md)).
 - Reading of the balance sheet (INT-01, D36): with the real providers, the analysis thread first reads
   the tables of the PDF (`services/balance_sheet_reader.py`: extraction DAT-01, one model call, two at
   most, on the model of the specialists), then gives the normalized balance sheet (CTR-01) to the agents.
@@ -321,13 +323,39 @@ attempt, cache 24 h in memory (« not found » cached, failures never). No model
   (service down, timeout, HTTP 429 or unreadable answer). Every 404 / 503 message ends with
   « Saisissez le code NAF à la main (format 00.00A). ».
 
+## Page of a figure (`POST /api/analysis/document`, UX-04)
+
+The PDF of the analysis, to open at the page a figure comes from. Implemented in
+[cited_page.py](../backend/services/cited_page.py), tested in `jarvis_tests/test_cited_page.py`.
+
+- Body: `document`, `page` and `label` of a `balance_sheet` source of the report; `value`, optional: the amount as printed
+  (`value` of the input). `document` is optional: with it, the PDF of another analysis is never given (two tabs).
+- `200`, `application/pdf`: a copy with the line highlighted, or the PDF as it was uploaded when the line is not found, when
+  the PDF is protected, or when its compressed objects unpack to more than 5 MB.
+
+| Response header | Meaning |
+|---|---|
+| `X-Echo-Highlight` | `value`: the line and its amount. `line`: the line only (no `value` in the request, or the amount is not found, or is there twice, or its place is not known). `none`: the line is not found on this page, or is there twice: never a guess |
+| `X-Echo-View` | what to write after `#` in the address of the PDF, so that the viewer of the browser opens at the line |
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `invalid_request` | not JSON, `page` not a page of the PDF, `label` empty or over 500 characters, `value` not a number |
+| 409 | `document_unavailable` | the API has no PDF, or another one than `document`: loaded analysis, PDF deleted, new analysis. The message gives the page to open |
+| 409 | `analysis_running` | an analysis is running |
+| 413, 415 | `payload_too_large`, `unsupported_media_type` | |
+
+It is a `POST` so that no log of addresses keeps a line of the balance sheet, and so that `X-Echo: 1` is required.
+
+`document.viewable` in the View says whether the API still has the PDF, so whether this route can answer.
+
 ## View
 
 ```json
 {
   "status": "vide | en_cours | terminee",
   "elapsed_s": 72.4,
-  "document": {"name": "bilan société 2025.pdf"},
+  "document": {"name": "bilan société 2025.pdf", "viewable": true},
   "progress": [{"agent": "extraction", "call_number": 1, "tools": []},
                {"agent": "orchestrateur", "call_number": 2, "tools": ["agent_bilan"]},
                {"agent": "bilan", "call_number": 3}],

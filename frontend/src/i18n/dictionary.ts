@@ -279,6 +279,24 @@ const fr = {
     actions: 'actions',
     none: 'Aucun constat.',
   },
+  // UX-04: the page of the PDF a figure comes from
+  viewer: {
+    open: 'Voir dans le PDF :',
+    title: (document: string, page: number) => `${document}, page ${page}`,
+    loading: 'Ouverture de la page…',
+    highlighted: {
+      value: (label: string) => `La ligne « ${label} » est surlignée, avec le montant utilisé.`,
+      line: (label: string) => `La ligne « ${label} » est surlignée.`,
+      none: (label: string) => `Cherchez la ligne « ${label} » dans cette page : Echo n’a pas pu la surligner.`,
+    },
+    copy: 'Le surlignage est fait dans une copie : votre fichier ne change pas.',
+    newTab: 'Nouvel onglet',
+    close: 'Fermer',
+    noViewer: 'Ce navigateur n’affiche pas les PDF dans la page.',
+    openPdf: 'Ouvrir le PDF',
+    unavailable: (page: number, label: string) =>
+      `Echo n’a plus ce PDF en mémoire. Ouvrez votre fichier à la page ${page} et cherchez la ligne « ${label} ».`,
+  },
   // UX-03: the detail panel of a finding, in the <details> of its card
   detail: {
     // Label of the panel when the finding has a figure (else report.details, « Voir le détail »)
@@ -661,6 +679,23 @@ const en: Dictionary = {
     action: 'action',
     actions: 'actions',
     none: 'No findings.',
+  },
+  viewer: {
+    open: 'Show in the PDF:',
+    title: (document: string, page: number) => `${document}, page ${page}`,
+    loading: 'Opening the page…',
+    highlighted: {
+      value: (label: string) => `The line “${label}” is highlighted, with the amount used.`,
+      line: (label: string) => `The line “${label}” is highlighted.`,
+      none: (label: string) => `Look for the line “${label}” on this page: Echo could not highlight it.`,
+    },
+    copy: 'The highlight is made in a copy: your file does not change.',
+    newTab: 'New tab',
+    close: 'Close',
+    noViewer: 'This browser does not show PDF files in the page.',
+    openPdf: 'Open the PDF',
+    unavailable: (page: number, label: string) =>
+      `Echo no longer has this PDF in memory. Open your file at page ${page} and look for the line “${label}”.`,
   },
   detail: {
     check: 'Check this figure',

@@ -17,6 +17,7 @@ import { sourceLine } from '../report/format'
 import type { ReportFinding, SourceRef } from '../report/model'
 import { Formula } from './Formula'
 import { GlossaryText } from './Glossary'
+import { SourceLink } from './SourceLink'
 
 function OriginBadge({ finding }: { finding: ReportFinding }) {
   const { t } = useT()
@@ -55,7 +56,9 @@ function Inputs({ finding }: { finding: ReportFinding }) {
               <th scope="row" role="rowheader" lang="fr">{row.label}</th>
               <td role="cell" data-label={headers.period}>{row.period}</td>
               <td role="cell" data-label={headers.value} className="finding-detail__value">{row.value}</td>
-              <td role="cell" data-label={headers.source} lang="fr">{row.source}</td>
+              <td role="cell" data-label={headers.source} lang="fr">
+                <SourceLink source={input.source} value={input.value}>{row.source}</SourceLink>
+              </td>
             </tr>
           )
         })}
@@ -86,7 +89,7 @@ function Sources({ sources }: { sources: SourceRef[] }) {
   const others = sources.slice(shown.length)
   const line = (source: SourceRef, i: number) => (
     <li key={i} lang="fr" className={source.type === 'none' ? 'finding-detail__no-source' : undefined}>
-      {sourceLine(source, lang)}
+      <SourceLink source={source}>{sourceLine(source, lang)}</SourceLink>
     </li>
   )
   return (

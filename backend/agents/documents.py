@@ -20,7 +20,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pypdf import PdfReader
 from tools.documents import PdfTextExtractor, UnreadablePdfError
@@ -75,6 +75,7 @@ class DocumentInfo:
 class Document:
     info: DocumentInfo
     parts: list[str]
+    data: bytes = field(default=b"", repr=False)   # the file itself, to open a cited page of it (UX-04)
 
 
 # --- loading ----------------------------------------------------------------------------------
@@ -133,7 +134,7 @@ def load_document(name: str, data: bytes) -> Document:
     if pages is None:  # extractor succeeded where the page count failed: should not happen
         raise DocumentError(f"Fichier « {name} » : impossible de compter ses pages.")
     parts = split_parts(text)
-    return Document(DocumentInfo(name, pages, len(parts), len(data)), parts)
+    return Document(DocumentInfo(name, pages, len(parts), len(data)), parts, data)
 
 
 def describe_documents(infos: list[DocumentInfo]) -> str:

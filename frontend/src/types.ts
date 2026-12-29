@@ -179,7 +179,8 @@ export interface ChatReply {
 export interface View {
   status: Status
   elapsed_s: number
-  document: { name: string } | null
+  // `viewable` (UX-04): the API still has the PDF, so a source can open its page. Absent: it has not
+  document: { name: string; viewable?: boolean } | null
   // `tools`: the tools the model asked for in its answer; absent while the call runs.
   // `agent` is « extraction » (INT-01) while the tables of the document are read, before the agents
   progress: { agent: string; call_number: number; tools?: string[] }[]

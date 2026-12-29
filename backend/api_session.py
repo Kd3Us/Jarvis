@@ -3,9 +3,9 @@
 - One analysis at a time: starting, loading or deciding while one runs raises ``Busy``.
 - One chat question at a time: while it runs, starting, loading, deciding, resetting the
   conversation or asking again raises ``ChatBusy`` (a ``Busy``).
-- The PDF bytes live only in the worker thread's arguments: never written, dropped at the end.
-  The text extracted from the last uploaded PDF is kept in memory (``documents``) so the chat
-  can read it again, until the next analysis, a loaded analysis or the API stops.
+- The last uploaded PDF and the text extracted from it are kept in memory (``documents``), never written: the
+  screen opens the page of a figure (UX-04) and the chat reads the text again, until the next analysis, a
+  loaded analysis or the API stops.
 - The analysis model is built once, on the first analysis, by ``llm_factory``; the chat
   model once, on the first question, by ``chat_llm_factory``. With ``role_llms_factory``
   (JAR-02, real providers only), the orchestrator and each specialist use the model of
@@ -160,9 +160,15 @@ class AnalysisSession:
             else:
                 end = time.monotonic() if self.status == STATUS_RUNNING else self._finished
                 elapsed = end - self._started
-            return {"status": self.status, "document_name": self.document_name,
+            return {"status": self.status, "document_name": self.document_name, "document_viewable": bool(self.documents),
                     "progress": [dict(step) for step in self.progress], "result": self.result,
                     "elapsed_s": round(max(elapsed, 0.0), 1), "expires_at": self._expires_at()}
+
+    def pdf(self, name: str | None = None) -> bytes | None:
+        """The PDF of the analysis (UX-04); None for a loaded analysis, once it is forgotten, or when it is not ``name``
+        (another tab started another analysis)."""
+        with self._lock:
+            return self.documents[0].data if self.documents and name in (None, self.documents[0].info.name) else None
 
     @property
     def running(self) -> bool:
@@ -197,7 +203,7 @@ class AnalysisSession:
         """Clear the previous result and run the analysis in a background thread.
 
         ``data`` was checked by ``check_upload``: its text is extracted again here and kept
-        for the chat, in memory only. The bytes stay in the worker's arguments.
+        for the chat with the file itself (UX-04), in memory only.
         """
         documents = [load_document(name, data)]
         with self._lock:
