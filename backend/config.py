@@ -145,6 +145,13 @@ def tts_voice() -> str:
     return _env("TTS_VOICE") or DEFAULT_TTS_VOICE
 
 
+def tts_fallback() -> tuple[str, str] | None:
+    """``(model, voice)`` tried when the speech model fails (VOI-03). None by default: both variables are
+    needed, because a voice belongs to its model."""
+    model, voice = _env("TTS_FALLBACK_MODEL"), _env("TTS_FALLBACK_VOICE")
+    return (model, voice) if model and voice else None
+
+
 def stt_language() -> str:
     return _env("STT_LANGUAGE") or DEFAULT_STT_LANGUAGE
 

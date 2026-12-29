@@ -140,6 +140,7 @@ from voice.contract import (
 )
 from voice.stt import build_transcriber
 from voice.stub import StubVoiceProvider
+from voice.tts import build_speaker, has_words
 
 log = logging.getLogger("echo.api")
 
@@ -841,7 +842,8 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
         return {"text": transcript.text, "language": transcript.language, "duration_ms": duration_ms, "stub": stub}
 
     async def speak_checked(request: Request, stub: bool, started: float) -> dict[str, Any]:
-        ensure_available(stub)
+        factory = factory_of(build_speaker)
+        ensure_available(stub, factory)
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", 'Envoyez le texte en JSON : {"text": "…"}.')
         data = await read_body(request, MAX_SPEAK_BYTES, f"Message trop lourd : {MAX_SPEAK_BYTES // 1024} Ko au plus.")
@@ -855,13 +857,15 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             text = check_speak_text(body["text"])
         except ValueError as exc:
             raise ApiError(400, "invalid_request", str(exc)) from None
+        if not has_words(text):
+            raise ApiError(400, "invalid_request", "Aucun texte à lire.")
         voice = body.get("voice", tts_voice())
         if voice != tts_voice():
             raise ApiError(400, "invalid_request", f"Voix non prise en charge : seule « {tts_voice()} » est disponible.")
         speech_format = body.get("format", DEFAULT_SPEECH_FORMAT)
         if not isinstance(speech_format, str) or speech_format not in SPEECH_FORMATS:
             raise ApiError(400, "invalid_request", "Format audio non pris en charge : seul « wav » est disponible.")
-        provider = build_provider(stub)
+        provider = build_provider(stub, factory)
         speech = await call_provider(provider.speak, text, voice, speech_format)
         log.info("voice_speak status=200 stub=%d chars=%d bytes=%d duration_ms=%d total_ms=%d",
                  stub, len(text), len(speech.audio), speech.duration_ms, elapsed_ms(started))
