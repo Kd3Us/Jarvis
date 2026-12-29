@@ -19,7 +19,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-02, on the voice cont
   - the answer of the stub is announced as fictitious (`stub: true`).
 - **Consequence**: works with `VOICE_STUB=1`, without a provider. A question cannot be sent during a dictation, not even
   while the browser asks for the microphone: « Annuler » gives the field back. The state is in
-  [useDictation.ts](../../frontend/src/voice/useDictation.ts), to be used again by the hands-free mode (VOI-06).
+  [useDictation.ts](../../frontend/src/voice/useDictation.ts). The live conversation (VOI-06) keeps the microphone open, so it has its own
+  ([D67](D67-voice-conversation.md)).
 - **Tests (written first)**: `tests/unit/recording.test.ts`, `tests/components/dictation.test.tsx`, with a fake
   microphone. Tried in Chrome with its simulated microphone and the stub.
 - **Limit**:

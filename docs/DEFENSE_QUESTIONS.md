@@ -52,11 +52,12 @@ answers for a decision taken after a wrong sentence, and whether a bank would ac
 
 A director whose next meeting is in five minutes, with his analysis open on his computer. He asks « Quel est le montant de
 mon découvert ? » and listens while he gathers his papers. We wrote ten such questions with the expected answers. The voice
-is written, but not yet tried with the real service. The salesperson, your example, comes later: Echo would have to work
+is written, but not yet tried with the real service. He can dictate his question and read it before he sends it, or talk with
+Echo without touching the computer, and speak over it. The salesperson, your example, comes later: Echo would have to work
 without the customer's balance sheet.
 
-*Scenario done: [VOICE_SCENARIO.md](VOICE_SCENARIO.md). Voice in review: VOI-01 to VOI-05. Measure of its errors: not done,
-VOI-08.*
+*Scenario done: [VOICE_SCENARIO.md](VOICE_SCENARIO.md). Voice written: VOI-01 to VOI-05, and VOI-06 for the live conversation
+([D67](decisions/D67-voice-conversation.md)). Measure of its errors: not done, VOI-08.*
 
 **Q28. What is the real difference with a well-built Excel file?**
 

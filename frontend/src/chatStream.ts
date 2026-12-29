@@ -20,13 +20,13 @@ export interface AnswerListener {
   onRestart: (tools: string[]) => void
 }
 
-export async function askChatLive(question: string, listener: AnswerListener): Promise<ChatReply> {
+export async function askChatLive(question: string, listener: AnswerListener, spoken?: boolean): Promise<ChatReply> {
   let response: Response
   try {
     response = await fetch('/api/analysis/chat', {
       method: 'POST',
       headers: { 'X-Echo': '1', 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: askingBody(question),
+      body: askingBody(question, spoken),
     })
   } catch {
     // Echo stopped, or the connection was lost while the model was still thinking: settledChat() tells which

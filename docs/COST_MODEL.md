@@ -19,8 +19,9 @@ the cost of the AI. The calculation is in a workbook,
 
 - The amounts of use, the hours of support, the number of customers (50), the length of a usual answer and the proposed
   prices are assumptions. Nobody has used Echo for a year, and no customer was asked.
-- The hosting is counted here and does not exist today. The voice is counted too and is not finished (tickets VOI-01 to
-  VOI-06). Customer accounts do not exist either, and the work to build them is not counted ([PERSONA.md](PERSONA.md)).
+- The hosting is counted here and does not exist today. The voice is counted for dictated questions: a live conversation (VOI-06) sends a
+  long question several times, for about €0.005 more ([D67](decisions/D67-voice-conversation.md)). Customer accounts do not
+  exist either, and the work to build them is not counted ([PERSONA.md](PERSONA.md)).
 
 ## The answer
 

@@ -12,7 +12,10 @@ import { askChatLive, mayFinishAlone, settledChat, wasAnswered } from '../chatSt
 import { withoutOpenFigure } from '../eventReader'
 import { chatError, UNEXPECTED_CODE } from '../errors'
 import { joinDraft } from '../voice/recording'
+import type { Parts } from '../voice/conversation'
+import { useConversation } from '../voice/useConversation'
 import { useDictation } from '../voice/useDictation'
+import { ConversationBar } from './Conversation'
 import { DictationStatus, MicButton } from './Dictation'
 import { useT } from '../i18n/useT'
 import { flushSync } from 'react-dom'
@@ -29,6 +32,7 @@ const QUOTA_WAIT_SECONDS = 60
 
 type Problem = { code: string; message: string }
 type Signal = 'answer' | 'error' | null
+type Hearing = Parameters<Parts['ask']>[1]   // VOI-06: the live conversation, which says the answer while it is written
 
 // UX-08: the question being answered and what the model has written so far
 interface Live {
@@ -36,6 +40,8 @@ interface Live {
   text: string
   tools: string[]
 }
+
+const lastWords = (messages: ChatMessage[]) => messages[messages.length - 1]?.text ?? ''
 
 function problemOf(error: unknown): Problem {
   if (error instanceof ApiError) return { code: error.code, message: error.message }
@@ -110,6 +116,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   const body = useRef<HTMLDivElement>(null)
   const lastAnswer = useRef<HTMLLIElement>(null)
   const liveAnswer = useRef<HTMLLIElement>(null)
+  const saying = useRef<HTMLLIElement>(null)
   const follow = useRef(true)   // until the user scrolls: the thread then stays where it is
   const mounted = useRef(true)
   const openNow = useRef(open)
@@ -176,9 +183,19 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   }
   const closePanel = () => onOpenChange(false)
 
+  // VOI-06: the microphone stays open, a sentence leaves alone after a silence, and Echo answers aloud
+  const conversation = useConversation(open && !!state?.available, disabled || photo.preparing, {
+    ask: askEcho,
+    giveBack: (text) => setDraft((typed) => joinDraft(typed, text)),   // no answer: to be sent again
+  })
+  const heard = conversation.heard
+  useEffect(() => {
+    if (heard) saying.current?.scrollIntoView?.({ block: 'nearest' })   // what the user is saying ends the thread
+  }, [heard])
+
   // VOI-05: the voice of the answers. A field that is disabled loses the keyboard: it gets it back after the answer,
   // unless the user went elsewhere. « Escape » then closes the panel, which stops the voice
-  const voice = useReadAloud(open, sending, messages)
+  const voice = useReadAloud(open, sending, messages, conversation.on)
   const wasSending = useRef(false)
   useEffect(() => {
     const lost = document.activeElement === null || document.activeElement === document.body
@@ -204,20 +221,20 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   }
 
   // With an image attached, the question goes with it to a separate call, which does not know the analysis (D62)
-  async function sendAboutImage(image: AttachedImage) {
+  async function askAboutPhoto(asked: string, image: AttachedImage, hear?: Hearing): Promise<string | null> {
     setSending(true)
     setProblem(null)
     onBusy(true)
     let outcome: Signal = 'answer'
+    let answer: string | null = null
     try {
-      const reply = await askAboutImage(question, image.dataUrl)
+      const reply = await askAboutImage(asked, image.dataUrl)
       setState((current) => (current ? { ...current, messages: reply.messages } : current))
-      setDraft('')   // the image stays: the next question is about it too
+      answer = lastWords(reply.messages)
+      if (!hear) setDraft('')   // the image stays: the next question is about it too
     } catch (error) {
       outcome = 'error'
-      const next = problemOf(error)
-      setProblem(next)
-      if (next.code === 'rate_limited') setQuotaLeft(QUOTA_WAIT_SECONDS)
+      notAnswered(error)
     } finally {
       flushSync(() => setSending(false))   // the field is enabled again at once
       onBusy(false)
@@ -226,30 +243,52 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
       if (!openNow.current) setSignal(outcome)
       else if (lost) field.current?.focus()
     }
+    return answer
   }
 
   async function send() {
     if (!canSend) return
     if (photo.preparing) return   // it would go without the image, to the analysis
-    if (photo.image) return sendAboutImage(photo.image)
+    if (!conversation.on) return askEcho(question)
+    setDraft('')
+    conversation.say(question)   // answered aloud, like the spoken ones
+  }
+
+  // The reason is shown. A typed question is still in the field; the conversation gives back a spoken one
+  function notAnswered(error: unknown) {
+    const next = problemOf(error)
+    setProblem(next)
+    if (next.code === 'rate_limited') setQuotaLeft(QUOTA_WAIT_SECONDS)
+  }
+
+  // One question, typed or spoken (`hear`). Gives the words of the answer, or null when there is none
+  async function askEcho(asked: string, hear?: Hearing): Promise<string | null> {
+    if (hear && quotaLeft > 0) return null   // the button of the field waits too, and the screen says why
+    if (photo.image) return askAboutPhoto(asked, photo.image, hear)
     setSending(true)
     setProblem(null)
-    setLive({ question, text: '', tools: [] })
+    setLive({ question: asked, text: '', tools: [] })
     follow.current = true
     onBusy(true)
     let outcome: Signal = 'answer'
+    let answer: string | null = null
     try {
-      const reply = await askChatLive(question, {
-        onText: (piece) => setLive((now) => now && { ...now, text: now.text + piece, tools: [] }),
-        onRestart: (tools) => setLive((now) => now && { ...now, text: '', tools }),
-      }).catch((error: unknown) => recover(error, question))
+      const reply = await askChatLive(asked, {
+        onText: (piece) => {
+          setLive((now) => now && { ...now, text: now.text + piece, tools: [] })
+          hear?.onText(piece)
+        },
+        onRestart: (tools) => {
+          setLive((now) => now && { ...now, text: '', tools })
+          hear?.onRestart()
+        },
+      }, hear && true).catch((error: unknown) => recover(error, asked))
       setState((current) => (current ? { ...current, messages: reply.messages } : current))
-      setDraft('')   // only on success: a failed question stays in the field
+      answer = lastWords(reply.messages)
+      if (!hear) setDraft('')   // only on success: a failed question stays in the field
     } catch (error) {
       outcome = 'error'
-      const next = problemOf(error)
-      setProblem(next)
-      if (next.code === 'rate_limited') setQuotaLeft(QUOTA_WAIT_SECONDS)
+      notAnswered(error)
     } finally {
       setLive(null)
       setReconnecting(false)
@@ -257,6 +296,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
       onBusy(false)   // the other buttons come back, even after an error
       if (!openNow.current) setSignal(outcome)   // answered while the panel was closed: the tab says so
     }
+    return answer
   }
 
   // A cut connection: Echo finishes the question alone. Its whole answer is read again, never the half received.
@@ -273,6 +313,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
     setProblem(null)
     try {
       const reply = await resetChat()
+      conversation.hush()
       photo.remove()
       setState((current) => (current ? { ...current, messages: reply.messages } : current))
       field.current?.focus()
@@ -389,8 +430,9 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                 </div>
               )}
 
-              {(state.messages.length > 0 || live) && (
-                <ol className="chat__thread" role="log" aria-label={t.chat.conversation} aria-busy={live !== null}>
+              {(state.messages.length > 0 || live || heard) && (
+                <ol className="chat__thread" role="log" aria-label={t.chat.conversation} aria-busy={live !== null}
+                  aria-live={conversation.on ? 'off' : undefined}>
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
                       className={`chat__message chat__message--${message.role}`}>
@@ -403,7 +445,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                           {t.chat.toolsUsed}{(message.tools ?? []).map((tool) => t.chat.toolLabel[tool] ?? tool).join(', ')}
                         </p>
                       )}
-                      {message.role === 'assistant' && <ReadButton voice={voice} at={i} text={message.text} />}
+                      {message.role === 'assistant' && !conversation.on && <ReadButton voice={voice} at={i} text={message.text} />}
                     </li>
                   ))}
                   {/* UX-08: plain text like the others. aria-busy: read aloud once, when it is complete */}
@@ -425,6 +467,12 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                       </li>
                     </>
                   )}
+                  {heard && (
+                    <li ref={saying} className="chat__message chat__message--user chat__message--heard">
+                      <p className="visually-hidden">{t.conversation.saying}</p>
+                      <p className="chat__text">{heard}</p>
+                    </li>
+                  )}
                 </ol>
               )}
             </>
@@ -434,7 +482,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
         {state?.available && (
           <footer className="chat-panel__foot">
             <div aria-live="polite">
-              {sending && !liveText.trim() && (
+              {sending && !liveText.trim() && !conversation.on && (
                 <div className="notice chat__waiting" role="status">
                   <p className="notice__title">{reconnecting ? t.chat.reconnecting : t.chat.thinking}</p>
                   <p className="small">{t.chat.waitNote}</p>
@@ -480,7 +528,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                     }
                   }}
                 />
-                <MicButton dictation={dictation} disabled={disabled || sending} />
+                <MicButton dictation={dictation} disabled={disabled || sending || conversation.on} />
                 <button type="submit" className="chat__send" disabled={!canSend}
                   aria-label={quotaLeft > 0 ? t.chat.resendIn(quotaLeft) : t.chat.send}>
                   {quotaLeft > 0 ? `${quotaLeft} s` : <SendIcon />}
@@ -493,7 +541,8 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                 </p>
               </div>
             </form>
-            <VoiceBar voice={voice} />
+            <ConversationBar live={conversation} disabled={!conversation.on && (disabled || sending || dictation.phase !== 'idle')} />
+            {!conversation.on && <VoiceBar voice={voice} />}
           </footer>
         )}
       </aside>

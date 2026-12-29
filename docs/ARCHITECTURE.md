@@ -148,6 +148,7 @@ call it and it does not get the `RunState`.
 | Turns | 3 model calls at most per question, existing `AgentLoop` |
 | Memory | Last 3 exchanges sent to the model, 10 displayed; cleared by another analysis or « Nouvelle conversation » |
 | Concurrency | One question at a time; during a question, launching, loading and validating return `409 chat_busy` |
+| Voice | Dictation ([D41](decisions/D41-dictation-screen.md)), answers read aloud ([D43](decisions/D43-read-aloud-screen.md)), live conversation ([D67](decisions/D67-voice-conversation.md)): run by the browser ([voice/](../frontend/src/voice)) around the same chat, through `/api/voice/transcribe` and `/api/voice/speak` |
 | Provider | `chat` role of the active provider, `max_tokens` 2048 on Together (1024 on Groq), temperature 0.2, at most 2 retries per call. The application never resends a question |
 
 Decision and limits: [DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report).

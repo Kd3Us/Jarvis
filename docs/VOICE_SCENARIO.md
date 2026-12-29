@@ -8,8 +8,8 @@ Ticket VOI-07. It says why Echo has a voice, and gives the questions that every 
 little time and is not an expert in finance. Echo has analysed his balance sheet in the morning: the analysis is still
 open on his computer. His next meeting is in five minutes, with his bank.
 
-1. He presses the microphone and asks: **« Qu'est-ce qui va mal dans mon entreprise ? »** Echo writes the question, so
-   that he can correct it, then answers aloud in three short sentences while he gathers his papers.
+1. He clicks « Parler avec Echo » and asks: **« Qu'est-ce qui va mal dans mon entreprise ? »** Echo writes the question while he
+   says it, then answers aloud in three short sentences while he gathers his papers. He does not touch the computer any more.
 2. He hears a figure that surprises him: **« D'où vient ce chiffre ? »** Echo gives the line of the balance sheet and its
    page. The same figure and its proof are on the screen.
 3. The bank will ask about the overdraft: **« Quel est le montant de mon découvert ? »** He leaves with one amount and
@@ -45,13 +45,15 @@ a figure (« environ 7,2 millions d'euros », ticket VOI-04): the answer is righ
 
 ## How to use them
 
-Switch « Réponses vocales » on. A dictated question is never sent alone: read it, then send it. For each question, write
-down (VOI-08):
+Two ways, to be tried apart. With the microphone of the field and « Réponses vocales » on, a dictated question is never sent alone: read
+it, then send it. With « Parler avec Echo » (VOI-06), it leaves by itself after 1.5 s of silence, and the durations are written on the
+screen; a headset avoids that Echo hears itself. For each question, write down (VOI-08):
 
 - the text that was recognised, with the wrong words. **A wrong figure or a wrong name is an error by itself**, even when
   the answer is right;
 - whether the answer is right, and whether it stays short (three sentences, two figures);
-- the time from the end of the question to its text, then from the click that sends it to the first sound;
+- the time from the end of the question to its text, then from the click that sends it to the first sound. With « Parler avec Echo »: from
+  the end of the question to the first sound, five seconds at most is the target;
 - what the voice read badly: amounts, percentages, names.
 
 Say each question once, at a normal speed, first in a quiet room, then with people talking around. A second try counts as a
@@ -59,7 +61,7 @@ second result, it does not replace the first one.
 
 ## Not known yet
 
-- The voice itself is made by the tickets VOI-01 to VOI-05: this page says how it is meant to work.
+- The voice itself is made by the tickets VOI-01 to VOI-06: this page says how it is meant to work.
 - No question was asked aloud yet, and no real speech model was used for this page. The names « Sorvenac » and
   « Quintevel » are invented: they are the most likely to be written wrong. **To check** in VOI-08.
 - The ticket refers to the sections 2 and 16 of the notes of the teacher, which are not in this repository.
