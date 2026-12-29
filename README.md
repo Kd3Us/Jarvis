@@ -231,6 +231,9 @@ analysis ») and docs/DECISIONS.md (D14).
 A question can also be dictated, in French, with the microphone of the field: the text is shown
 first, to be read and corrected ([D41](docs/decisions/D41-dictation-screen.md)).
 
+- Before the first question, up to three are suggested. They come from the findings of the
+  analysis on the screen, by rules and without a model call
+  ([D53](docs/decisions/D53-suggested-questions.md)). A click fills the field, Enter sends.
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
   run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
   or change a finding, approve, reject or export: human approval stays a click.
