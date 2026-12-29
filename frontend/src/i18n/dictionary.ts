@@ -6,6 +6,7 @@ import type { ReportKind } from '../report/model.ts'
 import type { TabId } from '../report/tabs.ts'
 import type { ChartId, PartKey, RowKey } from '../report/dashboard.ts'
 import type { FindingType } from '../types.ts'
+import type { AmountId, Lever } from '../simulation.ts'
 import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
 import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
 import type { IndicatorId } from './indicators.ts'
@@ -341,6 +342,44 @@ const fr = {
   glossary: {
     terms: FR_GLOSSARY,
     separator: ' : ',
+  },
+  // UX-09: « Et si… ? », the simulation panel (components/Simulation.tsx)
+  simulation: {
+    open: 'Et si… ? Simuler un changement',
+    subtitle: 'Un prix, une quantité ou un coût qui change : ce que deviendrait la marge.',
+    loading: 'Lecture des montants du bilan…',
+    intro: 'Déplacez un curseur. Echo refait le calcul avec les montants de votre bilan, sans intelligence artificielle. '
+      + 'Votre bilan et votre rapport ne changent pas.',
+    levers: {
+      selling_price_pct: { name: 'Prix de vente', help: 'Pour les mêmes quantités vendues.' },
+      volume_pct: { name: 'Quantités vendues', help: 'Les ventes et le coût des marchandises bougent ensemble.' },
+      purchase_cost_pct: { name: 'Coût d’achat des marchandises', help: 'Ce que vos fournisseurs vous demandent, pour les mêmes quantités.' },
+      other_costs_pct: { name: 'Frais extérieurs et salaires', help: 'Loyers, transports, honoraires, salaires et charges sociales.' },
+    } as Record<Lever, { name: string; help: string }>,
+    leverMissing: 'Les frais extérieurs et les salaires ne peuvent pas être simulés : des lignes du bilan manquent ou ne sont pas '
+      + 'cohérentes.',
+    onlyGross: 'Seule la première marge peut être simulée : le résultat de l’activité courante manque dans le bilan, ou n’est '
+      + 'pas cohérent.',
+    reset: 'Revenir à mon bilan',
+    margins: 'Les deux marges, dans votre bilan et dans la simulation',
+    real: 'Votre bilan',
+    simulated: 'Simulation',
+    points: (text: string, size: number) => `${text} ${size >= 2 ? 'points' : 'point'}`,
+    noChange: 'Aucun changement pour l’instant : la simulation est égale à votre bilan.',
+    table: 'Le détail, sur la dernière année comptable',
+    line: 'Montant',
+    amounts: {
+      revenue: 'Ventes',
+      cost_of_goods_sold: 'Coût des marchandises',
+      gross_profit: 'Reste après le coût des marchandises',
+      other_costs: 'Frais extérieurs et salaires',
+      operating_income: 'Résultat de l’activité courante',
+    } as Record<AmountId, string>,
+    assumptions: [
+      'C’est un calcul sur votre dernière année comptable, pas une prévision : vos clients peuvent réagir à un prix.',
+      'Les frais extérieurs et les salaires ne suivent pas les quantités vendues. Les autres lignes du bilan ne bougent pas.',
+      'L’impôt n’est pas refait : le bénéfice final n’est donc pas simulé.',
+    ],
   },
   answer: {
     empty: 'Pas de synthèse.',
@@ -899,6 +938,42 @@ const en: Dictionary = {
   glossary: {
     terms: EN_GLOSSARY,
     separator: ': ',
+  },
+  simulation: {
+    open: 'What if…? Simulate a change',
+    subtitle: 'A price, a quantity or a cost that changes: what the margin would become.',
+    loading: 'Reading the amounts of the balance sheet…',
+    intro: 'Move a slider. Echo computes again with the amounts of your balance sheet, without artificial intelligence. '
+      + 'Your balance sheet and your report do not change.',
+    levers: {
+      selling_price_pct: { name: 'Selling price', help: 'For the same quantities sold.' },
+      volume_pct: { name: 'Quantities sold', help: 'The sales and the cost of goods move together.' },
+      purchase_cost_pct: { name: 'Purchase cost of goods', help: 'What your suppliers ask, for the same quantities.' },
+      other_costs_pct: { name: 'Outside costs and wages', help: 'Rent, transport, fees, wages and social contributions.' },
+    },
+    leverMissing: 'Outside costs and wages cannot be simulated: some lines of the balance sheet are missing or not consistent.',
+    onlyGross: 'Only the first margin can be simulated: the result of the current activity is missing in the balance sheet, or not '
+      + 'consistent.',
+    reset: 'Back to my balance sheet',
+    margins: 'The two margins, in your balance sheet and in the simulation',
+    real: 'Your balance sheet',
+    simulated: 'Simulation',
+    points: (text, size) => `${text} ${size === 1 ? 'point' : 'points'}`,
+    noChange: 'No change yet: the simulation is equal to your balance sheet.',
+    table: 'The details, on the latest financial year',
+    line: 'Amount',
+    amounts: {
+      revenue: 'Sales',
+      cost_of_goods_sold: 'Cost of goods',
+      gross_profit: 'Left after the cost of goods',
+      other_costs: 'Outside costs and wages',
+      operating_income: 'Result of day-to-day business',
+    },
+    assumptions: [
+      'It is a computation on your latest financial year, not a forecast: your customers may react to a price.',
+      'Outside costs and wages do not follow the quantities sold. The other lines of the balance sheet do not move.',
+      'The tax is not computed again, so the final profit is not simulated.',
+    ],
   },
   answer: {
     empty: 'No summary.',

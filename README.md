@@ -208,6 +208,10 @@ Notes:
   agents and tools, with the errors in the trace. « Détails techniques » is shown only when
   the address has `?debug=1` (http://127.0.0.1:5173/?debug=1); without it, nothing is
   rendered and nothing mentions it. The « Analyse partielle » notice is always shown.
+- **« Et si… ? »** (UX-09, [D54](docs/decisions/D54-simulation.md)), folded under the tabs: four sliders (selling price,
+  quantities, purchase cost, other costs) and the two margins they would give, beside those of the balance sheet. The
+  server computes, without a model; nothing changes in the analysis nor in the report. Not for a loaded analysis: its
+  file does not have every line of the balance sheet.
 - **Decision bar**, under the note (never over it), while there is a human decision:
   « Votre accord est requis pour générer le rapport », « Refuser » / « Approuver et
   générer ». Approved, it offers « Télécharger le rapport (Markdown) »;

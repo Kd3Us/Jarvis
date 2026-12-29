@@ -118,6 +118,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
 from providers.errors import ProviderError
+from services import simulation
 from services.balance_sheet_reader import read_balance_sheet
 from services.cited_page import open_at
 from services.company_lookup import (
@@ -170,6 +171,7 @@ MAX_SOURCE_BYTES = 4 * 1024
 MAX_LABEL_CHARS = 500
 MAX_CHAT_BYTES = 8 * 1024
 MAX_COMPANY_BYTES = 1024
+MAX_SIMULATION_BYTES = 1024
 _MIB = 1024 * 1024
 
 REPO_ROOT = BACKEND.parent
@@ -750,6 +752,32 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             raise ApiError(409, "nothing_to_save", "Seule une analyse réussie peut être enregistrée.")
         return Response(dumps_analysis(result), media_type="application/json; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{SAVED_FILE_NAME}"'})
+
+    @app.post("/api/simulate")
+    async def simulate(request: Request) -> dict[str, Any]:
+        """UX-09: the margins with other prices, quantities or costs. Arithmetic only: no model, nothing kept."""
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez les changements en JSON : {"selling_price_pct": 3}.')
+        data = await read_body(request, MAX_SIMULATION_BYTES, "Requête trop lourde : 1 Ko au plus.")
+        try:
+            levers = simulation.read_levers(json.loads(data.decode("utf-8")))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            raise ApiError(400, "invalid_request", "Requête illisible : envoyez les changements en JSON.") from None
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        if session.running:   # a chat question changes nothing here: only an analysis is waited for
+            raise Busy()
+        result = session.snapshot()["result"]
+        if result is None:
+            raise ApiError(409, "no_analysis", "Aucune analyse : lancez-en une pour simuler un changement.")
+        log.info("simulation levers=%s", ",".join(name for name, value in levers.items() if value) or "-")
+        if result.balance_sheet is None:
+            message = simulation.RELOADED if is_saved(result) else simulation.NOT_READ
+            raise ApiError(409, "simulation_unavailable", message)
+        try:
+            return simulation.simulate(result.balance_sheet, levers)
+        except simulation.SimulationUnavailable as exc:
+            raise ApiError(409, "simulation_unavailable", str(exc)) from None
 
     # --- chat about the finished analysis ----------------------------------------------------
 

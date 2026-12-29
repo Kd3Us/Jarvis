@@ -3,6 +3,7 @@
 
 import type { PrivacyFacts } from './types'
 import type { CompanyProfile } from './company'
+import type { Levers, SimulationResult } from './simulation'
 import type { ChatReply, ChatState, View } from './types'
 import { voiceAnswersOn } from './voice/preference'
 
@@ -79,6 +80,10 @@ export const loadSaved = async (file: File): Promise<View> =>
 
 export const decide = (index: number, decision: 'approve' | 'reject'): Promise<View> =>
   post<View>(`/api/analysis/pending/${index}/${decision}${V2}`)
+
+// UX-09: the margins with other prices, quantities or costs; computed by the server, nothing is kept
+export const simulate = (levers: Levers): Promise<SimulationResult> =>
+  post<SimulationResult>('/api/simulate', { 'Content-Type': 'application/json' }, JSON.stringify(levers))
 
 // --- chat about the finished analysis ---
 
