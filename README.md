@@ -252,7 +252,8 @@ first, to be read and corrected ([D41](docs/decisions/D41-dictation-screen.md)).
 
 ### A question about an image (REV-02)
 
-The picture button of the field attaches a photo or a capture (JPEG, PNG or WebP, 30 MB at most). While it is attached, the
+The picture button of the field attaches a photo or a capture (JPEG, PNG or WebP, 30 MB at most), and so does Ctrl+V in the panel
+(UX-12, [D68](docs/decisions/D68-pasted-image.md)). While it is attached, the
 questions are about it, and a separate call answers (`LLM_MODEL_IMAGE`, `LLM_MAX_TOKENS_IMAGE`: the limit of the chat by default),
 which does not know the analysis. **No figure of the analysis ever comes from an image**, and the chat about the analysis does
 not know what was read in one: the code separates them. Each answer ends with a reminder that a model can misread. **The photo

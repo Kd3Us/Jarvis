@@ -7,6 +7,7 @@
 // The answers, the unavailability reason and some error messages come from the backend, in French.
 
 import { useEffect, useRef, useState } from 'react'
+import type { ClipboardEvent } from 'react'
 import { ApiError, getChat, resetChat } from '../api'
 import { askChatLive, mayFinishAlone, settledChat, wasAnswered } from '../chatStream'
 import { withoutOpenFigure } from '../eventReader'
@@ -17,6 +18,7 @@ import { DictationStatus, MicButton } from './Dictation'
 import { useT } from '../i18n/useT'
 import { flushSync } from 'react-dom'
 import { askAboutImage } from '../image/askAboutImage'
+import { pastedImage } from '../image/pastedImage'
 import type { AttachedImage } from '../image/prepareImage'
 import { useAttachedImage } from '../image/useAttachedImage'
 import { AttachedImageStatus, AttachImageButton } from './ImageQuestion'
@@ -197,6 +199,15 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
   const canSend = !!state?.available && !disabled && !sending && quotaLeft <= 0 && question.length > 0 && !tooLong
     && dictation.phase === 'idle'
 
+  // UX-12: Ctrl+V anywhere in the panel does what the button of the image does
+  function pasteImage(event: ClipboardEvent) {
+    const file = pastedImage(event.clipboardData)
+    if (!file || !state?.available || disabled || sending) return
+    event.preventDefault()
+    void photo.attach(file)
+    imageChanged()
+  }
+
   // REV-02: another image, or none: an error about the previous one is over. The wait after too many requests is not.
   function imageChanged() {
     setProblem((current) => (current?.code === 'rate_limited' ? current : null))
@@ -324,6 +335,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
         className="chat-panel"
         hidden={!open}
         aria-labelledby="chat-title"
+        onPaste={pasteImage}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation()

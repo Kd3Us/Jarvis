@@ -533,6 +533,7 @@ const fr = {
   // Question about an image, in the chat panel (REV-02)
   image: {
     attach: 'Joindre une image',
+    attachHint: 'Joindre une image, ou la coller avec Ctrl+V',
     subtitle: 'Répond à partir de l’image jointe',
     preparing: 'Préparation de l’image…',
     attached: (name: string) => `Image jointe : ${name}`,
@@ -1135,6 +1136,7 @@ const en: Dictionary = {
   },
   image: {
     attach: 'Attach an image',
+    attachHint: 'Attach an image, or paste it with Ctrl+V',
     subtitle: 'Answers from the attached image',
     preparing: 'Preparing the image…',
     attached: (name: string) => `Attached image: ${name}`,
