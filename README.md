@@ -15,6 +15,7 @@ backend/
   agents/             Agents, orchestrator, saved analyses, report, report chat (see agents/README.md)
   api.py              API of the React screen (FastAPI, 127.0.0.1:8000)
   api_session.py      The one analysis (and its chat conversation) kept in memory by the API
+  chat_events.py      The chat answer sent word by word (server-sent events)
   app.py              Streamlit analysis screen (fallback)
   analysis_view.py    What the screens show, as pure functions
   analysis_v2.py      The result in the CTR-02 format, asked for by the React screen (?contract=2)
@@ -217,7 +218,7 @@ Notes:
 
 Once results are shown, the round « Interroger Echo » button (bottom right of the screen)
 opens a floating panel above it that answers written questions about the analysis (French,
-text only, no streaming). The panel is not modal: the note and the toolbar stay usable; below
+text only, streamed). The panel is not modal: the note and the toolbar stay usable; below
 600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
 draft and a pending question; an answer that arrives while it is closed is signalled on the
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished

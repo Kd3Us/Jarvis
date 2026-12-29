@@ -1018,7 +1018,7 @@ not conflict here.
   temporary folder.
 - **Limit**: the duration of WebM, Ogg and MP4 is not measured by the stub (no parser without a new
   dependency): VOI-01 checks it from the provider. One `speak` call takes 5 000 characters: the
-  screen splits longer answers (VOI-05). VOI-06 needs a streamed chat, which does not exist yet.
+  screen splits longer answers (VOI-05). VOI-06 needs a streamed chat: it exists since [D44](decisions/D44-streamed-chat.md).
   Timings per word depend on the provider (not verified for Kokoro on Together).
 - **Alternatives rejected**: multipart (disk, new dependency); binary speech answer with metadata
   in headers (timings in a header, two reads for the screen); trusting the WAV header (it can lie);
