@@ -1,6 +1,7 @@
-// The live conversation in the chat panel (VOI-06): the button that starts and ends it, what Echo is doing, and how long the
-// last answer took. The microphone, the voice and their rules are in voice/conversation.ts.
+// The live conversation in the chat panel (VOI-06): the button that starts and ends it, what Echo is doing and, with ?debug=1
+// only, how long the last answer took. The microphone, the voice and their rules are in voice/conversation.ts.
 
+import { debugMode } from '../debugMode'
 import { useT } from '../i18n/useT'
 import type { Durations } from '../voice/conversation'
 import type { LiveConversation } from '../voice/useConversation'
@@ -51,7 +52,7 @@ export function ConversationBar({ live, disabled }: { live: LiveConversation; di
       </div>
       {words && <p className="conversation__problem" role="alert">{words}</p>}
       {/* One of them at a time: the thread needs the room */}
-      {live.on && !live.note && !words && (live.durations ? <DurationsLine durations={live.durations} />
+      {live.on && !live.note && !words && (live.durations && debugMode() ? <DurationsLine durations={live.durations} />
         : <p className="muted">{t.conversation.onNote}</p>)}
       <div className="conversation__buttons">
         <button type="button" className="conversation__button" disabled={disabled} title={live.on ? undefined : t.conversation.startNote}

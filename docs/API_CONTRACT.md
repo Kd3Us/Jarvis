@@ -918,7 +918,7 @@ Response `200`:
 | VOI-03 real speech | `VoiceProvider.speak(text, voice, format)`, `Speech`, `Timing`, `timings` per sentence | text cleaning, sentence split, `health()` and the fallback order belong to VOI-03, which extends `VoiceProvider`; the factory may return a fallback chain behind the same interface |
 | VOI-04 spoken prompt | `spoken` of `POST /api/analysis/chat` | the prompt variant is VOI-04 |
 | VOI-05 read aloud | the JSON of `speak` and its base64 audio | works against the stub; see the limits below |
-| VOI-06 live conversation | `transcribe` with a WAV of 16 kHz, called again with the whole sentence while it is being said; `speak` called sentence by sentence; 30 s at most for one question, under the 60 s limit | the durations on the screen are measured there, network included ([D67](decisions/D67-voice-conversation.md)); see the limits below |
+| VOI-06 live conversation | `transcribe` with a WAV of 16 kHz, called again with the whole sentence while it is being said; `speak` called sentence by sentence; 30 s at most for one question, under the 60 s limit | the durations, shown with `?debug=1` only, are measured by the screen, network included ([D67](decisions/D67-voice-conversation.md)); see the limits below |
 
 ## Known limits
 

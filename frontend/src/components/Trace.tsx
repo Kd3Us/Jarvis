@@ -15,7 +15,7 @@ function eventClass(event: string): string {
   return 'event'
 }
 
-// « Technical details », shown only with ?debug=1 (Results.tsx), closed by default (a native
+// « Technical details », shown only with ?debug=1 (debugMode.ts), closed by default (a native
 // <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
 // even those the agents got past. QUA-01: each step also shows its attempt (rank since the last
 // success of its tool) and its error code; the parameters are the journal summary sent by the API.

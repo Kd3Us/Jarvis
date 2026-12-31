@@ -46,8 +46,8 @@ a figure (« environ 7,2 millions d'euros », ticket VOI-04): the answer is righ
 ## How to use them
 
 Two ways, to be tried apart. With the microphone of the field and « Réponses vocales » on, a dictated question is never sent alone: read
-it, then send it. With « Parler avec Echo » (VOI-06), it leaves by itself after 1.5 s of silence, and the durations are written on the
-screen; a headset avoids that Echo hears itself. For each question, write down (VOI-08):
+it, then send it. With « Parler avec Echo » (VOI-06), it leaves by itself after 1.5 s of silence; open Echo with `?debug=1` in the address
+to see the durations. A headset avoids that Echo hears itself. For each question, write down (VOI-08):
 
 - the text that was recognised, with the wrong words. **A wrong figure or a wrong name is an error by itself**, even when
   the answer is right;
@@ -64,7 +64,7 @@ second result, it does not replace the first one.
 - The dictation and the answers read aloud were tried with the real service (VOI-01 to VOI-05): a round trip through the API on 2026-12-28
   (« 635 900 euros » came back), then on the screen on 2026-12-29. Both worked. **This is not the measure of VOI-08**: the ten questions
   were not asked, and neither the times nor the wrong words were noted.
-- « Parler avec Echo » (VOI-06) was not tried with a real voice: this page says how it is meant to work.
+- « Parler avec Echo » (VOI-06) was tried and validated by the project lead on 2026-12-31. This is not the measure of VOI-08 either.
 - The names « Sorvenac » and « Quintevel » are invented: they are the most likely to be written wrong. **To check** in VOI-08.
 - The ticket refers to the sections 2 and 16 of the notes of the teacher, which are not in this repository.
   **To validate** that this page answers them.

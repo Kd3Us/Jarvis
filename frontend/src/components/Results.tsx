@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { debugMode } from '../debugMode'
 import { analysisError } from '../errors'
 import { headline } from '../format'
 import type { Dictionary } from '../i18n/dictionary'
@@ -174,12 +175,6 @@ export function ResultsAlerts({ view, report, canRetry, onRetry, onPickSaved }: 
 }
 
 // --- Body: the tabs, the limits, the trace -----------------------------------------------------
-
-// « Technical details » only with ?debug=1 in the address (support, technical demo).
-// Without it nothing is rendered: no block, no empty space, no mention.
-function debugMode(): boolean {
-  return new URLSearchParams(window.location.search).get('debug') === '1'
-}
 
 interface ResultsProps {
   report: Report

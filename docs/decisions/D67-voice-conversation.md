@@ -24,8 +24,11 @@ streamed chat of D44.
     question without an answer goes back into the field, unless another one waits;
   - sentences that Whisper is known to write on a silence (« Sous-titres réalisés par… »,
     [list](https://github.com/openai/whisper/discussions/928), read on 2026-12-29) are dropped;
-  - **the durations are on the screen** for each answer: from the end of the question to the first sound, then what is before the question
-    leaves, the start of the answer, the voice, and the dictation alone, which takes place during the silence;
+  - **how long each answer took is measured for us, not for the user**: from the end of the question to the first sound, then what is before
+    the question leaves, the start of the answer, the voice, and the dictation alone, which takes place during the silence. It is on the
+    screen only with `?debug=1` in the address, like « Détails techniques » ([D20](../DECISIONS.md)): asked by the project lead after his trial
+    of 2026-12-31. The user keeps the sentence that says how the mode works. The course subject wants the three durations on the screen after
+    each exchange (step 8): the demo is opened with `?debug=1` ([DEMO.md](../DEMO.md));
   - the microphone closes with the panel, with another analysis, when an answer fails, and after two minutes without a word. One question lasts
     30 s at most: what follows is not kept, until a silence of half a second.
 - **Consequence**: no change in the API and no new dependency. The rules are in [conversation.ts](../../frontend/src/voice/conversation.ts) and
@@ -33,12 +36,13 @@ streamed chat of D44.
   A long question is dictated several times: by our calculation, about 25 s of sound are paid for a question of 9 s ($0.0006 at the price of
   D39) and three minutes for one of 30 s ($0.005), a little more with many pauses.
 - **Tests (written first)**: `speech-detector.test.ts`, `conversation.test.ts`, `live-voice.test.ts`, `conversation.test.tsx`,
-  `live-sound.test.tsx`. Tried in Chrome with a synthetic French voice in place of the microphone and fake models: a question, an interruption,
-  the words of Echo coming back in the microphone, a long question.
+  `live-sound.test.tsx`, `debug-mode.test.tsx`. Tried in Chrome with a synthetic French voice in place of the microphone and fake models: a
+  question, an interruption, the words of Echo coming back in the microphone, a long question. **Then tried and validated by the project lead,
+  on 2026-12-31.**
 - **Limit**:
-  - **this mode was never tried with a real microphone, a real voice nor the real models**: only the dictation and the answers read aloud were
-    ([D39](D39-dictation-whisper.md), [D40](D40-speech-kokoro.md)). The thresholds of loudness and all the times are a first choice, to
-    adjust by listening (VOI-08). The target of the ticket, under 5 s before the first sound, is to be measured: 1.5 s are the silence;
+  - **no measure is recorded from this trial**, neither the times nor the misheard words. The thresholds of loudness and all the times are still
+    a first choice, to adjust by listening (VOI-08). The target of the ticket, under 5 s before the first sound, is to be measured: 1.5 s are
+    the silence;
   - a figure misheard leaves with the question. The text is on the screen, but nobody has to read it. The model is told to take its figures from
     the analysis (D14): a prompt does not guarantee it;
   - in a room where people talk, their words are questions too;
