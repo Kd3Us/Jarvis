@@ -584,6 +584,41 @@ const fr = {
     help: 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne.',
     characters: ' caractères',
   },
+  // Live conversation (VOI-06)
+  conversation: {
+    label: 'Conversation vocale',
+    start: 'Parler avec Echo',
+    end: 'Terminer la conversation',
+    interrupt: 'Interrompre',
+    startNote: 'Posez vos questions à voix haute, Echo répond en parlant. Le micro reste ouvert jusqu’à ce que vous terminiez, et '
+      + 'un service externe écrit ce qu’il entend.',
+    onNote: 'Après un silence, votre phrase part seule, sans relecture. Un service de dictée externe l’écrit ; Echo ne garde pas '
+      + 'votre voix.',
+    saying: 'Vous dites',
+    phase: {
+      asking: 'Si le navigateur le demande, autorisez le micro.',
+      listening: 'Echo vous écoute : parlez.',
+      hearing: 'Echo vous entend…',
+      writing: 'Echo écrit ce que vous avez dit…',
+      thinking: 'Echo réfléchit…',
+      speaking: 'Echo parle. Parlez pour l’interrompre.',
+      speakingAlone: 'Echo parle. Il vous écoutera ensuite.',
+    },
+    seconds: (value: string) => `${value} s`,
+    durations: (total: string, steps: string) => `De la fin de la question au premier son : ${total} (${steps}).`,
+    steps: { wait: 'avant l’envoi', answer: 'début de la réponse', voice: 'voix' },
+    dictation: (time: string) => `Dictée : ${time}.`,
+    notes: {
+      notUnderstood: 'Echo n’a pas compris. Répétez, plus près du micro.',
+      tooLong: 'Une question dure 30 secondes au plus : Echo répond à ce qu’il a entendu.',
+      deaf: 'Du bruit, ou sa propre voix, a interrompu Echo deux fois : il n’écoute plus pendant qu’il parle. Mettez un '
+        + 'casque et relancez la conversation pour pouvoir lui couper la parole.',
+      idle: 'Deux minutes sans parole : la conversation est terminée et le micro est coupé.',
+    },
+    unsupported: 'La conversation vocale n’est pas possible dans ce navigateur. Écrivez votre question.',
+    blocked: 'Le navigateur a bloqué le son. Cliquez dans la page, puis reposez votre question.',
+    stub: 'Mode de démonstration : la dictée ou la voix est factice.',
+  },
   // Dictation in the chat panel (VOI-02)
   dictation: {
     start: 'Dicter la question',
@@ -1184,6 +1219,40 @@ const en: Dictionary = {
     send: 'Send',
     help: 'Enter to send, Shift + Enter for a new line.',
     characters: ' characters',
+  },
+  conversation: {
+    label: 'Voice conversation',
+    start: 'Talk with Echo, in French',
+    end: 'End the conversation',
+    interrupt: 'Interrupt',
+    startNote: 'Ask your questions aloud: Echo answers in French too. The microphone stays open until you end the conversation, and '
+      + 'an outside service writes what it hears.',
+    onNote: 'After a silence, your sentence is sent by itself, without being read again. An outside dictation service writes it; '
+      + 'Echo does not keep your voice.',
+    saying: 'You are saying',
+    phase: {
+      asking: 'If the browser asks, allow the microphone.',
+      listening: 'Echo is listening: speak French.',
+      hearing: 'Echo hears you…',
+      writing: 'Echo is writing what you said…',
+      thinking: 'Echo is thinking…',
+      speaking: 'Echo is speaking. Speak to interrupt it.',
+      speakingAlone: 'Echo is speaking. It will listen to you afterwards.',
+    },
+    seconds: (value) => `${value} s`,
+    durations: (total, steps) => `From the end of the question to the first sound: ${total} (${steps}).`,
+    steps: { wait: 'before it is sent', answer: 'start of the answer', voice: 'voice' },
+    dictation: (time) => `Dictation: ${time}.`,
+    notes: {
+      notUnderstood: 'Echo did not understand. Say it again, closer to the microphone.',
+      tooLong: 'A question lasts 30 seconds at most: Echo answers what it has heard.',
+      deaf: 'A noise, or its own voice, interrupted Echo twice: it no longer listens while it speaks. Put on a headset and start '
+        + 'the conversation again to be able to interrupt it.',
+      idle: 'Two minutes without a word: the conversation is over and the microphone is off.',
+    },
+    unsupported: 'The voice conversation is not possible in this browser. Type your question.',
+    blocked: 'The browser blocked the sound. Click on the page, then ask your question again.',
+    stub: 'Demonstration mode: the dictation or the voice is fictitious.',
   },
   dictation: {
     start: 'Dictate the question, in French',

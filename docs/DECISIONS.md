@@ -596,7 +596,8 @@ not conflict here.
   The Benchmark system prompt still says to take the revenue « des constats existants »;
   the code block is what actually provides it. `?debug=1` hides the trace, it does not
   protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
-  screen part has no automated test (D13).
+  screen part has a test since VOI-06, which shows how long a voice answer took with the same option
+  ([D67](decisions/D67-voice-conversation.md)).
 - **Alternatives rejected**: Not recorded.
 
 ## D21. Consistency checks of the normalized balance sheet, rounding tolerance in printed units

@@ -95,6 +95,6 @@ export const askChat = (question: string): Promise<ChatReply> =>
     JSON.stringify({ question, spoken: voiceAnswersOn() }))
 
 // The body of a question. `spoken` (CTR-04): the user listens to the answers, so they should be short
-export const askingBody = (question: string): string => JSON.stringify({ question, spoken: voiceAnswersOn() })
+export const askingBody = (question: string, spoken = voiceAnswersOn()): string => JSON.stringify({ question, spoken })
 
 export const resetChat = (): Promise<{ messages: [] }> => post<{ messages: [] }>('/api/analysis/chat/reset')

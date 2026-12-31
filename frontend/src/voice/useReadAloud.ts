@@ -3,12 +3,12 @@
 // later is never played. Closing the panel and sending a question both stop the voice, each on its own.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError } from '../api'
 import type { ChatMessage } from '../types'
+import { playerOf, problemOf, refusalOf, silence } from './player'
 import { keepVoiceAnswers, voiceAnswersOn } from './preference'
 import { speak } from './speak'
 import type { Speech } from './speak'
-import { speechParts, speechProblem } from './speechParts'
+import { speechParts } from './speechParts'
 import type { SpeechProblem } from './speechParts'
 
 // Place of a message in the thread, and what its reading is doing
@@ -31,34 +31,19 @@ interface Run {
   player: HTMLAudioElement | null
 }
 
-class Blocked extends Error {}
-
-function problemOf(error: unknown): SpeechProblem {
-  if (error instanceof ApiError) return speechProblem(error.code)
-  return error instanceof Blocked ? 'blocked' : 'failed'
-}
-
-// Off for good: without its source, the « play » key of the keyboard cannot start the sound again
-function silence(player: HTMLAudioElement) {
-  player.pause()
-  player.removeAttribute('src')
-  player.load()
-}
-
 // Ends with the sound. A stopped run is left there: its player is silent and nobody waits for it any more.
 function playSound(run: Run, speech: Speech, onStart: () => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const player = new Audio(`data:audio/wav;base64,${speech.audio}`)
+    const player = playerOf(speech)
     run.player = player
     player.onended = () => resolve()
     player.onerror = () => reject(new Error('sound'))
-    player.play().then(onStart, (error: unknown) => {
-      reject(error instanceof Error && error.name === 'NotAllowedError' ? new Blocked() : new Error('sound'))
-    })
+    player.play().then(onStart, (error: unknown) => reject(refusalOf(error)))
   })
 }
 
-export function useReadAloud(open: boolean, sending: boolean, messages: ChatMessage[] | undefined): ReadAloud {
+// `live`: a conversation says the answers itself, while they are written (VOI-06)
+export function useReadAloud(open: boolean, sending: boolean, messages: ChatMessage[] | undefined, live = false): ReadAloud {
   const [reading, setReading] = useState<Reading>(null)
   const [stub, setStub] = useState(false)
   const [on, setOnState] = useState(voiceAnswersOn)
@@ -118,8 +103,8 @@ export function useReadAloud(open: boolean, sending: boolean, messages: ChatMess
     if (!open) stop()
   }, [open, stop])
   useEffect(() => {
-    if (sending) stop()
-  }, [sending, stop])
+    if (sending || live) stop()
+  }, [sending, live, stop])
   useEffect(() => stop, [stop])
 
   // A new list: a new answer (read when the user asked for it), or a new conversation. The list found when the
@@ -130,10 +115,10 @@ export function useReadAloud(open: boolean, sending: boolean, messages: ChatMess
     if (!before || before === messages) return
     stop()
     const last = (messages?.length ?? 0) - 1
-    if (!on || !open || sending || !messages || messages[last]?.role !== 'assistant') return
+    if (!on || live || !open || sending || !messages || messages[last]?.role !== 'assistant') return
     const timer = window.setTimeout(() => play(last, messages[last].text), 0)   // once the answer is on the screen
     return () => window.clearTimeout(timer)
-  }, [messages, on, open, sending, play, stop])
+  }, [messages, on, live, open, sending, play, stop])
 
   return { reading, stub, on, setOn, play, stop }
 }

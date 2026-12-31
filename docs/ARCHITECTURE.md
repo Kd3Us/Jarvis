@@ -148,6 +148,7 @@ call it and it does not get the `RunState`.
 | Turns | 3 model calls at most per question, existing `AgentLoop` |
 | Memory | Last 3 exchanges sent to the model, 10 displayed; cleared by another analysis or « Nouvelle conversation » |
 | Concurrency | One question at a time; during a question, launching, loading and validating return `409 chat_busy` |
+| Voice | Dictation ([D41](decisions/D41-dictation-screen.md)), answers read aloud ([D43](decisions/D43-read-aloud-screen.md)), live conversation ([D67](decisions/D67-voice-conversation.md)): run by the browser ([voice/](../frontend/src/voice)) around the same chat, through `/api/voice/transcribe` and `/api/voice/speak` |
 | Provider | `chat` role of the active provider, `max_tokens` 2048 on Together (1024 on Groq), temperature 0.2, at most 2 retries per call. The application never resends a question |
 
 Decision and limits: [DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report).
@@ -219,7 +220,7 @@ summarized arguments, attempt, error code.
 | Chat: analysis data outside the system prompt, one line per item, `<` and `>` escaped; PDF text never in the context; tool result cut at 2 500 characters with a notice; « Données fictives » line added after `rechercher_rag`; 3 model calls at most; one question at a time (`409 chat_busy`); question and answer absent from the logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
 | Question about an image (REV-02): its model gets neither the analysis, nor the PDF, nor a tool; its answers never reach the model of the chat, a finding or the report; the image (JPEG or PNG, 4 MB at most) is not decoded, kept or logged, and never goes to the fallback model; a reminder that a model can misread ends each answer. | [agents/image_chat.py](../backend/agents/image_chat.py), [agents/chat.py](../backend/agents/chat.py) `messages_for_model`, [factory.py](../backend/providers/factory.py) | `test_image_chat.py`, `test_api_image.py` |
 | The trace never keeps raw arguments: summary by allowlist when a step is written and when a saved analysis is loaded; a tool unknown to the registry is written `inconnu` in the trace and the logs; closed list of error codes, never the exception message. | [journal.py](../backend/agents/journal.py), [loop.py](../backend/agents/loop.py), [agent.py](../backend/agents/agent.py), [saved_analysis.py](../backend/agents/saved_analysis.py) | `test_execution_journal.py`, `frontend/tests/components/trace-journal.test.tsx` |
-| « Détails techniques » (trace of the agents and tools, tool errors) is rendered only with `?debug=1` in the address. | [Results.tsx](../frontend/src/components/Results.tsx) `debugMode` | none for the address; what it shows: `frontend/tests/components/trace-journal.test.tsx` |
+| « Détails techniques » (trace of the agents and tools, tool errors), and how long an answer took in a live conversation, are rendered only with `?debug=1` in the address. | [debugMode.ts](../frontend/src/debugMode.ts) | `frontend/tests/components/debug-mode.test.tsx`, `conversation.test.tsx`; what « Détails techniques » shows: `trace-journal.test.tsx` |
 
 ### 5.2 Rely only on a prompt (not guaranteed)
 

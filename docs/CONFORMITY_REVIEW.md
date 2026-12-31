@@ -87,7 +87,7 @@ The review counts the React screen, and names the first chat when it holds the o
 | G2 | The chat forgets after 3 exchanges and may refuse a question outside the analysis | **No ticket yet: to create** (proposal below) |
 | G3 | The time of the first words | UX-08 is done. Its card accepts them in under 2 s, the subject asks for less than 1 s: read `first_text_ms` in the log with a real model and note the difference |
 | G4 | The three checks of step 5 with a real model: the total of a real receipt, a photo over 5 MB, a second question | REV-02: done with a fake model, see [D62](decisions/D62-image-questions.md) |
-| G5 | Dictation, speech, conversation, durations | VOI-01 to VOI-06, then INT-02 |
+| G5 | Dictation, speech, conversation, durations | VOI-01 to VOI-05: written, tried with the real service on 2026-12-28 and 29. VOI-06: written, tried and validated by the project lead on 2026-12-31; the durations are shown with `?debug=1` only ([D67](decisions/D67-voice-conversation.md)). Then the measure (VOI-08) and INT-02 |
 | G6 | Install tried by someone else | INT-03 |
 | G7 | Use shown to every user | Decision [D37](decisions/D37-no-user-account-connection.md): kept behind `?debug=1` |
 | G8 | Third-party notice on the screen, retention rules read | Done: [D46](decisions/D46-retention.md) |

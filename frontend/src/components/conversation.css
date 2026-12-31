@@ -1,0 +1,146 @@
+/* The live conversation, at the bottom of the chat panel (VOI-06) */
+.conversation {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+}
+
+.conversation.is-on {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--sea);
+  border-radius: 12px;
+  background: var(--side);
+}
+
+.conversation__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.conversation__button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--sea);
+  border-radius: 999px;
+  background: var(--page);
+  color: var(--sea-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversation__button:hover:not(:disabled) {
+  background: var(--side);
+}
+
+.conversation__button:disabled {
+  border-color: var(--rule);
+  color: #6f7d78;
+  cursor: not-allowed;
+}
+
+.is-on .conversation__button {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.conversation__state {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.conversation__state p {
+  flex: 1;
+}
+
+.conversation__dot {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--rule-strong);
+}
+
+/* The microphone hears somebody, Echo speaks: two colors, and the words beside them */
+.conversation__dot.is-listening,
+.conversation__dot.is-hearing {
+  background: var(--bad);
+}
+
+.conversation__dot.is-speaking {
+  background: var(--sea);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .conversation__dot.is-hearing,
+  .conversation__dot.is-speaking {
+    animation: conversation-pulse 0.9s ease-in-out infinite;
+  }
+}
+
+@keyframes conversation-pulse {
+  50% {
+    transform: scale(1.45);
+  }
+}
+
+.conversation__hush {
+  flex: none;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--sea);
+  border-radius: 999px;
+  background: var(--sea);
+  color: var(--on-sea);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conversation__hush[aria-disabled='true'] {
+  border-color: var(--rule);
+  background: var(--page);
+  color: #6f7d78;
+  cursor: not-allowed;
+}
+
+/* Empty, it takes no row */
+.conversation__live:empty {
+  position: absolute;
+}
+
+.conversation__note {
+  color: var(--warn);
+}
+
+.conversation__problem {
+  color: var(--bad);
+}
+
+/* Nothing is being typed: the field takes one line, and the thread the rest */
+.chat-panel__foot:has(.conversation.is-on) .chat__field:placeholder-shown {
+  min-height: 2.4rem;
+  white-space: nowrap;
+}
+
+.chat-panel__foot:has(.conversation.is-on):has(.chat__field:placeholder-shown) .chat__row {
+  display: none;
+}
+
+/* What is being said is not a question yet */
+.chat__message--heard .chat__text {
+  opacity: 0.75;
+  font-style: italic;
+}

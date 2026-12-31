@@ -29,6 +29,6 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-01, on the contract o
     the screen (VOI-02) bound it;
   - Whisper can write a sentence nobody said: about 1 % of the transcriptions in
     [a 2024 study](https://arxiv.org/abs/2402.08021), more often with long pauses. Hence the text shown before it is
-    sent (VOI-02). The hands-free mode (VOI-06) has no such step: to be decided there.
+    sent (VOI-02). The live conversation (VOI-06) has no such step: what it does instead is in [D67](D67-voice-conversation.md).
 - **Alternatives rejected**: automatic language (a short French sentence can be read as another language); a parser
   of WebM and MP4 in the code; writing the audio to a temporary file.

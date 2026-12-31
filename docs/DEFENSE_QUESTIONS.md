@@ -52,12 +52,14 @@ answers for a decision taken after a wrong sentence, and whether a bank would ac
 **Q8. Which concrete use justifies the voice?**
 
 A director whose next meeting is in five minutes, with his analysis open on his computer. He asks « Quel est le montant de
-mon découvert ? » and listens while he gathers his papers. We wrote ten such questions with the expected answers. The voice
-is written, but not yet tried with the real service. The salesperson, your example, comes later: Echo would have to work
+mon découvert ? » and listens while he gathers his papers. We wrote ten such questions with the expected answers. The
+dictation and the answers read aloud were tried with the real service and work; their errors and their delays are not measured
+yet. He can dictate his question and read it before he sends it, or talk with Echo without touching the computer, and speak
+over it: we tried this live conversation on 31 December. The salesperson, your example, comes later: Echo would have to work
 without the customer's balance sheet.
 
-*Scenario done: [VOICE_SCENARIO.md](VOICE_SCENARIO.md). Voice in review: VOI-01 to VOI-05. Measure of its errors: not done,
-VOI-08.*
+*Scenario done: [VOICE_SCENARIO.md](VOICE_SCENARIO.md). Dictation and reading aloud done: VOI-01 to VOI-05, tried on 28 and 29
+December 2026. Live conversation: VOI-06 ([D67](decisions/D67-voice-conversation.md)). Measure of the errors: not done, VOI-08.*
 
 **Q28. What is the real difference with a well-built Excel file?**
 

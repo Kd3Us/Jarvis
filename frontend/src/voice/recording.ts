@@ -22,6 +22,7 @@ const BY_ERROR_NAME: Record<string, DictationProblem> = {
   OverconstrainedError: 'noMicrophone',
   NotReadableError: 'busyMicrophone',
   AbortError: 'busyMicrophone',
+  NoLiveSound: 'unsupported',   // voice/microphone.ts
 }
 
 export function microphoneProblem(error: unknown): DictationProblem {

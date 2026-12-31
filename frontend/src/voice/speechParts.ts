@@ -64,6 +64,13 @@ export function speechParts(text: string): string[] {
   return parts.filter((part) => HAS_WORDS.test(part))
 }
 
+// VOI-06: the sentences of an answer that is still being written. The last one waits for the first letter of the next: the
+// end of « voir p. » is not known before it. `whole`: the answer is complete, the last sentence too.
+export function completeSentences(text: string, whole: boolean): string[] {
+  const sentences = text.trimEnd().split(/\r?\n/).flatMap((line) => line.split(AFTER_SENTENCE))
+  return (whole ? sentences : sentences.slice(0, -1)).map((sentence) => sentence.trim()).filter((s) => HAS_WORDS.test(s))
+}
+
 const BY_CODE: Record<string, SpeechProblem> = {
   not_implemented: 'notAvailable',
   setup_error: 'notAvailable',
