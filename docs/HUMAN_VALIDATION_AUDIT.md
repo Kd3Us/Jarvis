@@ -29,7 +29,7 @@ The card names `backend/agents/approval.py`. **That file is not the one that pro
 | Question | Answer | How it is proved |
 |---|---|---|
 | Can the path write in the balance sheet, or anywhere? | No | The whole path runs while Python reports every file written, deleted or renamed and every program started: the list is empty. The normalized balance sheet is the same before and after. The React screen is what was tested; for the Streamlit fallback, its source code was read. |
-| Can the findings leave before the approval? | Only on the screen, in « Enregistrer » and in the project file (UX-05) | Every address of the API is read before the approval: only these three give the findings. |
+| Can the findings leave before the approval? | Only on the screen, in the project file (« Enregistrer l'analyse », UX-05) and in the older saved analysis | Every address of the API is read before the approval: only these three give the findings. |
 | Can a model act without approval? | No | Every tool of every agent and of the chat is on a list of tools that only read or compute. The export is the only one that acts, and it waits. |
 | Can something other than a click approve? | No | `approve` is used by the route of the button and by the button of Streamlit, and the state « approuvée » is written nowhere else. |
 | Is a refusal final? | Yes | An action refused cannot be approved afterwards (`409 not_pending`). |
@@ -47,8 +47,8 @@ know, would still pass: the review of the pull request stays necessary.
 
 | What | Why it is accepted |
 |---|---|
-| « Enregistrer » (`GET /api/analysis/saved-file`): the analysis in JSON | Intended: **the approval is about the final report**, not about the copy the user keeps for himself (project lead, 2026-12-28). The user asks for it with a click, no agent can. It holds the same findings as the report. |
-| The project file (`GET /api/project/export`, UX-05): the analysis, its balance sheet and the conversation, in JSON | Intended, for the same reason (same decision). The approval does not leave with the file: once loaded again, the report waits for a new one. |
+| The older saved analysis (`GET /api/analysis/saved-file`, no button on the React screen since UX-06): the analysis in JSON | Intended: **the approval is about the final report**, not about the copy the user keeps for himself (project lead, 2026-12-28). The user asks for it with a click, no agent can. It holds the same findings as the report. |
+| « Enregistrer l'analyse », the project file (`GET /api/project/export`, UX-05): the analysis, its balance sheet and the conversation, in JSON | Intended, for the same reason (same decision). The approval does not leave with the file: once loaded again, the report waits for a new one. |
 | The text of the PDF, sent to the model provider | It is the analysis itself, started by the user who drops the file. |
 | An image attached to a question, sent to the model provider (REV-02) | The user attaches it and asks. The screen says that it goes to an outside service. |
 | The recording of a question, or the text of an answer to read aloud, sent to Together (VOI-01, VOI-03) | The user presses the microphone or « Écouter », or turns « Réponses vocales » on. |

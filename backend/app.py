@@ -26,6 +26,7 @@ if str(BACKEND) not in sys.path:  # `streamlit run backend/app.py` from the repo
 
 from agents.agent import approve, reject
 from agents.orchestrator import run_analysis
+from agents.project_file import loads_any
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from analysis_view import (
@@ -165,7 +166,7 @@ def load_saved(uploaded) -> None:
         return  # already loaded: keep the decisions taken since
     st.session_state.saved_marker = marker
     try:
-        set_result(loads_analysis(data.decode("utf-8")))
+        set_result(loads_any(data))
     except UnicodeDecodeError:
         st.session_state.load_error = "Analyse enregistrée illisible : le fichier n'est pas un texte UTF-8."
     except ValueError as exc:

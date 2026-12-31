@@ -73,8 +73,8 @@ from agents.naf_choice import (
 )
 from agents.orchestrator import AnalysisResult
 from agents.project_file import (
+    FORGOTTEN_MESSAGE,
     MAX_PROJECT_BYTES,
-    NOTHING_TO_EXPORT_MESSAGE,
     Project,
     ProjectRefused,
     dumps_project,
@@ -733,7 +733,7 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         snap = session.snapshot()
         result = snap["result"]
         if result is None:
-            raise ApiError(409, "nothing_to_export", NOTHING_TO_EXPORT_MESSAGE)
+            raise ApiError(409, "nothing_to_export", FORGOTTEN_MESSAGE)
         exchanges = session.exchanges(result)
         try:
             data = dumps_project(result, exchanges, snap.get("expires_at"), try_out=make_every_answer)

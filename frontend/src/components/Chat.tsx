@@ -422,6 +422,9 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
               {!state.document_readable && (
                 <p className="chat-panel__note small">{t.chat.noPdfText}</p>
               )}
+              {state.messages.some((message) => message.restored) && (
+                <p className="chat-panel__note small">{t.chat.restored}</p>
+              )}
 
               {state.messages.length === 0 && !live && (
                 <div className="chat-suggest">
@@ -447,9 +450,11 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
                   aria-live={conversation.on ? 'off' : undefined}>
                   {state.messages.map((message: ChatMessage, i) => (
                     <li key={i} ref={i === lastAnswerIndex ? lastAnswer : undefined}
-                      className={`chat__message chat__message--${message.role}`}>
+                      className={`chat__message chat__message--${message.role}${message.restored ? ' chat__message--restored' : ''}`}>
                       {/* 4. Bubbles: you on the right, Echo on the left */}
-                      <p className="visually-hidden">{message.role === 'user' ? t.chat.you : 'Echo'}</p>
+                      <p className="visually-hidden">
+                        {message.role === 'user' ? t.chat.you : 'Echo'}{message.restored && ` ${t.chat.fromFile}`}
+                      </p>
                       {message.role === 'user' ? <p className="chat__text">{message.text}</p>
                         : <Answer text={message.text} />}
                       {message.role === 'assistant' && (message.tools ?? []).length > 0 && (

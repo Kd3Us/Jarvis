@@ -8,7 +8,6 @@ import type { ChatReply, ChatState, View } from './types'
 import { voiceAnswersOn } from './voice/preference'
 
 export const REPORT_URL = '/api/analysis/report'
-export const SAVED_FILE_URL = '/api/analysis/saved-file'
 
 // Never shown as is: the screen shows the text of the dictionary for the code « api_down » (errors.ts)
 const API_DOWN_MESSAGE = 'The Echo API is not responding.'
@@ -75,8 +74,32 @@ export const startAnalysis = (file: File, companyHeaders: Record<string, string>
 export const lookupCompany = (id: string): Promise<{ company: CompanyProfile }> =>
   post<{ company: CompanyProfile }>('/api/company', { 'Content-Type': 'application/json' }, JSON.stringify({ id }))
 
-export const loadSaved = async (file: File): Promise<View> =>
-  post<View>(`/api/analysis/saved${V2}`, { 'Content-Type': 'application/json' }, await file.text())
+// UX-06: one button for the two kinds of file, a project (UX-05) and an older saved analysis. Another JSON goes to the second
+// address, which refuses it; what is not JSON stays here (errors.ts), because the server would answer with the words of a program
+export const loadSaved = async (file: File): Promise<View> => {
+  const text = await file.text()
+  let content: { format?: unknown } | null
+  try {
+    content = JSON.parse(text)
+  } catch {
+    throw new ApiError(0, 'not_a_saved_file', 'Not a JSON file.')
+  }
+  return post<View>(`${content?.format === 'echo-project' ? '/api/project/import' : '/api/analysis/saved'}${V2}`,
+    { 'Content-Type': 'application/json' }, text)
+}
+
+// The balance sheet, the analysis and the conversation in one file. Read whole before it is given to the browser: a link would
+// download the error of the server
+export async function exportProject(): Promise<Blob> {
+  let response: Response
+  try {
+    response = await fetch('/api/project/export')
+    if (response.ok) return await response.blob()
+  } catch {
+    throw new ApiError(0, 'api_down', API_DOWN_MESSAGE)
+  }
+  return readBody<never>(response)   // always throws: the error it describes
+}
 
 export const decide = (index: number, decision: 'approve' | 'reject'): Promise<View> =>
   post<View>(`/api/analysis/pending/${index}/${decision}${V2}`)

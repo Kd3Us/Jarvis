@@ -50,10 +50,11 @@ OTHER_FILE_MESSAGE = ("Ce fichier n'est pas un projet Echo. Pour une analyse enr
                       "« Charger une analyse ».")
 DAMAGED_MESSAGE = "Ce projet Echo est abîmé ou a été modifié : il ne peut pas être chargé."
 NOTHING_TO_EXPORT_MESSAGE = "Seule une analyse réussie peut être exportée."
+FORGOTTEN_MESSAGE = "Echo n'a plus cette analyse : elle a été effacée, ou Echo a redémarré. Relancez-la avec votre PDF."
 CANNOT_BE_KEPT_MESSAGE = ("Cette analyse ne peut pas être exportée : elle vient d'un fichier modifié ou trop ancien. "
                           "Relancez l'analyse avec votre PDF, puis exportez-la.")
 
-__all__ = ["Project", "ProjectRefused", "dumps_project", "loads_project"]
+__all__ = ["Project", "ProjectRefused", "dumps_project", "loads_any", "loads_project"]
 
 
 class ProjectRefused(ValueError):
@@ -185,6 +186,17 @@ def loads_project(data: bytes, try_out: TryOut | None = None) -> Project:
         except Exception as exc:   # a number too big to be written, for example
             raise ProjectRefused("display") from exc
     return Project(result, exchanges)
+
+
+def loads_any(data: bytes) -> AnalysisResult:
+    """The analysis of a project, or of the older file that holds nothing else: for the two readers without the API, the
+    Streamlit screen and ``try_orchestrator.py --load`` (UX-06). Raises ValueError, with a message for the user."""
+    try:
+        return loads_project(data).result
+    except ProjectRefused as exc:
+        if exc.step not in ("size", "json", "format"):   # a damaged project is not read again with fewer checks
+            raise
+    return loads_analysis(data.decode("utf-8"))
 
 
 # --- writing ----------------------------------------------------------------------------------------------------------

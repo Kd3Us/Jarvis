@@ -61,6 +61,7 @@ function ownMessage(code: string, t: Dictionary): string | null {
   // The server message names the .env file and the key: meant for the developer, not the client
   if (code === 'setup_error') return t.errors.setup
   if (code === 'image_refused') return t.image.refused
+  if (code === 'not_a_saved_file') return t.errors.notSaved
   // Development fixture missing or invalid (dev/fixture.ts): the detail is in the console
   if (code === 'fixture_invalid') return t.errors.fixtureInvalid
   return null

@@ -262,8 +262,9 @@ Errors any route can return:
   `403 approval_required`. A question does not extend the delay; an analysis or a question in progress ends first.
 - `GET /api/privacy` (QUA-05): what the notice of the upload screen needs. `text_provider` and `voice_provider` are
   `{"name": "Together AI", "policy_url": "https://…"}`; `text_provider` is `null` when `LLM_PROVIDER` is unknown.
-- The React screen offers « Charger une analyse » (`POST /api/analysis/saved`) and
-  « Enregistrer l'analyse » (`GET /api/analysis/saved-file`); it has no button for
+- The React screen offers « Enregistrer l'analyse » (`GET /api/project/export`) and « Charger une analyse »
+  (`POST /api/project/import`, or `POST /api/analysis/saved` for an older file: it reads `format` first,
+  [D70](decisions/D70-project-file-on-screen.md)). It has no button for `GET /api/analysis/saved-file` nor
   `POST /api/analysis/example` any more (the Streamlit screen still has its own example button).
 - `X-Echo-Siren` and `X-Echo-Naf` (BEN-01, DECISIONS.md D31), both optional, checked before
   anything starts (no model built, no lookup): a SIREN (9 digits) or a SIRET (14 digits), spaces
@@ -390,7 +391,8 @@ It is a `POST` so that no log of addresses keeps a line of the balance sheet, an
 }
 ```
 
-`expires_at` (QUA-05): when everything is deleted, ISO 8601 in UTC; `null` when there is nothing to delete.
+`expires_at` (QUA-05): when everything is deleted, ISO 8601 in UTC; `null` when there is nothing to delete. The screen warns
+one hour before (UX-06).
 
 `progress` lists the model calls as they happen (agent recognised by its system
 prompt, `non identifié` otherwise). Since INT-01 the first entry is `extraction`, the reading of the
@@ -566,7 +568,7 @@ Body: the change of each lever in percent, from -50 to 50; 0 when it is not give
 | HTTP | `code` | When |
 |---|---|---|
 | 400 | `invalid_request` | not JSON, unknown lever, not a number, over 50 % |
-| 409 | `simulation_unavailable` | not all the lines: a loaded analysis does not contain them, or they could not be read, or the sales or the goods are missing or inconsistent. The message gives the reason, in French |
+| 409 | `simulation_unavailable` | not all the lines: an older saved analysis does not contain them (a project does), or they could not be read, or the sales or the goods are missing or inconsistent. The message gives the reason, in French |
 | 409 | `no_analysis`, `analysis_running` | nothing to simulate yet |
 | 413, 415 | `payload_too_large`, `unsupported_media_type` | |
 
@@ -600,7 +602,7 @@ Implemented in `backend/agents/chat.py` (assistant), `backend/api.py` (routes) a
   kept). `false` for a saved analysis or the example: `lire_document` is then not offered.
 - `messages`: the last 10 exchanges, oldest first. `tools` lists the tools that succeeded.
 - `"restored": true` (UX-05) on a message that comes from a project file, absent on the others. These messages are shown
-  only: the model does not know them, and the screen should say so (UX-06).
+  only: the model does not know them, and the screen says so (UX-06).
 
 ### Ask (`POST /api/analysis/chat`)
 
@@ -693,7 +695,8 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
 The user keeps an analysis in one file and loads it again later: the balance sheet as it was read, the analysis and the
 conversation. Format: [echo_project.md](schemas/echo_project.md) (CTR-03). Implemented in
 [project_file.py](../backend/agents/project_file.py), tested in `jarvis_tests/test_project_file.py`,
-[D61](decisions/D61-project-export-import.md). The React screen has no button for it yet: UX-06.
+[D61](decisions/D61-project-export-import.md). In the React screen: « Enregistrer l'analyse » and
+« Charger une analyse » (UX-06, [D70](decisions/D70-project-file-on-screen.md)).
 
 **`GET /api/project/export`** gives `projet_echo.json`, of a complete analysis only. A chat question may be running: its
 answer is not in the file. The questions about an image (REV-02) are not in it either: `chat` can be empty while the screen

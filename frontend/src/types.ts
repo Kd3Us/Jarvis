@@ -158,6 +158,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   tools?: string[]
+  restored?: boolean   // UX-05: read in a project file. The model never gets it
 }
 
 export interface ChatState {
