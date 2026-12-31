@@ -238,4 +238,24 @@ describe('card of a figure sent as text (figure_text)', () => {
     expect(norm(figure.textContent)).toContain(text)
     expect(norm(figure.querySelector('[lang="fr"]')?.textContent)).toBe(text)
   })
+
+  // UX-14: only the value keeps the large letters of the other cards
+  test('a comparison: what the value is compared with is apart, right after it', () => {
+    const text = '0,44 % contre une médiane de 3,13 % (exercice 2021), écart -2,69 points, soit 1 234 € de moins'
+    const { container } = show(withFinding('F8', { figure_text: text }), 'bad', 'en')
+    const figure = card(container, 'Le client principal demande').querySelector('.figure [lang="fr"]') as HTMLElement
+    expect(figure.childNodes).toHaveLength(2)
+    expect(figure.firstChild?.textContent).toBe('0,44 % ')
+    // A line never ends between a number and its unit
+    expect(figure.querySelector('.figure__compared')?.textContent)
+      .toBe('contre une médiane de 3,13\u00a0% (exercice 2021), écart -2,69\u00a0points, soit 1\u00a0234\u00a0€ de moins')
+    expect(norm(figure.textContent)).toBe(text)
+  })
+
+  test('a single value, sent as a text or computed: nothing apart', () => {
+    const { container } = show(withFinding('F8', { figure_text: '38 %' }), 'bad')
+    expect(norm(card(container, 'Le client principal demande').querySelector('.figure')?.textContent)).toContain('38 %')
+    expect(container.querySelectorAll('.figure').length).toBeGreaterThan(1)
+    expect(container.querySelector('.figure__compared')).toBeNull()
+  })
 })

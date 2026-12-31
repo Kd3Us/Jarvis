@@ -23,8 +23,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-01, on the contract o
   of audio ([price list](https://docs.together.ai/docs/serverless/models), read on 2026-12-28).
 - **Tests (written first)**: `test_voice_stt.py`, `test_voice_http.py`, on fake answers in memory.
 - **Limit**:
-  - **never tried with the real service**: the request follows its documentation, and the sound of a real microphone
-    was not heard. To be tried before the demo, with the questions of ticket VOI-07;
+  - tried with the real service by the project lead: through the API on 2026-12-28 (« 635 900 euros » came back), then with a
+    microphone on the screen on 2026-12-29. **Its errors are not measured**: the ten questions of VOI-07 are for ticket VOI-08;
   - a file that is too long is refused, but it may have been sent and paid. The size limit (10 MB) and the timer of
     the screen (VOI-02) bound it;
   - Whisper can write a sentence nobody said: about 1 % of the transcriptions in

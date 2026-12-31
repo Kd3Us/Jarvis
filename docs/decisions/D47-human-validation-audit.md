@@ -8,7 +8,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket QUA-06.
 - **Choice**:
   - the tests run the whole path under an audit hook of Python (`sys.addaudithook`), which reports every file
     opened to be written, deleted or renamed, from any thread: the list must be empty;
-  - before the approval, every address of the API is read: only the screen and « Enregistrer » give the findings;
+  - before the approval, every address of the API is read: only the screen, « Enregistrer » and the project file (UX-05) give the findings;
   - the tests also read the source code. The usual ways to write, to act or to approve make them fail until someone adds
     the new one to the list, with its reason;
   - `services/output_file.py`: three scripts run by hand write only a `.json` file. `make_bilan_pdf.py` does not replace a

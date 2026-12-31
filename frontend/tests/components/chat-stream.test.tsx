@@ -124,6 +124,19 @@ describe('while the model writes', () => {
     expect(bubbles()[1].textContent).not.toContain(t.chat.toolLabel.lire_document)
   })
 
+  // DAT-13: only the demo has internal data. For any other balance sheet, a note about them would be about nothing
+  test('the note on the internal data is there while Echo searches them, and only then', async () => {
+    await askQuestion()
+    expect(screen.getByRole('status').textContent).toContain(t.chat.thinking)
+    expect(document.body.textContent).not.toContain(t.chat.waitNote)
+    await send('restart', { tools: ['lire_document'] })
+    expect(document.body.textContent).not.toContain(t.chat.waitNote)
+    await send('restart', { tools: ['rechercher_rag'] })
+    expect(screen.getByRole('status').textContent).toContain(t.chat.waitNote)
+    await send('delta', { text: 'Deux clients paient en retard.' })
+    expect(document.body.textContent).not.toContain(t.chat.waitNote)
+  })
+
   test('a tool of an unknown name is not shown', async () => {
     await askQuestion()
     await send('restart', { tools: ['effacer_tout'] })

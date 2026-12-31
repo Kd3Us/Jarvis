@@ -5,7 +5,7 @@
 import { DICTIONARIES } from '../i18n/dictionary.ts'
 import type { Lang } from '../i18n/dictionary.ts'
 import type { InputV2, TextNumberV2 } from '../types.ts'
-import { sourceLine } from './format.ts'
+import { numberText, sourceLine } from './format.ts'
 
 export type Unverified = TextNumberV2 & { status: 'no_source' | 'ambiguous' }
 
@@ -67,7 +67,7 @@ export interface InputRow {
 // the document (balance sheet) or the locator of the row (internal file, dataset).
 export function inputRow(input: InputV2, lang: Lang): InputRow {
   const t = DICTIONARIES[lang]
-  const value = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 2 }).format(input.value)
+  const value = numberText(input.value, t.locale)
   const period = input.period === 'n' ? t.detail.periodN
     : input.period === 'n_minus_1' ? t.detail.periodN1
       : input.source.type === 'external' ? input.source.data_date : ''

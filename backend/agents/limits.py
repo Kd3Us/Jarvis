@@ -25,6 +25,10 @@ BEN-04 (D33): a NAF class absent from the INPI ratios (``RunState.sector_missing
 failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``. BEN-02: the
 sentence proposes the closest other classes, to type in « Code NAF ».
 
+BEN-07 (D73): the gross margin is compared for the companies that resell goods only. For the others, one sentence says so as soon as the
+sector was read, with or without a finding: it may be the reason why there is none. Same CTR-02 code as an absent class: the list of the
+codes is part of the project files of the users (CTR-03), which a new one would change.
+
 INT-01 (D36): when the extraction gave no balance sheet, one sentence says why (closed codes of
 ``services.balance_sheet_reader``), also a CTR-02 limit ``balance_sheet_not_used``. ``split_limits`` takes
 the section off an answer: v2 has it in ``limits``, never in ``answer`` (``agents.limits_v2``).
@@ -78,6 +82,9 @@ SECTOR_COPY_CODE = "sector_local_copy"
 # BEN-04
 SECTOR_CLASS_MISSING_LINE = "Comparaison sectorielle non réalisée : classe NAF {naf} absente des ratios INPI."
 SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
+# BEN-07
+SECTOR_GROSS_MARGIN_LINE = ("Marge brute non comparée au secteur : pour cette activité, les ratios de l'INPI ne la mesurent pas comme "
+                            "Echo.")
 # BEN-02. « Code NAF » is on the first screen only: the user has to start an analysis again
 CLOSE_CLASSES_LINE = " Activités proches à essayer dans « Code NAF », avant une nouvelle analyse : {codes}."
 
@@ -229,8 +236,12 @@ def not_used_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
 
 
 def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
-    """``sector_limits`` of the analysis, only when the Benchmark recorded a (non fictitious) finding."""
-    return sector_limits(limits.sector_reading) if _benchmark_findings(limits.findings) else []
+    """The gross margin that is not compared (BEN-07), whatever was recorded, then ``sector_limits``, only when the Benchmark recorded
+    a (non fictitious) finding."""
+    reading, found = limits.sector_reading, []
+    if reading is not None and not reading.gross_margin:
+        found.append({"code": SECTOR_CLASS_MISSING_CODE, "text": SECTOR_GROSS_MARGIN_LINE})
+    return found + (sector_limits(reading) if _benchmark_findings(limits.findings) else [])
 
 
 def _agent_naf_line(findings: list[Finding], classes: tuple[str, ...]) -> str:
@@ -345,6 +356,7 @@ __all__ = [
     "SECTOR_CLASS_MISSING_LINE",
     "SECTOR_COPY_CODE",
     "SECTOR_COPY_LINE",
+    "SECTOR_GROSS_MARGIN_LINE",
     "SECTOR_STALE_CODE",
     "SECTOR_STALE_LINE",
     "SECTOR_YEAR_LINE",

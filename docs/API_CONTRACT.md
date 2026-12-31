@@ -8,7 +8,7 @@
 > The last part, « Analysis contract v2 (CTR-02) », is **served on request** since INT-01: the routes
 > that return the analysis take `?contract=2` (the React screen does). v1 stays the default.
 > The voice routes of this draft (`/api/transcribe`, `/api/speech`) are **superseded** by
-> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), which is implemented as stubs.
+> « Voice API (CTR-04) » (`/api/voice/transcribe`, `/api/voice/speak`), implemented with Together, or with stubs when `VOICE_STUB=1`.
 > Its image is **superseded** by « Question about an image (REV-02) » (`/api/analysis/chat/image`), same format and limit.
 
 Version: 0.1 (draft). This document is the source of truth shared by backend and frontend.
@@ -480,6 +480,8 @@ Example (values shortened; field names and types are those of `backend/api.py`):
   Synthèse records « action » findings; six indicators (growth, gross, operating and net margin, current
   ratio, receivables in days) and the comparable margins get a finding written by the code when the
   model left them out; a margin under the median of the sector is « mauvais », « bon » from the median up.
+  A Bilan finding with the wrong type, or that writes « hausse de 5 points » for a fall of 5 points, is
+  replaced by the one of the code (DAT-14, [D72](decisions/D72-side-from-the-code.md)).
 - `trace` and `trace_problems` are always returned; the React screen shows them only with
   `?debug=1` in its address (« Détails techniques »).
 
@@ -664,7 +666,7 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
 
 | Item | Value |
 |---|---|
-| Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag`. Nothing else is registered: no tool records a finding, approves, rejects or exports |
+| Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag` (the demo only, see below). Nothing else is registered: no tool records a finding, approves, rejects or exports |
 | Model calls per question | 3 at most (then a fixed message) |
 | Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
 | Memory sent to the model | last 3 exchanges about the analysis, among the 10 kept, each answer cut to 800 characters |
@@ -675,6 +677,8 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
   fictitious flag, actions with their status, « rapport disponible », document names) goes
   to the model as data, in its own message, one line per item. The PDF text is never put
   in it: the model reads a part only through `lire_document`.
+- `rechercher_rag` is only offered about the file of the demo, `data/bilan.pdf`, or about a loaded analysis that used the
+  internal data (`fictitious_agents` not empty): the demo again, or an analysis saved before DAT-13.
 - When `rechercher_rag` succeeded, the code adds a last line saying that the internal
   extracts are fictitious demo data.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
@@ -986,7 +990,7 @@ changes.
 | `agent` | text | the agent that recorded it, set by the code (as in v1) |
 | `kind` | `good`, `bad`, `action` | |
 | `origin` | `extracted`, `computed`, `ai` | see below |
-| `text` | non-blank text | written by an agent, or by the code for a required indicator the agent left out (INT-01); never cut |
+| `text` | non-blank text | written by an agent, or by the code for a required indicator the agent left out (INT-01) or a finding that contradicts its figures (DAT-14); never cut |
 | `indicator_id` | id or `null` | see « Indicator ids » |
 | `value` | `{"number", "unit"}` or `null` | |
 | `formula_latex` | raw LaTeX or `null` | no `$` delimiters: the screen adds them |
@@ -1000,8 +1004,8 @@ changes.
 ### What `origin` means
 
 **`origin` qualifies `value` and its `inputs`, not the wording of `text`.** The sentence is written by
-a model, or by the code for a required indicator the model left out (INT-01); `origin` says where the
-structured number comes from:
+a model, or by the code for a required indicator the model left out (INT-01) or a finding that contradicts
+its figures (DAT-14); `origin` says where the structured number comes from:
 
 | | `extracted` | `computed` | `ai` |
 |---|---|---|---|
@@ -1059,7 +1063,7 @@ structured number comes from:
   source has exactly one `{"type": "none", "reason": "…"}`. `none` is allowed only for `ai`.
 - **Fictitious data** (« DONNÉES FICTIVES » in v1): every source that carries data has
   `fictitious`; the finding's `fictitious` is `true` when at least one of its sources is. Every
-  finding of an agent in `fictitious_agents` is fictitious. `fictitious_agents` and
+  finding of an agent in `fictitious_agents` is fictitious (empty in a new analysis of any other file than the demo, DAT-13). `fictitious_agents` and
   `fictitious_notice` are unchanged. A screen shows a badge from `fictitious`; the report writes
   the « DONNÉES FICTIVES » mention itself.
 
@@ -1117,8 +1121,8 @@ units. Computed values are rounded to 2 decimals. The screen formats the number 
 
 ### Indicator ids
 
-Pattern `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`. **Provisional until DAT-04** (the indicator library
-does not exist yet): DAT-04 keeps these names or publishes a mapping.
+Pattern `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`. Those computed from the balance sheet are the ones of the
+indicator library (DAT-04), [registry.py](../backend/indicators/registry.py). The `benchmark` one below only exists in the example.
 
 - extracted from the balance sheet: the CTR-01 path (`balance_sheet.assets.cash`);
 - extracted from an internal file or a dataset: `internal.<file>.<column>`,
@@ -1170,7 +1174,7 @@ receivables at constant revenue; no VAT correction (rate unknown), said by the l
 |---|---|
 | `contract_version` | `"2.0.0"` |
 | `findings` | flat list, in recording order. The screen groups them by `kind` |
-| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`): one entry per sentence of the v1 « Limites », same text, same order (`agents/limits_v2.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); BEN-03 (D32, added at the end of the list, after those of the NAF choice): `sector_local_copy` (sector ratios read in the local copy of real data because the source failed, with the day of the copy), `sector_data_stale` (sector exercice more than 2 years before the year of the analysis); BEN-04 (D33, added at the end of the list, after those of BEN-03): `sector_class_missing` (the NAF class is absent from the INPI sector ratios, so no sector comparison: « Comparaison sectorielle non réalisée : classe NAF XXXX absente des ratios INPI. »); INT-01 (D36, added at the end of the list): `balance_sheet_not_used` (the balance sheet of the PDF could not be used, so the code computes no indicator: `text` gives the cause); `balance_sheet_inconsistent` (one per `error` anomaly shown, 5 at most, then one entry for « Et N autres incohérences … »: `text` is the « Incohérence du bilan : … » sentence, `fields` the CTR-01 line named by the check; also « Point à vérifier dans le bilan : … », without `fields`), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
+| `limits` | `[{code, text, indicator_id?, fields?}]`, written by the code (`agents/limits.py`): one entry per sentence of the v1 « Limites », same text, same order (`agents/limits_v2.py`). `code`: `incomplete`, `silent_agents`, `revenue_missing`, `no_synthesis`, `naf_unofficial`, `sector_year`, `fictitious_data`, BEN-01 (D31, added at the end of the list): `naf_user_input`, `naf_sirene`, `naf_not_rev2`, `naf_lookup_failed`, `siren_mismatch`, `fictitious_document` (the sentence of the NAF choice, same text as in « Limites »); BEN-03 (D32, added at the end of the list, after those of the NAF choice): `sector_local_copy` (sector ratios read in the local copy of real data because the source failed, with the day of the copy), `sector_data_stale` (sector exercice more than 2 years before the year of the analysis); BEN-04 (D33, added at the end of the list, after those of BEN-03): `sector_class_missing` (the NAF class is absent from the INPI sector ratios, so no sector comparison: « Comparaison sectorielle non réalisée : classe NAF XXXX absente des ratios INPI. »; since BEN-07 ([D73](decisions/D73-sector-cautions.md)), also a class of which only the net margin is compared: « Marge brute non comparée au secteur : … »); INT-01 (D36, added at the end of the list): `balance_sheet_not_used` (the balance sheet of the PDF could not be used, so the code computes no indicator: `text` gives the cause); `balance_sheet_inconsistent` (one per `error` anomaly shown, 5 at most, then one entry for « Et N autres incohérences … »: `text` is the « Incohérence du bilan : … » sentence, `fields` the CTR-01 line named by the check; also « Point à vérifier dans le bilan : … », without `fields`), `indicator_not_computable` (then `indicator_id` and `fields`, the CTR-01 paths that are missing or ambiguous, are required; when no CTR-01 line is at fault (division by zero, `unit_multiplier` or currency not reported, negative amount, no N-2), `fields` lists the indicator's required fields and `text` gives the real cause) |
 | `pending_actions` | `[{index, agent, tool, arguments, status, finding_ids}]`: the tool calls awaiting human approval (`exporter_rapport`). `status`: `pending`, `approved`, `rejected`. `finding_ids`: the `action` findings the call carries out; always `[]` today (INT-01: the export concerns the whole analysis). Findings themselves have no approval status |
 | `answer` | the Markdown answer, without the « Analyse enregistrée » notice and without the limits |
 | `saved`, `saved_notice`, `error`, `incomplete`, `fictitious_agents`, `fictitious_notice`, `report_available`, `can_save`, `trace`, `trace_problems`, `llm_calls`, `total_tokens`, `documents` | unchanged from v1 |

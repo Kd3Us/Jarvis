@@ -24,7 +24,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-02, on the voice cont
 - **Tests (written first)**: `tests/unit/recording.test.ts`, `tests/components/dictation.test.tsx`, with a fake
   microphone. Tried in Chrome with its simulated microphone and the stub.
 - **Limit**:
-  - **no real voice was recorded yet**: the quality of the text depends on the microphone and on the model (VOI-01);
+  - tried with a real voice on 2026-12-29: the quality of the text depends on the microphone and on the model (VOI-01);
   - Safari, Firefox and a screen reader: to validate by a person;
   - the browser only gives the microphone to a page opened on this computer or in https;
   - French only, also on the English screen: the button says so.

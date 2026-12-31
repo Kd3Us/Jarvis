@@ -20,7 +20,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-07.
   gets « Mes ventes augmentent de 20 %, mais ma marge va mal : pourquoi ? » first: the demo script changes with it.
 - **Tests (written first)**: `tests/unit/questions.test.ts` (which questions, for which findings) and
   `tests/components/suggested-questions.test.tsx` (on the screen, a click sends nothing).
-- **Limit**: the answers were not tried with a real model. The order of the indicators was set while writing the code:
+- **Limit**: no answer of a real model to these questions is recorded. The order of the indicators was set while writing the code:
   **to validate** by the team. On the English screen the questions are in English and the answers in French, as before; a
   figure that an old analysis gives as text stays in French too.
 - **Alternatives rejected**: questions written by the model (one more call, a wait, and a question could have no answer in

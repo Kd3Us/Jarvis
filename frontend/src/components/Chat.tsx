@@ -485,7 +485,7 @@ export function Chat({ disabled, onBusy, open, onOpenChange, questions = [] }: P
               {sending && !liveText.trim() && !conversation.on && (
                 <div className="notice chat__waiting" role="status">
                   <p className="notice__title">{reconnecting ? t.chat.reconnecting : t.chat.thinking}</p>
-                  <p className="small">{t.chat.waitNote}</p>
+                  {live?.tools.includes('rechercher_rag') && <p className="small">{t.chat.waitNote}</p>}
                 </div>
               )}
             </div>

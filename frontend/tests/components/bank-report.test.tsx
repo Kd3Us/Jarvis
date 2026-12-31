@@ -1,6 +1,6 @@
 // UX-11: the report the director prints, or saves as a PDF, to show it to his bank. It is made by the print function of
-// the browser: nothing is sent, nothing is created before the approval, and the state of the approval and the mention
-// of the fictitious data are on every page. Written before the implementation (D13).
+// the browser: nothing is sent, nothing is created before the approval, and the state of the approval is on every page.
+// Written before the implementation (D13).
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -126,31 +126,39 @@ describe('the pages', () => {
     expect(running()).toContain(norm(t.results.partialTitle))
   })
 
-  test('the fictitious data are announced at the top of every page, and only when there are some', () => {
-    const { unmount } = show(withDecision('approved'))
+  // DAT-13: the findings on the invented internal data are not printed, so the paper does not say that it holds some
+  test.each<[string, (result: ResultV2) => void]>([
+    ['the internal findings of the demo', () => {}],
+    ['an agent on demo data, without any finding of its own', (r) => { r.findings = r.findings.filter((f) => !f.fictitious) }],
+    ['a fictitious finding, no agent named', (r) => { r.fictitious_agents = [] }],
+  ])('nothing invented is printed, and nothing says that there is: %s', (_name, change) => {
+    const result = withDecision('approved')
+    change(result)
+    const sentence = result.limits.find((limit) => limit.code === 'fictitious_data')?.text
+    expect(sentence).toMatch(/^Données fictives : /)
+    show(result)
+    expect(running()).not.toContain(norm(t.bank.fictitious))
+    expect(norm(printed().textContent)).not.toContain(norm(sentence))
+    expect(norm(document.querySelector('.limits')?.textContent)).toContain(norm(sentence))   // the screen shows them
+  })
+
+  test('a document that says itself that its company is invented: announced at the top of every page', () => {
+    const result = withDecision('approved')
+    result.findings = result.findings.filter((finding) => !finding.fictitious)
+    result.fictitious_agents = []
+    result.limits = [{ code: 'fictitious_document', text: 'Document fictif.' }]
+    show(result)
     expect(running()).toContain(norm(t.bank.fictitious))
-    unmount()
+    expect(norm(printed().textContent)).toContain('Document fictif.')
+  })
+
+  test('nothing fictitious at all: no mention, and the paper does not say that some findings are left out', () => {
     const real = withDecision('approved')
     real.findings = real.findings.filter((finding) => !finding.fictitious)
     real.fictitious_agents = []
     show(real)
     expect(running()).not.toContain(norm(t.bank.fictitious))
     expect(norm(printed().textContent)).not.toContain(norm(t.bank.leftOut))
-  })
-
-  test.each<[string, (result: ResultV2) => void]>([
-    ['an agent on demo data, without any finding of its own', (r) => { r.findings = r.findings.filter((f) => !f.fictitious) }],
-    ['a fictitious finding, no agent named', (r) => { r.fictitious_agents = [] }],
-    ['a document that says itself that its company is invented', (r) => {
-      r.findings = r.findings.filter((f) => !f.fictitious)
-      r.fictitious_agents = []
-      r.limits = [{ code: 'fictitious_document', text: 'Document fictif.' }]
-    }],
-  ])('fictitious data are announced for %s', (_name, change) => {
-    const result = withDecision('approved')
-    change(result)
-    show(result)
-    expect(running()).toContain(norm(t.bank.fictitious))
   })
 
   test('the key figures, each with its page in the balance sheet', () => {
@@ -200,7 +208,9 @@ describe('the pages', () => {
     const text = norm(printed().textContent)
     expect(text).toContain(norm(result.answer.split('\n').find((line) => line.trim() && !line.startsWith('#'))))
     expect(text).toContain(norm(result.findings.find((finding) => finding.agent === 'benchmark')?.text))
-    for (const limit of result.limits) expect(text).toContain(norm(limit.text))
+    const limits = result.limits.filter((limit) => limit.code !== 'fictitious_data')   // DAT-13, above
+    expect(limits).toHaveLength(2)
+    for (const limit of limits) expect(text).toContain(norm(limit.text))
     expect(text).toContain(norm(t.bank.methodFigures))
     expect(text).toContain(norm(t.bank.method))
   })
@@ -285,6 +295,31 @@ describe('the pages', () => {
     // No indicator is named: no table, and no sentence about figures computed by a program
     expect(printed().querySelector('.bank-report__figures')).toBeNull()
     expect(norm(printed().textContent)).not.toContain(norm(t.bank.methodFigures))
+  })
+
+  test('a v1 result has the same limits on paper: all but the one on the internal findings', () => {
+    const old = v1Result([])
+    const sentence = "Données fictives : les constats des agents interne viennent de données de démonstration."
+    old.answer += `\n\n## Limites\n\nCode NAF non officiel.\n\n${sentence}`
+    old.fictitious_agents = ['interne']
+    show({ ...old, report_available: true })
+    expect(norm(printed().textContent)).toContain('Code NAF non officiel.')
+    expect(norm(printed().textContent)).not.toContain('Données fictives')
+    expect(running()).not.toContain(norm(t.bank.fictitious))
+  })
+
+  test('nor does a v1 result forget that the document says that its company is invented', () => {
+    const old = v1Result([])
+    old.answer += "\n\n## Limites\n\nDocument déclaré fictif : aucune donnée Sirene n'a été rattachée à cette analyse."
+    show({ ...old, report_available: true })
+    expect(running()).toContain(norm(t.bank.fictitious))
+  })
+
+  test('the limits disappear from the paper when there was only that one', () => {
+    const result = withDecision('approved')
+    result.limits = result.limits.filter((limit) => limit.code === 'fictitious_data')
+    show(result)
+    expect([...printed().querySelectorAll('h2')].map((title) => title.textContent)).not.toContain(t.report.limitsTitle)
   })
 
   test('in English, the texts of the analysis stay in French and say so', () => {

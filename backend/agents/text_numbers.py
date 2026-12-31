@@ -25,6 +25,7 @@ tolerance, so that ``agents.evidence`` can compare it with the values the code p
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 
 PERCENT, POINTS, DAYS, EUR = "percent", "points", "days", "EUR"
@@ -166,4 +167,12 @@ def find_numbers(text: str) -> list[TextNumber]:
     return numbers
 
 
-__all__ = ["DAYS", "EUR", "NUMBER", "PERCENT", "POINTS", "SPACE", "TextNumber", "find_numbers", "label_before"]
+def without_figures(text: str, units: Collection[str] | None = None) -> str:
+    """``text`` with « … » in the place of each figure, or of those in one of ``units`` only."""
+    for number in reversed(find_numbers(text)):
+        if units is None or number.unit in units:
+            text = f"{text[:number.start]}…{text[number.end:]}"
+    return text
+
+
+__all__ = ["DAYS", "EUR", "NUMBER", "PERCENT", "POINTS", "SPACE", "TextNumber", "find_numbers", "label_before", "without_figures"]

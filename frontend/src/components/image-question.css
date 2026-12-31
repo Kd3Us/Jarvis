@@ -87,9 +87,7 @@
   position: absolute;
 }
 
-/* What the chat says about the analysis is out of place with an image: the search in the internal data while waiting, and
-   the suggested questions, which would be sent with the image */
-.chat-panel__foot:has(.image-question__attached) .chat__waiting .small,
+/* The suggested questions are about the analysis: they would be sent with the image */
 .chat-panel:has(.image-question__attached, .image-question__preparing) .chat-suggest {
   display: none;
 }

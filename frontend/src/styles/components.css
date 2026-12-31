@@ -688,10 +688,24 @@
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: var(--c);
-  /* Never cut inside a word (« 244 500 € » keeps its no-break spaces); a two-value text such as
-     « 96 j contre 60 j » wraps at a space, balanced: « 96 j contre / 60 j », never « 60 / j ». */
+  /* Never cut inside a word (« 244 500 € » keeps its no-break spaces); a longer text wraps at a space, balanced. */
   overflow-wrap: normal;
   text-wrap: balance;
+}
+
+/* UX-14: what the value is compared with (« contre une médiane de 3,13 % … »), under it. As wide as the margin rather than a
+   block: the text copied from the card stays in one line. In rem: it does not follow the size of .figure in the media
+   queries below. */
+.figure__compared {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--muted);
 }
 
 /* Two classes: stays small and quiet whatever the size of .figure in the media queries below */
