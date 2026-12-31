@@ -300,7 +300,7 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
 - Two cautions are written by the code ([D73](docs/decisions/D73-sector-cautions.md)). The reserve of a finding says when the median of
   the year is unusual, with those of the years before. The gross margin is compared for the companies that resell goods only.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
-  one row: the gross and net margins in quartiles (no delay, D33), and the source to cite, e.g.
+  one row: the margins to compare, in quartiles (no delay, D33), and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
   2M-10M, N entreprises ». The exercice is the latest complete one that has the company's revenue band;
   the data is several years older than the balance sheet.
