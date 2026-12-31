@@ -10,8 +10,8 @@ the cost of the AI. The calculation is in a workbook,
 - The prices are public, without tax, read on 2026-12-28.
 - The cost of an analysis was measured ([D18, D36](DECISIONS.md)), on two-page demo documents: the code accepts 20 pages.
   With Qwen4-Max, the first model of Echo, it was measured before the last large change of the analysis (D36), and not again.
-- **On 2026-12-28 our account gets error 403 with Qwen4-Max.** If it stays so, DeepSeek V4.1 Flash becomes the default model (decided
-  that day by the project lead, ticket QUA-07), and its lines are then the ones to read below.
+- **Our account gets error 403 with Qwen4-Max, so DeepSeek V4.1 Flash has been the default model since 2026-12-28**
+  ([D64](decisions/D64-default-model.md)): its lines are the ones to read below.
 - The text sent for a chat question was computed from the requests that the code builds, for two scenarios that we chose: a
   usual question (two calls to the model, one read of the document) and a heavy one (three calls, two reads).
 

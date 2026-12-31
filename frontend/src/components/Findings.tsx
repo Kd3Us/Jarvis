@@ -11,7 +11,7 @@ import { indicatorTexts } from '../i18n/indicators'
 import { useT } from '../i18n/useT'
 import { segmentText } from '../report/detail'
 import { findGlossaryTerms } from '../report/glossary'
-import { formatFigure } from '../report/format'
+import { formatFigure, splitComparison } from '../report/format'
 import { KIND_TYPE } from '../report/model'
 import type { ReportFinding, ReportKind } from '../report/model'
 import { findingId } from '../report/tabs'
@@ -56,6 +56,18 @@ function Sentence({ finding }: { finding: ReportFinding }) {
   )
 }
 
+// UX-14: in a comparison, only the value has the large letters of a figure. What it is compared with is under it, where a
+// line never ends between a number and its unit (no-break space).
+function FigureText({ text }: { text: string }) {
+  const [value, compared] = splitComparison(text)
+  return (
+    <>
+      {value}
+      {compared && <span className="figure__compared">{compared.replace(/(\d) /g, '$1\u00a0')}</span>}
+    </>
+  )
+}
+
 function FindingItem({ finding }: { finding: ReportFinding }) {
   const { t, lang } = useT()
   const figure = finding.figure
@@ -68,7 +80,7 @@ function FindingItem({ finding }: { finding: ReportFinding }) {
         {figure ? (
           <p className="figure">
             <span className="visually-hidden">{t.findings.figure}</span>
-            <span lang={figure.kind === 'text' ? 'fr' : undefined}>{formatFigure(figure, lang)}</span>
+            <span lang={figure.kind === 'text' ? 'fr' : undefined}><FigureText text={formatFigure(figure, lang)} /></span>
           </p>
         ) : (
           <p className="figure figure--none">{t.findings.noFigure}</p>

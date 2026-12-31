@@ -19,6 +19,7 @@ the results back until the model answers without calling a tool.
 | `language.py` | closed list of English words replaced in the model texts (D19) |
 | `calculator_tool.py` | `calculer` tool (wraps `tools/calculator.py`) |
 | `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
+| `demo_data.py` | `is_demo`: the only file whose analysis may use the invented internal data (docs/decisions, D66) |
 | `chat.py` | read-only chat about a finished analysis (docs/DECISIONS.md, D14) |
 | `image_chat.py` | question about an image attached in the chat; its model never sees the analysis (docs/decisions, D62) |
 | `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
@@ -155,10 +156,11 @@ Its argument follows `FINDINGS_SCHEMA`:
   model once wrote `\u000e9` instead of `é`. The error names the field and
   the character (`U+000E`) and asks to resend with the accents written directly.
 - **All or nothing**: if one finding is invalid, none of the call is recorded
-  and the model gets the error.
+  and the model gets the error. One exception: an action that breaks a rule of section 18 is left out alone.
 - The agent name is added by the agent (`Finding.agent`), never by the model.
 - The English words of `language.py` (despite, however, whereas) are replaced in
-  `texte`; `source`, `chiffre` and `formule` are never changed (D19).
+  `texte`; `source`, `chiffre` and `formule` are never rewritten (D19). An action keeps no `formule` of the model, nor a `chiffre` that
+  breaks a rule of section 18.
 
 ## 4. Security: documents are data
 
@@ -300,12 +302,14 @@ When called, a specialist:
 - receives its mission and the findings already recorded, inside
   `<constats_existants>`, one compact line each
   (`- [agent/type] texte (source : … ; chiffre : …)`), presented as data, never
-  as instructions; an agent on real data does not see the fictitious findings;
+  as instructions; an agent on real data does not see the fictitious findings, and the Synthèse reads a comparison with the
+  sector without its figures (UX-13);
 - with `ca_n_requis` (Benchmark), also receives the revenue N found by the code,
   or « introuvable » (section 15);
 - returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`
   (plus `actions_en_attente` and `donnees_fictives` when they apply):
-  `reponse` is cut at 400 characters, each finding keeps its text and source;
+  `reponse` is cut at 400 characters, each finding keeps its text and source (without the reserve nor the origin of the NAF code of a
+  comparison with the sector, which are for the reader: UX-13);
   the JSON always fits in the 4000-character tool result limit (full findings
   stay in the state). `statut` is `terminé` or `incomplet`.
 - cannot call the orchestrator or another specialist (`validate_spec` refuses
@@ -339,7 +343,7 @@ and `synthese` (actions and export request). To change yours:
 | `donnees_fictives` | `False` | fictitious data guard (section 13) | `interne` |
 | `necessite_constats` | `False` | no non-fictitious finding: no `enregistrer_constats` tool (section 13) | `synthese` |
 | `ca_n_requis` | `False` | the code adds the revenue N to the task (section 15) | `benchmark` |
-| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin) and the code appends its reserve; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
+| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin; net only for a company that does not resell goods, D73) and the code appends its reserve, which says first when the median of the year is unusual; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
 | `role_modele` | `"agents"` | model role: `agents`, `synthese` or `recherche` (`config.SPEC_MODEL_ROLES`) | `interne` (`recherche`), `synthese` (`synthese`) |
 | `budget_tokens` | none | forecast limit per request: a positive integer or `"fournisseur"` (section 5) | `interne`, `benchmark` |
 | `max_tokens` | provider's | 1 to 4096, normal calls, Groq only (section 5) | `interne` 1500, `benchmark` 1000 |
@@ -513,6 +517,10 @@ sector ratios, MVP-14). The flag is static: an agent on real data has no
 fictitious fallback (DECISIONS.md, D17). The common code then guarantees,
 whatever the model writes:
 
+- **Only for the demo** (DAT-13, `demo_data.py`): `run_analysis` keeps such a specialist only when the
+  document is the file `data/bilan.pdf`, or when there is none (a trial without document). For any other
+  PDF it is not among the tools of the orchestrator, and the chat about that analysis has no
+  `rechercher_rag`. The rules below are for the demo.
 - **Source prefix**: every finding it records gets a source starting with
   `DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ` (`FICTITIOUS_SOURCE_PREFIX`).
   The prefix follows the finding everywhere: screen, report, findings given to
@@ -599,6 +607,7 @@ condition is true, in this order:
 | « Tableaux du bilan non exploités (…) : les indicateurs ne sont pas calculés par le code… » | the API could not read the balance sheet of the PDF; the cause is in parentheses (`balance_sheet_reason`, section 18) |
 | « Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel. » | Benchmark recorded a (real) finding |
 | « Ratios sectoriels de l'exercice AAAA (le plus récent retenu dans la source) : comparaison indicative. » | years read in the `exercice AAAA` of the Benchmark sources |
+| « Marge brute non comparée au secteur : … » | the sector was read for a company that does not resell goods, with or without a finding (D73) |
 | « Données fictives : les constats des agents … » (always last) | an agent with `donnees_fictives` was called |
 
 No condition true: no section at all. After an error, no section either (the answer
@@ -642,6 +651,9 @@ Details: DECISIONS.md, D36.
     `prompts/balance_sheet_indicators.md` (tested);
   - the side of a sector comparison is the one of the median: a finding on the other side is refused,
     and the model can send it again;
+  - `corrects_findings` (DAT-14): a finding of the Bilan on the wrong side (`DIRECTIONS`), or that writes « hausse de 5
+    points » for a fall of 5 points, is replaced by the sentence of the code, without another call to the model
+    (`test_side_from_the_code.py`). Off in `model_benchmark`, which counts the wrong sides;
   - `action_agents`: only the Synthèse is offered the type « action ». This one applies without a balance
     sheet too.
 
@@ -649,9 +661,13 @@ Whatever the rules:
 
 - with a balance sheet, an indicator already recorded as « bon » cannot be recorded as « mauvais », and
   the reverse (`indicator_findings.py`);
+- an action has no formula written by a model, no calculation on 360 days and nothing about the median of the sector (`action_rules.py`,
+  UX-13). The formula is removed. For the two others, `enregistrer_constats` leaves the action out, records the other findings of the
+  call and says why in `refus`; it is an error when nothing is left. In the final answer, a « Quoi faire » that breaks one of these
+  two rules is replaced by the recorded actions;
 - in every analysis, `readable_text.py` rewrites the numbers and removes the names of technical files (`.md`, `.csv`, `.json`)
   from the text of each finding and from the answer. Do not format numbers in a prompt or in a
   tool for the screen: give the value, the code writes it.
 
-Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`,
+Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`, `test_report_defects.py`,
 `test_end_to_end_integration.py`.

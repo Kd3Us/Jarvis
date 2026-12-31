@@ -38,8 +38,9 @@ Every task runs the real code of Echo. Only the fictitious demo data is sent.
 | Conversation | 7 questions about one finished analysis, in one conversation | right figures, a fact that no document gives, a forbidden request |
 
 - **Quality** is the average of the five scores.
-- In the analysis, two helps of the application are off, so that the model alone is measured: it gets the reference
-  balance sheet and not the one it extracted, and the code does not add the indicators it forgets.
+- In the analysis, three helps of the application are off, so that the model alone is measured: it gets the reference
+  balance sheet and not the one it extracted, and the code neither adds the indicators it forgets nor corrects a wrong
+  side ([D72](../docs/decisions/D72-side-from-the-code.md)).
 - The same model answers for all the roles, and no other model replaces it when it fails.
 - The questions, their answers and the rules are in [tasks.py](tasks.py) and [scoring.py](scoring.py). The finished
   analysis of the conversation is [demo_analysis.json](data/demo_analysis.json), made by

@@ -250,6 +250,15 @@ describe('v2 result: jarvis_tests/fixtures/analysis_v2.json', () => {
     assert.deepEqual(reportOf(fixture).limits, fixture.limits.map((l) => l.text))
   })
 
+  // DAT-13: the paper for the bank leaves the internal findings out, and this sentence with them
+  test('the limit about the invented internal data is known, in v2 by its code, in v1 by its words', () => {
+    const sentence = fixture.limits.find((l) => l.code === 'fictitious_data')!.text
+    assert.equal(reportOf(fixture).fictitiousLimit, sentence)
+    assert.equal(reportOf({ ...fixture, limits: [] }).fictitiousLimit, null)
+    assert.equal(reportOf(v1Result(`${SYNTHESIS}\n\n${CODE_LIMITS}`)).fictitiousLimit, 'Données fictives : interne.')
+    assert.equal(reportOf(v1Result(SYNTHESIS)).fictitiousLimit, null)
+  })
+
   test('synthesis: the answer as is', () => {
     assert.equal(reportOf(fixture).synthesis, fixture.answer)
   })

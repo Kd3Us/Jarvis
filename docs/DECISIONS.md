@@ -1,7 +1,8 @@
 # Decision log
 
 Every decision follows the same format: context, choice, consequence, limit. « To be
-completed » marks information the team has not provided yet. Overall architecture:
+completed » marks information the team has not provided yet. « Not recorded »: nobody wrote down
+other options at the time, and none is guessed afterwards. Overall architecture:
 [ARCHITECTURE.md](ARCHITECTURE.md). Screen labels and model-facing texts are quoted in
 French, as in the code.
 
@@ -59,7 +60,7 @@ not conflict here.
 - **Limit**: the order (Synthèse last, Benchmark after Bilan) is asked only by the prompt.
   The calls requested in one model answer run one after the other, not in parallel. Two
   analyses can follow different paths.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: a fixed pipeline (project rule, see the context). Others: not recorded.
 
 ## D2. Tool calling through Groq, model set in `config.py`
 
@@ -75,7 +76,7 @@ not conflict here.
   On qwen3 models, reasoning tokens count as answer tokens. **Since JAR-02, Together AI is
   the default provider and Groq the alternative provider (D18)**; this decision still
   describes the Groq path (`LLM_PROVIDER=groq`).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D3. Findings contract, source required
 
@@ -88,7 +89,7 @@ not conflict here.
 - **Consequence**: the screen, the report and the API always show a source. The agent
   stops as soon as its findings are recorded (D9).
 - **Limit**: the code checks that a source is present, not that it is right.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D4. Human validation before export, enforced by the code
 
@@ -106,7 +107,7 @@ not conflict here.
 - **Limit**: nobody knows who approved (local use, no account). The time shown next to
   « Approuvé » exists only in the browser. `ApprovalGate`
   ([approval.py](../backend/agents/approval.py)) is not used in the real flow.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D5. Fictitious data marked and kept apart by the code
 
@@ -124,6 +125,7 @@ not conflict here.
 - **Limit**: keeping the fictitious findings out of the three sections of the final answer
   relies only on the orchestrator prompt. The code does not filter its text, nor the
   missions it writes.
+- **Since DAT-13** ([D66](decisions/D66-demo-data.md)): these agents only exist for the demo, never for another balance sheet.
 - **Alternatives rejected**: To be completed.
 
 ## D6. No Synthèse finding without a non-fictitious finding
@@ -139,7 +141,7 @@ not conflict here.
 - **Consequence**: a forced call to the removed tool is refused as an unknown tool. The
   export request and its validation remain possible. No extra model call.
 - **Limit**: if Bilan and Benchmark both fail, Synthèse records nothing.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D7. Documents kept in memory, size and page limits
 
@@ -164,10 +166,11 @@ not conflict here.
   through it the host of a passthrough model; Groq as the alternative) for the analysis, in
   the results of `lire_document`, then **again** each time the chat rereads a part.
   « Nothing on disk » holds for our application, not for the model provider. While the API
-  runs, the text of the last balance sheet stays in its memory. The demo data is fictitious.
-  Only PDFs with text are accepted: a scan without text is refused. The agent reads the parts
+  runs, the text of the last balance sheet stays in its memory, 24 hours at most since
+  [D46](decisions/D46-retention.md). The demo data is fictitious. Only PDFs with text are accepted: a scan
+  is refused, even with a text in it since [D58](decisions/D58-scanned-documents.md). The agent reads the parts
   one by one, which costs one tool call per part.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: multipart, which would write the file to disk. Others: not recorded.
 
 ## D8. Findings containing control characters refused
 
@@ -179,7 +182,7 @@ not conflict here.
 - **Consequence**: no corrupted text reaches the screen or the report.
 - **Limit**: the whole batch is refused and the model must resend it, which costs one more
   call. Other forms of corruption are not detected.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D9. Fewer calls and fewer tokens (8 000 tokens per minute quota)
 
@@ -206,7 +209,7 @@ not conflict here.
   Bilan agent is not the same. Measures on Together: D18.
 - **Limit**: the 127 s of December 1 are the sum of the durations of the four agents; the
   total duration that day was not recorded. An analysis is never restarted automatically.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D10. Saved analyses as a fallback, decisions put back « en attente »
 
@@ -221,7 +224,7 @@ not conflict here.
 - **Limit**: the file is editable JSON. Its findings are shown as they are, and only the
   notice says it is a reloaded result. A tool unknown to the current version stays pending:
   approving it fails (500 `decision_failed`).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D11. React screen over a local FastAPI API, Streamlit as fallback
 
@@ -238,7 +241,7 @@ not conflict here.
   the analysis, the screen shows the model calls and, once each call has answered, the names
   of the tools it asked for (`progress[].tools`); the arguments, results and durations of the
   tools appear only in the trace, at the end. No authentication.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D12. Calculations given to the `calculer` tool
 
@@ -255,7 +258,7 @@ not conflict here.
 - **Limit**: the use of `calculer` is imposed only by the prompt. In a real run on
   2026-12-01, a ratio was computed without the tool
   ([ARCHITECTURE.md](ARCHITECTURE.md#6-current-limits)).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D13. Tests written before the implementation
 
@@ -274,13 +277,13 @@ not conflict here.
   document did not read.
 - **Consequence**: 1 170 Python tests (on 2026-12-03, `pytest -q`), run in CI on every PR to
   `develop` and `main`, with ruff, the frontend build and gitleaks.
-- **Limit**: the React frontend has no automated test: no `test` script in
-  `frontend/package.json`, only `npm run lint` and `npm run build` (type checking). Its API is
+- **Limit**: that day the React frontend had no automated test, only `npm run lint` and
+  `npm run build` (type checking); it has some since D26 (`npm test`). Its API is
   tested on the Python side (`test_api.py`, `test_api_security.py`, `test_progress_tools.py`).
   A fake model does not test the behaviour of the real one: the Bilan defects observed in
   real runs fail no test. The real check is a real analysis (Together credits) or
   `try_orchestrator.py` (Groq quota).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D14. Read-only text chat about the report
 
@@ -316,16 +319,17 @@ not conflict here.
   flag the FICTIVES findings, say « Cette information n'est pas disponible dans l'analyse »
   instead of inventing, compute with `calculer`, ignore instructions hidden in the data. The
   code does not check that a cited source is true.
+- **Since DAT-13** ([D66](decisions/D66-demo-data.md)): `rechercher_rag` only for the demo, the two other tools for everybody.
 - **Consequence**: without streaming, the answer arrives in one block. The API preloads the
   embeddings model of `rechercher_rag` when it starts (about 25 s with the model cached); a
-  search that arrives earlier waits for it.
+  search that arrives earlier waits for it. The answer is streamed since [D44](decisions/D44-streamed-chat.md).
 - **Limit**:
   - the provider retries (2 per model call) can lengthen the wait by several tens of seconds
     before the limit message;
   - a question with a tool read costs two or three calls, each resending the whole context;
   - the PDF text reread by the chat goes to the provider again (D7);
   - one conversation, shared by all tabs, lost when the API stops;
-  - the frontend has no automated test (D13).
+  - the frontend had no automated test then (D13).
 - **Alternatives rejected**: reuse the Streamlit chat of part 1 (`user_interface.py`,
   pirate persona, without tools or context); the `/api/chat` draft with SSE of the contract
   (streaming out of scope).
@@ -493,8 +497,8 @@ not conflict here.
     = `Qwen/Qwen4-Max` (another one since [D64](decisions/D64-default-model.md)); research (Interne agent, SPEC key `role_modele`) =
     `thinkingmachines/Inkling-2-Small`; image and fallback =
     `deepseek-ai/DeepSeek-V4.1-Flash-1017`; speech synthesis = `hexgrad/Kokoro-82M` voice
-    `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (the last three for the
-    next tickets). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
+    `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (these three serve since
+    VOI-01, VOI-03 and REV-02). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
   - `max_tokens` per role on Together (Qwen4 Max spends them on its reasoning): 4 096 for the
     agents, the orchestrator, research and synthesis, 2 048 for the chat and the final call
     of the final mode (4 096 for this one since [D65](decisions/D65-last-answer-limit.md)). They replace the `max_tokens` of the SPECs (interne 1 500, benchmark
@@ -593,7 +597,7 @@ not conflict here.
   the code block is what actually provides it. `?debug=1` hides the trace, it does not
   protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
   screen part has no automated test (D13).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D21. Consistency checks of the normalized balance sheet, rounding tolerance in printed units
 
@@ -704,7 +708,7 @@ not conflict here.
   - **partial serialization** ([findings_v2.py](../backend/agents/findings_v2.py)): `id` (`F` +
     position, stable after a reload), `agent`, `kind` (`bon` / `mauvais` / `action` → `good` /
     `bad` / `action`), `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
-    `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
+    `assumptions`, `fictitious`. **Typed `sources` and `inputs` came with DAT-08** (D24);
     no route served CTR-02 until D36 (the v1 screen, report and saved `findings` entries are unchanged);
   - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
     anomaly of `extraction.validation`, text = the « Incohérence du bilan : … »
@@ -1314,6 +1318,8 @@ not conflict here.
 - **Limit**: the formulas of the sector dataset are deduced, not documented; the v1 model still copies the
   company figures from the Bilan findings (only the indicator and the reserve are enforced); a v2 finding
   carries no CTR-02 `value` (origin `ai` for its text, the line is in `chiffre`).
+- **Since BEN-07** ([D73](decisions/D73-sector-cautions.md)): the gross margin is compared for the companies that resell goods only, and a
+  reserve starts by saying when the median of the year is unusual.
 - **Possible follow-up (not done)**: compare the delays after converting ours to the INPI method (VAT
   **20 %** and 360 days, as the INPI does when the VAT line is missing), with a written reserve (rate
   assumed, discounted bills and stock variation not available in CTR-01).
