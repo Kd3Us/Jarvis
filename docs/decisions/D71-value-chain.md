@@ -82,7 +82,7 @@ de clients. »
   the hotels lost 18.71 % of their sales or more, against 3.46 % in 2019. The sales of 2021 were 36 % under those of 2019 for the hotels, and
   20 % for the restaurants (same index of the Insee): closures and public aid are a likely cause (our reading). **This concerns the Benchmark
   too**: in the class and size of the demo, the median net margin was between 1.21 and 1.54 % from 2017 to 2020, and 3.13 % in 2021
-  ([local copy](../../data/sector/ratios_inpi_bce_sectors.json)). Echo says that the data is old, not that the year is unusual.
+  ([local copy](../../data/sector/ratios_inpi_bce_sectors.json)). Since BEN-07 ([D73](D73-sector-cautions.md)), the reserve of the comparison says it.
 - **The sales of a market have a recent and official source**: the monthly index of the Insee, up to October 2026. Prices included, the sales
   of the three customer sectors that we read grow by 3.4 to 4.5 %, those of the food wholesalers by 0.3 %. Inside the food shops, the general
   food shops ([47.11B](https://www.insee.fr/fr/statistiques/serie/010770422)), often small, grow by 10.8 %. It is one part of the health of a

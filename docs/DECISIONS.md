@@ -126,7 +126,7 @@ not conflict here.
   relies only on the orchestrator prompt. The code does not filter its text, nor the
   missions it writes.
 - **Since DAT-13** ([D66](decisions/D66-demo-data.md)): these agents only exist for the demo, never for another balance sheet.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D6. No Synthèse finding without a non-fictitious finding
 
@@ -799,6 +799,8 @@ not conflict here.
   Bilan reads the PDF text (no page and label per number): its numbers are `no_source` (since INT-01,
   only in Streamlit or when the reading of the PDF fails, D36). A reloaded `ctr02` block is trusted as in
   D23. CTR-02 is served on request since INT-01 (D36).
+- **Since DAT-14** ([D72](decisions/D72-side-from-the-code.md)): one exception. When its side or its words contradict the figure that the
+  code computed, a sentence is replaced by one of the code.
 - **Alternatives rejected**: letting the model fill `sources` or name the findings it relies on
   (a choice the code could only partly check); searching sums or differences of evidence the code
   did not compute (false matches); a tolerance in percent (accepts « 80 » for 79,06); refusing a

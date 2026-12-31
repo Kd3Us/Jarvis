@@ -41,7 +41,7 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket BEN-07, agreed by the pro
   - without a balance sheet read by the code, a Benchmark that records nothing outside the resale of goods is not asked again: the code does not
     know whether it had a net margin to compare. « Limites » still name it among the agents without a finding;
   - not tried with a real model. An analysis saved before this change keeps its sentences.
-- **Alternatives rejected**: the line of the comparison (the screen writes it in very large letters, it became 15 lines high); a sentence of its
+- **Alternatives rejected**: the line of the comparison (the screen wrote it in very large letters until UX-14, it became 15 lines high); a sentence of its
   own before the reserve (the agents that no longer read the reserve would have read it); « Limites » alone (far from the figure that it
   corrects); comparing with the years before 2021 (older still, and every figure of the comparison would change just before the defense); a new
   code for the limit (see above).

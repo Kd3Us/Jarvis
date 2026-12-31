@@ -92,7 +92,7 @@ The review counts the React screen, and names the first chat when it holds the o
 | G7 | Use shown to every user | Decision [D37](decisions/D37-no-user-account-connection.md): kept behind `?debug=1` |
 | G8 | Third-party notice on the screen, retention rules read | Done: [D46](decisions/D46-retention.md) |
 | G9 | Dedicated injection test suite and its results | Done: [D45](decisions/D45-injection-tests.md) |
-| G10 | DECISIONS.md: 14 « Alternatives rejected: To be completed », and the delays of each model (D18) | INT-03: only the team knows what it had rejected |
+| G10 | DECISIONS.md: 14 « Alternatives rejected: To be completed », and the delays of each model (D18) | Alternatives: done after this review (REV-04, REV-05), « Not recorded » says that nobody wrote them. Delays: to be measured |
 
 **Ticket to create (proposal)**: « Chat memory: keep a name given earlier ». Done when a name given in the
 first message is found at the fifth question, with the subject's own sentence, on a real model; the number of
