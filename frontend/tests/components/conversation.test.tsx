@@ -104,6 +104,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  window.history.replaceState(null, '', '/')
 })
 
 async function openChat(lang: Lang = 'fr') {
@@ -173,8 +174,6 @@ describe('the conversation', () => {
     await waitFor(() => expect(spoken).toEqual(['Votre marge brute est de 20 %.']))
     await waitFor(() => expect(playing()).toHaveLength(1))
     expect(document.body.textContent).toContain(t.conversation.phase.speaking)
-    expect(document.body.textContent).toMatch(
-      /De la fin de la question au premier son : \d+,\d s \(avant l’envoi \d+,\d s, début de la réponse \d+,\d s, voix \d+,\d s\)\. Dictée : \d+,\d s\./)
 
     await send('done', reply(ANSWER))
     await waitFor(() => expect(spoken).toEqual(['Votre marge brute est de 20 %.', 'Elle baisse de cinq points.']))
@@ -232,8 +231,55 @@ describe('the conversation', () => {
     expect(field.value).toBe('')
     await send('done', reply('Elles montent.'))
     await waitFor(() => expect(spoken).toEqual(['Elles montent.']))
-    await waitFor(() => expect(document.body.textContent).toMatch(/De la fin de la question au premier son : \d+,\d s \(début/))
-    expect(document.body.textContent).not.toContain('Dictée :')   // nothing was dictated
+  })
+})
+
+// For us, to try and to measure (D67): only with ?debug=1 in the address, like « Technical details » (D20)
+describe('how long an answer took', () => {
+  const debug = () => window.history.replaceState(null, '', '/?debug=1')
+  const bar = (label: string) => screen.getByRole('region', { name: label }).textContent
+
+  test.each<Lang>(['fr', 'en'])('the user never sees it: what the bar says does not change (%s)', async (lang) => {
+    const { t } = await converse(lang)
+    const before = bar(t.conversation.label)
+    expect(before).toContain(t.conversation.onNote)
+    await say(1200, 1700)
+    await send('done', reply('Une seule phrase.'))
+    await waitFor(() => expect(playing()).toHaveLength(1))
+    expect(bar(t.conversation.label)).toBe(before!.replace(t.conversation.phase.listening, t.conversation.phase.speaking))
+    expect(document.querySelector('.conversation__durations')).toBeNull()   // not even an empty line
+    await act(async () => FakeAudio.made[0].end())
+    await screen.findByText(t.conversation.phase.listening)
+    expect(bar(t.conversation.label)).toBe(before)
+  })
+
+  test('with ?debug=1: each step, in the place of the note', async () => {
+    debug()
+    const { t } = await converse()
+    expect(bar(t.conversation.label)).toContain(t.conversation.onNote)   // nothing to show yet
+    await say(1200, 1700)
+    await send('done', reply('Une seule phrase.'))
+    await waitFor(() => expect(playing()).toHaveLength(1))
+    expect(bar(t.conversation.label)).toMatch(
+      /De la fin de la question au premier son : \d+,\d s \(avant l’envoi \d+,\d s, début de la réponse \d+,\d s, voix \d+,\d s\)\. Dictée : \d+,\d s\./)
+    expect(bar(t.conversation.label)).not.toContain(t.conversation.onNote)
+  })
+
+  test('with ?debug=1, a typed question: no dictation', async () => {
+    debug()
+    const { t, user, field } = await converse()
+    await user.type(field, 'Et mes ventes ?{Enter}')
+    await send('done', reply('Elles montent.'))
+    await waitFor(() => expect(bar(t.conversation.label)).toMatch(/De la fin de la question au premier son : \d+,\d s \(début/))
+    expect(bar(t.conversation.label)).not.toContain('Dictée :')   // nothing was dictated
+  })
+
+  test('with ?debug=1, in English', async () => {
+    debug()
+    const { t } = await converse('en')
+    await say(1200, 1700)
+    await send('done', reply('Une phrase.'))
+    await waitFor(() => expect(bar(t.conversation.label)).toMatch(/From the end of the question to the first sound: \d+\.\d s \(before/))
   })
 })
 
@@ -263,16 +309,6 @@ describe('two clicks', () => {
 })
 
 describe('what the screen says during the conversation', () => {
-  test('one line under the state: how it works, then how long the last answer took', async () => {
-    const { t } = await converse()
-    const bar = screen.getByRole('region', { name: t.conversation.label })
-    expect(bar.textContent).toContain(t.conversation.onNote)
-    await say(1200, 1700)
-    await send('done', reply('Une phrase.'))
-    await waitFor(() => expect(bar.textContent).toContain('De la fin de la question'))
-    expect(bar.textContent).not.toContain(t.conversation.onNote)
-  })
-
   test('a screen reader does not read the answer aloud too: it would speak over Echo, and into the microphone', async () => {
     const { t, user } = await converse()
     await say(1200, 1700)
@@ -399,7 +435,4 @@ test('in English, the screen asks to speak French', async () => {
   const { t } = await converse('en')
   expect(t.conversation.phase.listening).toContain('French')
   expect(document.body.textContent).toContain(t.conversation.onNote)
-  await say(1200, 1700)
-  await send('done', reply('Une phrase.'))
-  await waitFor(() => expect(document.body.textContent).toMatch(/From the end of the question to the first sound: \d+\.\d s \(before/))
 })
