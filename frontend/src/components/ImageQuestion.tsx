@@ -41,7 +41,7 @@ export function AttachImageButton({ photo, disabled, onChosen }: ButtonProps) {
           onChosen()
         }}
       />
-      <button type="button" className="image-question__attach" aria-label={t.image.attach} title={t.image.attach}
+      <button type="button" className="image-question__attach" aria-label={t.image.attach} title={t.image.attachHint}
         disabled={disabled} onClick={() => input.current?.click()}>
         <PictureIcon />
       </button>

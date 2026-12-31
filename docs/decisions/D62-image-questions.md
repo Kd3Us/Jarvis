@@ -8,7 +8,7 @@ version (sending, resizing, answer of the model), and **the figures of the balan
   digit, and nothing in the text of its answer shows it. Echo promises the opposite for the balance sheet: every amount is read by the
   code, with its page (D22, D36).
 - **Choice: the image and the analysis never meet.**
-  - A button of the chat attaches an image. While it is attached, the questions go to `POST /api/analysis/chat/image` and to the model
+  - A button of the chat, or Ctrl+V ([D68](D68-pasted-image.md)), attaches an image. While it is attached, the questions go to `POST /api/analysis/chat/image` and to the model
     of the `image` role. The screen says so above the field: « Vos questions portent sur cette image, et non sur l'analyse ».
   - This model receives its instructions, the last questions about images, the question and the image. Not the analysis, not the text of
     the PDF, no tool.
