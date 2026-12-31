@@ -228,8 +228,8 @@ Notes:
 ## Chat about the report
 
 Once results are shown, the round « Interroger Echo » button (bottom right of the screen)
-opens a floating panel above it that answers written questions about the analysis (French,
-text only, streamed). The panel is not modal: the note and the toolbar stay usable; below
+opens a floating panel above it that answers questions about the analysis, in French: typed or
+dictated, with the answer shown while it is written, and read aloud on demand. The panel is not modal: the note and the toolbar stay usable; below
 600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
 draft and a pending question; an answer that arrives while it is closed is signalled on the
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished
@@ -290,19 +290,20 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   common. The comparison stays on the class of the code. When the source has nothing for this class, « Limites » proposes
   up to three codes of other classes to try.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
-  one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
+  one row: the gross and net margins in quartiles (no delay, D33), and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
-  2M-10M, N entreprises ». The exercice is the latest one that has the company's revenue band;
+  2M-10M, N entreprises ». The exercice is the latest complete one that has the company's revenue band;
   the data is several years older than the balance sheet.
 - When the balance sheet was read from the PDF (D36), the comparison is made by the code (D33): the
   margins of the company, their gap to the median, their place in the quartiles and the side of the
   finding (« Ce qui va mal » under the median). The model only writes the sentence.
-- **Source unavailable** (timeout, network, HTTP error, unreadable answer, class absent): there
-  is no fictitious fallback. The agent records no comparison and says so in its summary; the
+- **Source unavailable** (timeout, network, HTTP error, unreadable answer): a dated local copy of
+  the real rows answers for two classes, 4639 (the demo) and 4669, and « Limites » say so (D32).
+  For another class, or a class absent from the source, there is no fictitious fallback: no comparison is recorded and the
   analysis is not marked incomplete. The log gets `benchmark_unavailable reason=<code>`
   (no address, no data).
-- **Licence**: to be confirmed before the demo (expected: Etalab Licence Ouverte, which asks to
-  cite the source). No real data is copied in the repo; the tests use invented answers.
+- **Licence**: Licence Ouverte v2.0 (Etalab), read on 2026-12-27. It asks to cite the source and the date of its
+  last update: both are in [data/sector/README.md](data/sector/README.md).
 
 ## Fallback: Streamlit screen
 
@@ -320,7 +321,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 3396 tests, no network, no key
+.\.venv\Scripts\python.exe -m pytest -q     # 5321 tests on 2026-12-29, no network, no key
 cd frontend
 npm run lint
 npm run build
@@ -328,11 +329,10 @@ npm test                                     # after the build: node --test (als
 cd ..
 ```
 
-`npm test` (D13, D26) compiles `frontend/tests/` with the TypeScript already installed and runs it
-with Node's own test runner, no test dependency: the display model of the report (v1 and v2), the
-formatting, the keyboard moves of the tabs, the `?fixture=v2` flag, and the absence of the fixture
-from the production build. The React components themselves have no automated test: they are
-checked by hand (keyboard, narrow screen, FR/EN, a v1 analysis loaded with « Charger une analyse »).
+`npm test` (D13, D26, D27) runs two suites. Node's own test runner checks what has no screen: the display model of the
+report (v1 and v2), the formatting, the keyboard moves of the tabs, the `?fixture=v2` flag, and the absence of the fixture from the
+production build. Vitest checks the React components in a simulated page (`frontend/tests/components/`). What such a page cannot
+tell is checked by hand in a browser: the layout, a narrow screen, the sound.
 
 The test folder is still named `jarvis_tests/`, after the former code name: renaming it would
 touch `pytest.ini`, every link to a test in the docs and the history of each test file, for no
@@ -390,6 +390,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
   them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
+- [docs/PROMPTS_AND_FAILURES.md](docs/PROMPTS_AND_FAILURES.md): how the prompts changed, and what did not work
 - [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEFENSE_QUESTIONS.md](docs/DEFENSE_QUESTIONS.md): the teacher's 35 questions and our answers, with what is not done
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan

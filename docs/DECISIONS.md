@@ -165,8 +165,9 @@ not conflict here.
   through it the host of a passthrough model; Groq as the alternative) for the analysis, in
   the results of `lire_document`, then **again** each time the chat rereads a part.
   « Nothing on disk » holds for our application, not for the model provider. While the API
-  runs, the text of the last balance sheet stays in its memory. The demo data is fictitious.
-  Only PDFs with text are accepted: a scan without text is refused. The agent reads the parts
+  runs, the text of the last balance sheet stays in its memory, 24 hours at most since
+  [D46](decisions/D46-retention.md). The demo data is fictitious. Only PDFs with text are accepted: a scan
+  is refused, even with a text in it since [D58](decisions/D58-scanned-documents.md). The agent reads the parts
   one by one, which costs one tool call per part.
 - **Alternatives rejected**: To be completed.
 
@@ -275,8 +276,8 @@ not conflict here.
   document did not read.
 - **Consequence**: 1 170 Python tests (on 2026-12-03, `pytest -q`), run in CI on every PR to
   `develop` and `main`, with ruff, the frontend build and gitleaks.
-- **Limit**: the React frontend has no automated test: no `test` script in
-  `frontend/package.json`, only `npm run lint` and `npm run build` (type checking). Its API is
+- **Limit**: that day the React frontend had no automated test, only `npm run lint` and
+  `npm run build` (type checking); it has some since D26 (`npm test`). Its API is
   tested on the Python side (`test_api.py`, `test_api_security.py`, `test_progress_tools.py`).
   A fake model does not test the behaviour of the real one: the Bilan defects observed in
   real runs fail no test. The real check is a real analysis (Together credits) or
@@ -320,14 +321,14 @@ not conflict here.
 - **Since DAT-13** ([D66](decisions/D66-demo-data.md)): `rechercher_rag` only for the demo, the two other tools for everybody.
 - **Consequence**: without streaming, the answer arrives in one block. The API preloads the
   embeddings model of `rechercher_rag` when it starts (about 25 s with the model cached); a
-  search that arrives earlier waits for it.
+  search that arrives earlier waits for it. The answer is streamed since [D44](decisions/D44-streamed-chat.md).
 - **Limit**:
   - the provider retries (2 per model call) can lengthen the wait by several tens of seconds
     before the limit message;
   - a question with a tool read costs two or three calls, each resending the whole context;
   - the PDF text reread by the chat goes to the provider again (D7);
   - one conversation, shared by all tabs, lost when the API stops;
-  - the frontend has no automated test (D13).
+  - the frontend had no automated test then (D13).
 - **Alternatives rejected**: reuse the Streamlit chat of part 1 (`user_interface.py`,
   pirate persona, without tools or context); the `/api/chat` draft with SSE of the contract
   (streaming out of scope).
@@ -495,8 +496,8 @@ not conflict here.
     = `Qwen/Qwen4-Max` (another one since [D64](decisions/D64-default-model.md)); research (Interne agent, SPEC key `role_modele`) =
     `thinkingmachines/Inkling-2-Small`; image and fallback =
     `deepseek-ai/DeepSeek-V4.1-Flash-1017`; speech synthesis = `hexgrad/Kokoro-82M` voice
-    `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (the last three for the
-    next tickets). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
+    `ff_siwis`; dictation = `openai/whisper-large-v3` language `fr` (these three serve since
+    VOI-01, VOI-03 and REV-02). `run_analysis(llm_for_role=...)` gives each agent the provider of its role;
   - `max_tokens` per role on Together (Qwen4 Max spends them on its reasoning): 4 096 for the
     agents, the orchestrator, research and synthesis, 2 048 for the chat and the final call
     of the final mode (4 096 for this one since [D65](decisions/D65-last-answer-limit.md)). They replace the `max_tokens` of the SPECs (interne 1 500, benchmark
@@ -706,7 +707,7 @@ not conflict here.
   - **partial serialization** ([findings_v2.py](../backend/agents/findings_v2.py)): `id` (`F` +
     position, stable after a reload), `agent`, `kind` (`bon` / `mauvais` / `action` → `good` /
     `bad` / `action`), `origin`, `text`, `indicator_id`, `value`, `formula_latex`,
-    `assumptions`, `fictitious`. **Typed `sources` and `inputs` remain to be done in DAT-08**;
+    `assumptions`, `fictitious`. **Typed `sources` and `inputs` came with DAT-08** (D24);
     no route served CTR-02 until D36 (the v1 screen, report and saved `findings` entries are unchanged);
   - **limit `balance_sheet_inconsistent`** (added to `analysis_v2.schema.json`): one per `error`
     anomaly of `extraction.validation`, text = the « Incohérence du bilan : … »

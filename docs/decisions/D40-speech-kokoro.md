@@ -30,14 +30,14 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-03, on the contract o
   the words really sent: « 7 200 000 € » is 35 characters once in words.
 - **Tests (written first)**: `test_speech_text.py`, `test_voice_tts.py`, `test_voice_http.py`, on fake answers in memory.
 - **Limit**:
-  - **never listened to**: the request follows the documentation and the text was checked by reading it. The voice, its
-    pauses and the time before the first sound are to be tried before the demo;
+  - listened to by the project lead with the real service, on the screen, on 2026-12-29, after a first try through the API the day
+    before. **The time before the first sound and what it reads badly are not measured** (VOI-08);
   - **a figure written in a way nobody thought of can still be said wrong**: the figure of the screen is the right one.
     Two cases are ambiguous and settled by a rule: « 12.500 € » is read as twelve thousand five hundred, « Marge -
     20 % » as minus twenty (but « **Marge** - 20 % », a title and its value, as twenty);
   - an abbreviation outside the list (« DSO », « TVA ») is left to the voice; gender is right for the usual words only
     (« une facture », « un client »);
   - the sound is a WAV in base64: about 64 KB per second of speech. Enough on one computer, heavy on a network.
-- **Alternatives rejected**: asking the model for a text without symbols only (nothing guarantees it; VOI-04, another
-  pull request, asks for short spoken answers in addition); one call for the whole text (no sentence timings, longer
+- **Alternatives rejected**: asking the model for a text without symbols only (nothing guarantees it; VOI-04
+  asks for short spoken answers in addition); one call for the whole text (no sentence timings, longer
   wait); the streamed route (raw sound only, and the contract gives one answer).

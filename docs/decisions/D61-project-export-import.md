@@ -3,7 +3,7 @@
 Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-05. It writes and reads the format of
 [D38](D38-project-file.md).
 
-- **Context**: an analysis only lives in the memory of Echo: the next one replaces it, and it will be deleted after 24
+- **Context**: an analysis only lives in the memory of Echo: the next one replaces it, and it is deleted after 24
   hours (QUA-05). « Enregistrer l'analyse » keeps the analysis, but neither its balance sheet nor the conversation.
 - **Choice**: `GET /api/project/export` and `POST /api/project/import`, in
   [project_file.py](../../backend/agents/project_file.py):

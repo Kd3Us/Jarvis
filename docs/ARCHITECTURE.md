@@ -218,7 +218,7 @@ summarized arguments, attempt, error code.
 | Chat: analysis data outside the system prompt, one line per item, `<` and `>` escaped; PDF text never in the context; tool result cut at 2 500 characters with a notice; « Données fictives » line added after `rechercher_rag`; 3 model calls at most; one question at a time (`409 chat_busy`); question and answer absent from the logs. | [agents/chat.py](../backend/agents/chat.py), [api.py](../backend/api.py), [api_session.py](../backend/api_session.py) | `test_chat.py`, `test_api_chat.py` |
 | Question about an image (REV-02): its model gets neither the analysis, nor the PDF, nor a tool; its answers never reach the model of the chat, a finding or the report; the image (JPEG or PNG, 4 MB at most) is not decoded, kept or logged, and never goes to the fallback model; a reminder that a model can misread ends each answer. | [agents/image_chat.py](../backend/agents/image_chat.py), [agents/chat.py](../backend/agents/chat.py) `messages_for_model`, [factory.py](../backend/providers/factory.py) | `test_image_chat.py`, `test_api_image.py` |
 | The trace never keeps raw arguments: summary by allowlist when a step is written and when a saved analysis is loaded; a tool unknown to the registry is written `inconnu` in the trace and the logs; closed list of error codes, never the exception message. | [journal.py](../backend/agents/journal.py), [loop.py](../backend/agents/loop.py), [agent.py](../backend/agents/agent.py), [saved_analysis.py](../backend/agents/saved_analysis.py) | `test_execution_journal.py`, `frontend/tests/components/trace-journal.test.tsx` |
-| « Détails techniques » (trace of the agents and tools, tool errors) is rendered only with `?debug=1` in the address. | [Results.tsx](../frontend/src/components/Results.tsx) `debugMode` | none (the frontend has no automated test, [D13](DECISIONS.md#d13-tests-written-before-the-implementation)) |
+| « Détails techniques » (trace of the agents and tools, tool errors) is rendered only with `?debug=1` in the address. | [Results.tsx](../frontend/src/components/Results.tsx) `debugMode` | none for the address; what it shows: `frontend/tests/components/trace-journal.test.tsx` |
 
 ### 5.2 Rely only on a prompt (not guaranteed)
 
@@ -247,7 +247,7 @@ summarized arguments, attempt, error code.
 | Fictitious data guard | `donnees_fictives` SPEC flag: agent used for the file of the demo only ([D66](decisions/D66-demo-data.md)), source prefix « DONNÉES FICTIVES … », findings hidden from the agents on real data and never used for the revenue N, marked finding refused from them, « Fictif » badge, last line of « Limites ». | It does not filter the three sections written by the orchestrator (prompt only). |
 | Nothing written to disk | The PDF is read from the raw request body (no multipart, which would spool to disk), its text extracted in memory; the report and the saved analysis are built in memory and sent as downloads. The API keeps the text of the last PDF in memory, for the chat (and the PDF itself with UX-04, to open its pages), and deletes everything after 24 hours at most ([PRIVACY.md](PRIVACY.md)). | The text leaves the computer: it is sent to the provider (Together and, for a passthrough model, the host of that model) for the analysis and for each chat reread. Only fictitious data should be uploaded. |
 | Local API | 127.0.0.1 only, Host and Origin allow-lists, `X-Echo: 1` on every POST (forces a CORS preflight), `nosniff`, `no-store`, bodies size-capped (PDF 5 MB, saved JSON 2 MB, chat 8 KB). | No authentication: not meant to be exposed. |
-| Secrets and logs | Only the key of the active provider is read from `.env`; it never appears in an error, a log or a `repr` (tested). Logs hold numbers and identifiers only: no prompt, no PDF text, no question, no answer, no provider error text. | |
+| Secrets and logs | Only the key of the active provider is read from `.env`, and the one of Together for the voice; no key ever appears in an error, a log or a `repr` (tested). Logs hold numbers and identifiers only: no prompt, no PDF text, no question, no answer, no provider error text. | |
 | Model text on screen | Shown as plain text (no HTML, no Markdown link or image). | |
 
 ## 6. Current limits
@@ -265,11 +265,10 @@ List to update with every fix.
   « DONNÉES FICTIVES » and carry the « Fictif » badge. For the balance sheet of a user, no agent explains the causes of a
   figure (discounts, customers who pay late).
 - **Benchmark agent (MVP-14, [D17](DECISIONS.md#d17-benchmark-on-the-inpi-bce-sector-ratios-no-fictitious-fallback-for-now))**:
-  real ratios, but from a year older than the balance sheet (the latest year that has the
-  company's revenue band: 2021 when checked on 2026-12-02); 4-digit NAF class only; NAF code
-  proposed by the model, not official; INPI definitions (with or without VAT) to check; no
-  fallback if the source is unavailable (no comparison); unknown quotas of the public API;
-  licence to confirm before the demo (Etalab Licence Ouverte expected).
+  real ratios, but older than the balance sheet (the latest complete year of the source: 2021 for the demo, D32); 4-digit
+  NAF class only; without a code typed or found from the SIREN (D31), the NAF code is proposed by the model, not official;
+  only the two margins are compared, because the delays of the source are not counted like ours, and with a reserve, because its
+  formulas are deduced, not published (D33); without the source, a local copy answers for two classes, 4639 and 4669 (D32); unknown quotas of the public API.
 - **Screen analysis** ([D36](DECISIONS.md)): a scanned PDF is refused at upload, even when it holds a text
   ([D58](decisions/D58-scanned-documents.md)); the sector is compared for year N only; on the English screen the
   numbers computed by the code and the labels are in English, but the sentences and the figures sent as text (Benchmark, internal data) stay in French;

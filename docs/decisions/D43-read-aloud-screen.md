@@ -22,12 +22,12 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-05, on the voice cont
   - the failures the user can act on have their own text in French and in English (voice not installed, too many
     requests, too slow, Echo stopped, sound blocked by the browser); the others share one. The answer stays written.
 - **Consequence**: works with `VOICE_STUB=1`, without a provider. The text sent is the one of the answer: cleaning it is
-  the work of the server (VOI-03, another pull request).
+  the work of the server (VOI-03).
 - **Tests (written first)**: `tests/unit/speech-parts.test.ts`, `tests/components/read-aloud.test.tsx`, with a fake
   player. Tried in Chrome with the sound of the stub.
 - **Limit**:
-  - **no real voice was heard yet**: the time before the first sound and the pause between two parts are to be measured
-    with VOI-03;
+  - heard with the real voice on 2026-12-29. The time before the first sound and the pause between two parts are not measured
+    (VOI-08);
   - **Safari was not tried**: every sound starts after a network call, which it may refuse. The screen then says that
     the browser blocked the sound;
   - one part more than what was heard can be asked, and paid, when the user stops;

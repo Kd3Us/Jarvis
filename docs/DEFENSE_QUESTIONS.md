@@ -3,14 +3,15 @@
 One honest answer for each question of the first defense, short enough to be said aloud. The questions are those of
 section 20 of the notes taken that day: 35 of them, Q1 to Q35 in the order of that list.
 
-**State on 2026-12-28.** « Done »: on `develop`. « In review »: written and tested, its pull request is open. « Not
+**State on 2026-12-29.** « Done »: on `develop`. « In review »: written and tested, its pull request is open. « Not
 done »: nothing exists, and we say so. Read every « In review » line again before the defense: if its ticket is not merged
 by then, the answer becomes « not done yet ».
 
-**For all the answers.** The last real analyses, on 27 December, used the model DeepSeek V4.1 Flash, on our demo balance
-sheet only ([checklist](CHECKLIST_INT-01.md)). On 2026-12-28 the default of the program is still the one before it,
-Qwen4-Max, and our account gets error 403 with it. **Decided that day: if it stays refused, DeepSeek becomes the default**
-(ticket QUA-07). The time and the cost measured with Qwen4-Max are older than the last large change ([D18](DECISIONS.md)).
+**For all the answers.** The real analyses since 27 December used the model DeepSeek V4.1 Flash, on our own fictitious balance
+sheets only ([checklist](CHECKLIST_INT-01.md), [D65](decisions/D65-last-answer-limit.md)). It has been the default of the program since
+28 December: our account gets error 403 with the one before it, Qwen4-Max ([D64](decisions/D64-default-model.md)). The time and the
+cost measured with Qwen4-Max are older than the last large change ([D18](DECISIONS.md)). What we changed in the prompts and what
+did not work: [PROMPTS_AND_FAILURES.md](PROMPTS_AND_FAILURES.md).
 
 **Who answers.** The questions are in four parts. Jules, the project lead, takes all of them (decided on 2026-12-28).
 
@@ -25,12 +26,12 @@ Qwen4-Max, and our account gets error 403 with it. **Decided that day: if it sta
 
 **Q4. Do the announced costs include the chat and an intensive use? What would a year really cost?**
 
-No. The €0.15 we announced is one analysis with Qwen4-Max, without the chat. By our calculation, a director who runs two
-analyses and asks twenty questions a month costs €108 a year: €8 of AI, the rest is hosting and two hours of help. With two
-analyses and fifty heavy questions by voice every working day, €851. With DeepSeek V4.1 Flash, €101 and €300. The chat needs
-a limit. These uses are assumptions.
+No. The €0.15 we announced is one analysis with Qwen4-Max, without the chat. By our calculation, with the model we use now, a
+director who runs two analyses and asks twenty questions a month costs €101 a year: €2 of AI, the rest is hosting and two hours of
+help. With two analyses and fifty heavy questions by voice every working day, €300. With Qwen4-Max it would be €108 and €851. The
+chat needs a limit. These uses are assumptions.
 
-*In review: PRD-02, a page (`docs/COST_MODEL.md`) and its workbook.*
+*Done: [COST_MODEL.md](COST_MODEL.md) and its workbook.*
 
 **Q5. Who is the main user, and what does the product bring?**
 
@@ -65,7 +66,7 @@ computed figure shows its formula and its page, and Echo proposes what to do. Ou
 ratios matter. Excel is more flexible, and with Excel the data stays on the computer. Echo does not yet join several
 sources, and its sector figures are old.
 
-*Done: [PERSONA.md](PERSONA.md), « What is different ». Simulation in review: UX-09.*
+*Done: [PERSONA.md](PERSONA.md), « What is different ». Simulation done: [D54](decisions/D54-simulation.md).*
 
 **Q34. How does the tool move jobs towards more valuable work?**
 
@@ -74,7 +75,7 @@ summary. Our director does none of them, he waits for his accountant: for him Ec
 of whoever prepares the figures, who can then call the customers or list the discounts to review. Echo proposes actions,
 people decide. We measured no time saved, so we announce none.
 
-*In review: PRD-04, a short page (`docs/VALUE_AND_IMPACT.md`).*
+*Done: [VALUE_AND_IMPACT.md](VALUE_AND_IMPACT.md), a short page.*
 
 **Q35. Which economic and social value does the product want to create?**
 
@@ -82,7 +83,7 @@ Economic: a decision taken as soon as the balance sheet is there, on figures tha
 is not an expert gets a first reading in everyday French, and comes prepared to his accountant. Both are what we aim at,
 not results we measured.
 
-*In review: PRD-04.*
+*Done: [VALUE_AND_IMPACT.md](VALUE_AND_IMPACT.md).*
 
 ## B. Models and agents
 
@@ -102,8 +103,8 @@ analysis took three minutes and could be refused. With Together it takes one to 
 yet, but the rule is written: 60 points at least on each task, five points at most under the best one, then the cheapest.
 
 *Choice of the provider done: [D18](DECISIONS.md). Choice of the model by the measure not done:
-[D50](decisions/D50-model-benchmark.md). Until then: DeepSeek V4.1 Flash, four times cheaper and used by the last two real
-analyses ([D36](DECISIONS.md)), if Qwen4-Max stays refused by our account.*
+[D50](decisions/D50-model-benchmark.md). Until then: DeepSeek V4.1 Flash, four times cheaper than Qwen4-Max, which our account
+cannot use ([D64](decisions/D64-default-model.md)).*
 
 **Q3. What is an SDK, compared with an API? Can the provider be changed easily?**
 
@@ -112,17 +113,16 @@ the API of Together directly and uses the SDK of Groq. Changing provider is two 
 tests the same analysis passes with both, with simulated answers. Formats, errors and quotas differ, and we listed the
 differences.
 
-*Done: [PROVIDERS.md](PROVIDERS.md). Limits: Groq was not called for real since the last changes, and the voice in review
-only works with Together.*
+*Done: [PROVIDERS.md](PROVIDERS.md). Limits: Groq was not called for real since the last changes, and the voice only works with
+Together.*
 
 **Q7. Why a model for images, if the conversation model can already read them?**
 
-With DeepSeek V4.1 Flash as the default, one model does both. We keep the calls apart, on purpose: the one that reads the
-photo does not know the analysis, and the chat never sees its answer. A model can misread a digit, so no figure of the
-balance sheet comes from an image. It was tried on a picture of a balance sheet, not yet on a real photo in Echo.
+With DeepSeek V4.1 Flash, one model does both. We keep the calls apart, on purpose: the one that reads the photo does not know
+the analysis, and the chat never sees its answer. A model can misread a digit, so no figure of the balance sheet comes from an
+image. We have no recorded result with a real photo yet.
 
-*In review: REV-02, with its decision (`docs/decisions/D62-image-questions.md`). If Qwen4-Max stayed the default, the images
-would go to a second model.*
+*Done: [D62](decisions/D62-image-questions.md). With another model for the chat, the images would go to a second one.*
 
 **Q9. Why ChromaDB and a search in documents? How would it connect to the knowledge of a company?**
 
@@ -165,13 +165,13 @@ guaranteed.
 **Q11. How are several formats of balance sheet handled and normalised?**
 
 Every balance sheet becomes the same list of fields, checked by the code before any calculation. A missing or doubtful
-amount is said, never guessed. Today only layouts close to the demo one are read well. Three others, drawn by us, are in
-review: 69, 78 and 79 values out of 79, none wrong, without the real model. The tax return forms are not read. A scan is
-refused, even with a text in it.
+amount is said, never guessed. We drew the same accounts in three other layouts: the code reads 69, 78 and 79 values out of 79,
+none wrong. This is the code alone. With the real model, one of them gave a wrong margin in our trial: the code now sees the
+case and gives none. The tax return forms are not read. A scan is refused, even with a text in it.
 
-*Normalisation done: [balance_sheet.md](schemas/balance_sheet.md). Layouts in review: DAT-03. Tax return forms (« liasse
-fiscale ») not done, no ticket. Refusal of the scans that hold a text in review: DAT-10. A scanned page without any text, among
-normal pages, is still ignored. Reading the scans is on the roadmap.*
+*Normalisation done: [balance_sheet.md](schemas/balance_sheet.md). Layouts done: [EXTRACTION_MATRIX.md](EXTRACTION_MATRIX.md). Refusal
+of the scans done: [D58](decisions/D58-scanned-documents.md); a scanned page without any text, among normal pages, is still ignored. Tax
+return forms (« liasse fiscale ») not done, no ticket. Reading the scans is on the roadmap.*
 
 **Q12. How can data from banks and from different software be compared?**
 
@@ -188,15 +188,16 @@ directory moves to the NAF 2025, while the sector figures keep the old codes: Ec
 Insee, and the user picks his activity when there are several. Without a code, an agent proposes one, marked as not
 official. For the fictitious demo company we type `46.39B`.
 
-*Done: [D31](DECISIONS.md). Conversion in review: BEN-06 (`docs/decisions/D63-naf-2025.md`).*
+*Done: [D31](DECISIONS.md). Conversion done: [D63](decisions/D63-naf-2025.md), not tried with a real SIREN of January.*
 
 **Q14. Does the comparison include possible customers and partners, or only competitors?**
 
 None of them by name. Echo compares two margins with a group: the companies of the same activity and size, 162 of them
-for the demo. The close activities are in review. Possible customers and partners need other data: they are a later step of
-the same comparison.
+for the demo. It also names up to five close activities, with a reason for each. Possible customers and partners need other data:
+they are a later step of the same comparison.
 
-*Group done: [D33](DECISIONS.md). Close activities in review: BEN-02. Customers and partners not done: BEN-05.*
+*Group done: [D33](DECISIONS.md). Close activities done: [D56](decisions/D56-close-activities.md). Customers and partners are not in the
+product: study in ticket BEN-05.*
 
 **Q15. Are the data recent enough?**
 
@@ -211,7 +212,7 @@ old.
 No. The temperature changes the words, not the accounts, and ours is fixed. A reliable simulation is a calculation: the
 user moves a price or a cost, and the code computes the margins again with the same formulas, without any model.
 
-*Simulation in review: UX-09. Scenarios from the news or the market: not done, no ticket.*
+*Simulation done: [D54](decisions/D54-simulation.md). Scenarios from the news or the market: not done, no ticket.*
 
 **Q19. What is the exact formula of the indicators, and how can the user check it?**
 
@@ -224,10 +225,10 @@ the year before.
 **Q20. Where does each figure come from, and how is it found in the PDF?**
 
 Each computed figure lists its amounts, with their label and their page. A sector figure gives its public source and its
-year. A number that matches nothing we read is marked « sans source ». In review: one click opens the PDF at that page,
-with the line highlighted, as long as Echo still has the PDF.
+year. A number that matches nothing we read is marked « sans source ». One click opens the PDF at that page, with the line
+highlighted, as long as Echo still has the PDF.
 
-*Done: [D22, D24, D27](DECISIONS.md). Opening of the PDF in review: UX-04.*
+*Done: [D22, D24, D27](DECISIONS.md), [D55](decisions/D55-cited-page.md).*
 
 **Q21. How are the customers who pay late identified? Do you have the invoices?**
 
@@ -267,25 +268,23 @@ notes. Only this last one is a document search (RAG). It can change nothing and 
 
 **Q25. Why one long page instead of tabs?**
 
-You were right, it changed. There are four tabs: « Ce qui va mal », « Ce qui va bien », « Quoi faire », « Rapport
-final », and the dashboard in review adds a fifth. The essential comes first, the formula and the source open with a
-click.
+You were right, it changed. There are five tabs: « Ce qui va mal », « Ce qui va bien », « Quoi faire », « Tableau de bord »
+and « Rapport final ». The essential comes first, the formula and the source open with a click.
 
-*Done: [D26, D27](DECISIONS.md).*
+*Done: [D26, D27](DECISIONS.md), [D48](decisions/D48-dashboard.md).*
 
 **Q26. Why no dashboard and no financial charts?**
 
-There is one now, in review: six key figures at most, then up to four charts, drawn only from figures given by the
-code.
+There is one now: six key figures at most, then up to four charts, drawn only from figures given by the code.
 
-*In review: UX-02.*
+*Done: [D48](decisions/D48-dashboard.md).*
 
 **Q27. Why no simulation with sliders?**
 
-There is one now, in review. Four sliders: selling price, quantities, purchase cost, other costs, up to 30 %. The real
-and the simulated values are side by side. It stops at the operating income: the tax is not simulated.
+There is one now. Four sliders: selling price, quantities, purchase cost, other costs, up to 30 %. The real and the simulated
+values are side by side. It stops at the operating income: the tax is not simulated.
 
-*In review: UX-09.*
+*Done: [D54](decisions/D54-simulation.md).*
 
 **Q29. Where are the results stored, and when do they meet the human approval?**
 
@@ -338,17 +337,17 @@ Its order is to be confirmed.
 | Subject | Where we are | Follow-up |
 |---|---|---|
 | Result of the model benchmark (Q1, Q2) | The tool and the rule exist, the measure does not | A first try for $0.60 at most, then the paid run of QUA-07: three measures per model |
-| Default model and Groq on the current version (Q2, Q3) | DeepSeek measured on 27 December, Groq before the last changes | One real analysis before the defense |
+| Groq on the current version (Q3) | Not called for real since the last changes | One real analysis before the defense |
 | Real balance sheet, real director (Q5, Q6, Q34, Q35) | None yet; no time saved is announced | To plan |
-| Voice with the real service (Q8) | Written and tested without it | First trial, then VOI-08 |
-| Images (Q7) | A question about a photo is written, tested without the real model | First trial with a real photo (REV-02) |
+| Voice (Q8) | Dictation and answers read aloud tried with the real service on 28 and 29 December; the live conversation (VOI-06) is in review | Its errors and its delays are not measured: VOI-08 |
+| Images (Q7) | The question and its answer are in place; no result with a real photo is recorded | Make the three checks of [CONFORMITY_REVIEW.md](CONFORMITY_REVIEW.md), G4, and write them down |
 | Folder of documents of the user (Q9) | Studied, two to three days | DOS-02 and DOS-03, after the defense |
 | Tax return forms (Q11) | Not read | No ticket |
-| Scanned balance sheets (Q11) | Refused at the upload, not read (those that hold a text: in review, DAT-10) | Roadmap, studied in DAT-10 |
+| Scanned balance sheets (Q11) | Refused at the upload, with or without a text in them | Roadmap, studied in [D58](decisions/D58-scanned-documents.md) |
 | Trial balance, bank exports (Q12) | One reader per source, same fields, same checks | No ticket: the trial balance is on the roadmap (« account balances ») |
 | Invoices (Q21) | Not read; they need their own fields | No ticket: roadmap |
-| SIREN from January 2027 (Q13) | Conversion written, tested with a directory of our own that answers as in January | BEN-06; a real SIREN on 6 or 7 January |
-| Customers and partners to look for (Q14) | A later step of the comparison, with other data | BEN-05 |
+| SIREN from January 2027 (Q13) | Conversion done, tested with a directory of our own that answers as in January | A real SIREN on 6 or 7 January |
+| Customers and partners to look for (Q14) | A later step of the comparison, with other data | Study in BEN-05 |
 | Sector figures after 2021 (Q15) | The year and a warning are written | No ticket |
 | Scenarios from the news or the market (Q18) | The simulation changes prices, quantities and costs only | No ticket |
 | Button of the project file, warning before the deletion (Q30) | Export and import in review | UX-06 |
