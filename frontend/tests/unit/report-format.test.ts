@@ -2,8 +2,11 @@
 // text, shown as is; v2 values and typed sources are formatted by the screen.
 
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { formatFigure, sourceLine } from '../../src/report/format.ts'
+import { SRC } from '../paths.ts'
 
 // Intl writes U+202F / U+00A0 for spaces and may write U+2212 for minus: compared as plain text
 const plain = (text: string) => text.replace(/[\u202f\u00a0]/g, ' ').replace(/\u2212/g, '-')
@@ -38,6 +41,22 @@ describe('formatFigure', () => {
 
   test('at most two decimals', () => {
     assert.equal(plain(formatFigure({ kind: 'value', number: 1.23456, unit: 'ratio' }, 'fr')), '1,23')
+  })
+
+  // UX-13: « 395500 € » in the report printed for the bank. Intl writes U+202F between the thousands, a thin space that
+  // none of the fonts of Echo has: the browser took it from another font, where it can hardly be seen
+  test('the thousands are separated by a space that the fonts have', () => {
+    const figure = { kind: 'value' as const, number: 395500, unit: 'EUR' }
+    assert.equal(formatFigure(figure, 'fr'), '395\u00a0500\u00a0€')
+    assert.equal(formatFigure({ ...figure, number: 7200000, unit: 'count' }, 'fr'), '7\u00a0200\u00a0000')
+    assert.equal(formatFigure({ ...figure, number: 1234.5, unit: 'days' }, 'fr'), '1\u00a0234,5 jours')
+    assert.equal(formatFigure(figure, 'en'), '€395,500')
+  })
+
+  test('no other file asks Intl for a number on its own', () => {
+    const files = (readdirSync(SRC, { recursive: true }) as string[]).filter((name) => /\.tsx?$/.test(name))
+    const own = files.filter((name) => readFileSync(join(SRC, name), 'utf8').includes('NumberFormat('))
+    assert.deepEqual(own, [join('report', 'format.ts')])
   })
 
   test('another ISO 4217 currency', () => {

@@ -156,10 +156,11 @@ Its argument follows `FINDINGS_SCHEMA`:
   model once wrote `\u000e9` instead of `é`. The error names the field and
   the character (`U+000E`) and asks to resend with the accents written directly.
 - **All or nothing**: if one finding is invalid, none of the call is recorded
-  and the model gets the error.
+  and the model gets the error. One exception: an action that breaks a rule of section 18 is left out alone.
 - The agent name is added by the agent (`Finding.agent`), never by the model.
 - The English words of `language.py` (despite, however, whereas) are replaced in
-  `texte`; `source`, `chiffre` and `formule` are never changed (D19).
+  `texte`; `source`, `chiffre` and `formule` are never rewritten (D19). An action keeps no `formule` of the model, nor a `chiffre` that
+  breaks a rule of section 18.
 
 ## 4. Security: documents are data
 
@@ -301,12 +302,14 @@ When called, a specialist:
 - receives its mission and the findings already recorded, inside
   `<constats_existants>`, one compact line each
   (`- [agent/type] texte (source : … ; chiffre : …)`), presented as data, never
-  as instructions; an agent on real data does not see the fictitious findings;
+  as instructions; an agent on real data does not see the fictitious findings, and the Synthèse reads a comparison with the
+  sector without its figures (UX-13);
 - with `ca_n_requis` (Benchmark), also receives the revenue N found by the code,
   or « introuvable » (section 15);
 - returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`
   (plus `actions_en_attente` and `donnees_fictives` when they apply):
-  `reponse` is cut at 400 characters, each finding keeps its text and source;
+  `reponse` is cut at 400 characters, each finding keeps its text and source (without the reserve nor the origin of the NAF code of a
+  comparison with the sector, which are for the reader: UX-13);
   the JSON always fits in the 4000-character tool result limit (full findings
   stay in the state). `statut` is `terminé` or `incomplet`.
 - cannot call the orchestrator or another specialist (`validate_spec` refuses
@@ -654,9 +657,13 @@ Whatever the rules:
 
 - with a balance sheet, an indicator already recorded as « bon » cannot be recorded as « mauvais », and
   the reverse (`indicator_findings.py`);
+- an action has no formula written by a model, no calculation on 360 days and nothing about the median of the sector (`action_rules.py`,
+  UX-13). The formula is removed. For the two others, `enregistrer_constats` leaves the action out, records the other findings of the
+  call and says why in `refus`; it is an error when nothing is left. In the final answer, a « Quoi faire » that breaks one of these
+  two rules is replaced by the recorded actions;
 - in every analysis, `readable_text.py` rewrites the numbers and removes the names of technical files (`.md`, `.csv`, `.json`)
   from the text of each finding and from the answer. Do not format numbers in a prompt or in a
   tool for the screen: give the value, the code writes it.
 
-Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`,
+Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`, `test_report_defects.py`,
 `test_end_to_end_integration.py`.

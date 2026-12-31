@@ -8,8 +8,10 @@ import type { Figure, SourceRef } from './model.ts'
 
 const CURRENCY = /^[A-Z]{3}$/
 
-function numberText(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
+// The figures of the findings, of their detail and of the simulation. In French, Intl puts U+202F between the thousands, a thin
+// space that none of our fonts has: the browser takes it from another one, where « 395 500 » reads « 395500 » (UX-13)
+export function numberText(value: number, locale: string, options: Intl.NumberFormatOptions = {}): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, ...options }).format(value).replace(/\u202f/g, '\u00a0')
 }
 
 export function formatFigure(figure: Figure, lang: Lang): string {
@@ -17,14 +19,13 @@ export function formatFigure(figure: Figure, lang: Lang): string {
   const t = DICTIONARIES[lang]
   const { number, unit } = figure
   if (CURRENCY.test(unit)) {
-    return new Intl.NumberFormat(t.locale, {
+    return numberText(number, t.locale, {
       style: 'currency',
       currency: unit,
       // « $ » rather than « US$ » in en-GB; « € » is the same either way
       currencyDisplay: 'narrowSymbol',
       minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(number)
+    })
   }
   const text = numberText(number, t.locale)
   const many = t.report.isPluralValue(number)

@@ -4,6 +4,7 @@
 import { DICTIONARIES } from './i18n/dictionary.ts'
 import type { Lang } from './i18n/dictionary.ts'
 import type { IndicatorId } from './i18n/indicators.ts'
+import { numberText } from './report/format.ts'
 
 export const LEVERS = ['selling_price_pct', 'volume_pct', 'purchase_cost_pct', 'other_costs_pct'] as const
 export type Lever = (typeof LEVERS)[number]
@@ -27,7 +28,7 @@ export const NO_CHANGE: Levers = { selling_price_pct: 0, volume_pct: 0, purchase
 export const changed = (levers: Levers): boolean => LEVERS.some((lever) => levers[lever] !== 0)
 
 const signed = (value: number, lang: Lang): string =>
-  new Intl.NumberFormat(DICTIONARIES[lang].locale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format(value)
+  numberText(value, DICTIONARIES[lang].locale, { signDisplay: 'exceptZero' })
 
 export const signedPercent = (value: number, lang: Lang): string => DICTIONARIES[lang].report.units.percent(signed(value, lang))
 

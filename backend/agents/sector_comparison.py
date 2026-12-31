@@ -27,6 +27,7 @@ Good or bad (INT-01, ``sector_side``): for both margins higher is better, so a m
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -181,6 +182,15 @@ def with_reserve(texte: str, indicator: str) -> str:
     return f"{base} {reserve}" if base else reserve
 
 
+# From the label to the words that end every reserve, whatever the code writes between them
+_ANY_RESERVE = re.compile(rf"Réserve : (?:(?!Réserve : ).)*?{re.escape(_DEDUCTION)}\.", re.DOTALL)
+
+
+def without_reserve(texte: str) -> str:
+    """``texte`` as the other agents read it: the reserve is for the reader. The Synthèse had made an action of it (UX-13)."""
+    return _ANY_RESERVE.sub("", texte).rstrip()
+
+
 def _sector_property() -> dict:
     return {"type": "string", "enum": list(COMPARABLE)}
 
@@ -317,4 +327,5 @@ __all__ = [
     "sector_side",
     "sector_v2_findings_builder",
     "with_reserve",
+    "without_reserve",
 ]

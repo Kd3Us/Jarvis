@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,8 +28,10 @@ from tools.sector_benchmark import (
     DATA_INSTRUCTION,
     NO_ACTIVITY_INSTRUCTION,
     make_lire_activite_tool,
+    without_code_mention,
 )
 
+from agents.action_rules import sector_figures, with_recorded_actions
 from agents.agent import (
     FINDINGS_TOOL_NAME,
     Agent,
@@ -82,6 +84,7 @@ from agents.finding_rules import (
     without_actions,
 )
 from agents.findings import (
+    ACTION_TYPE,
     FICTITIOUS_SOURCE_PREFIX,
     FINDINGS_SCHEMA,
     Finding,
@@ -142,9 +145,11 @@ from agents.sector_comparison import (
     sector_findings_builder,
     sector_side,
     sector_v2_findings_builder,
+    without_reserve,
 )
 from agents.sector_date import shorten_source
 from agents.specialists import ACTIVE_SPECIALISTS
+from agents.text_numbers import PERCENT, POINTS, without_figures
 from agents.tools import Tool, ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -358,23 +363,30 @@ def _one_line(text: str) -> str:
     return " ".join(text.split()).replace("<", "\\u003c").replace(">", "\\u003e")
 
 
-def _findings_as_data(findings: list[Finding]) -> str:
-    """One compact line per finding: shorter than JSON, same useful fields."""
+def _findings_as_data(findings: list[Finding], compared_by: Collection[str] = ()) -> str:
+    """One compact line per finding: shorter than JSON, same useful fields.
+
+    ``compared_by`` (UX-13): the agents that compare with the sector. Their findings are shown without their figures to the agent that
+    writes the actions: there is no median to aim at. Nobody gets the reserve nor the origin of the NAF code, which are for the reader:
+    an action had been made of them."""
     if not findings:
         return "aucun"
     lines = []
     for f in findings:
-        details = f"source : {f.source}" + (f" ; chiffre : {f.chiffre}" if f.chiffre else "")
-        lines.append(_one_line(f"- [{f.agent}/{f.type}] {f.texte} ({details})"))
+        texte, chiffre, source = without_reserve(f.texte), f.chiffre, without_code_mention(f.source)
+        if f.agent in compared_by:   # its source keeps its class and its year, to be cited
+            texte, chiffre, source = without_figures(texte), "", without_figures(source, (PERCENT, POINTS))
+        details = f"source : {source}" + (f" ; chiffre : {chiffre}" if chiffre else "")
+        lines.append(_one_line(f"- [{f.agent}/{f.type}] {texte} ({details})"))
     return "\n".join(lines)
 
 
-def build_specialist_task(mission: str, findings: list[Finding]) -> str:
+def build_specialist_task(mission: str, findings: list[Finding], compared_by: Collection[str] = ()) -> str:
     """User message of a specialist: its mission, then existing findings as data."""
     return (
         f"<mission>\n{mission}\n</mission>\n\n"
         f"{EXISTING_FINDINGS_NOTICE}\n"
-        f"<constats_existants>\n{_findings_as_data(findings)}\n</constats_existants>"
+        f"<constats_existants>\n{_findings_as_data(findings, compared_by)}\n</constats_existants>"
     )
 
 
@@ -402,8 +414,8 @@ def compact_result(
     finding, when it has one, so that the answer never puts it in two opposite sections.
     """
     shown = [
-        {"type": f.type, "texte": _shorten(f.texte, _FINDING_TEXT_CHARS),
-         "source": shorten_source(f.source, _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
+        {"type": f.type, "texte": _shorten(without_reserve(f.texte), _FINDING_TEXT_CHARS),
+         "source": shorten_source(without_code_mention(f.source), _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
          **({"indicateur": f.indicator_id} if f.indicator_id else {})}
         for f in new_findings
     ]
@@ -610,7 +622,10 @@ class AgentTool(Tool):
         gets the findings shown for the first time (DAT-08) and, on the first run, the CA N."""
         visible = (self.state.findings if self._fictitious
                    else [f for f in self.state.findings if not is_fictitious(f)])
-        task = build_specialist_task(mission, visible)
+        writes_actions = self.spec.get(REQUIRES_FINDINGS_KEY, False)
+        if writes_actions:   # the orchestrator reads the comparison, and may write its figures in the mission (UX-13)
+            mission = without_figures(mission)
+        task = build_specialist_task(mission, visible, compared_by=self.state.sector_outputs if writes_actions else ())
         if self._nothing_to_read:
             task = f"{task}\n\n{NO_FINDINGS_NOTICE}"
         if self.no_indicator:
@@ -1048,7 +1063,10 @@ def run_analysis(
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
     structured_limits: list[dict] = []
     if not error_code:
-        answer = readable_text(answer)
+        actions = [(f.texte, without_code_mention(f.source)) for f in state.findings
+                   if f.type == ACTION_TYPE and not is_fictitious(f)]
+        answer = readable_text(with_recorded_actions(answer, actions, sector_figures(   # UX-13
+            state.sector_outputs, state.findings, checked.usable, checked.blocked)))
         indicator_limits_found = _indicator_limits(state, specialists, checked)
         # « Limites » written by the code from the real state, whatever the model wrote
         limits = _analysis_limits(state, specialists, orchestrator)

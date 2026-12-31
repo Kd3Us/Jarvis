@@ -10,6 +10,7 @@ from typing import Any
 
 from providers.base import LLMProvider, Usage
 
+from agents.action_rules import allowed_actions, sector_figures
 from agents.calculator_tool import current_balance_sheet, current_blocked
 from agents.completion import AgentRun
 from agents.errors import ApprovalNotPendingError
@@ -138,7 +139,8 @@ def _default_builder(constats: list, agent_name: str) -> list[Finding]:
 
 
 def _finding_key(finding: Finding) -> tuple[str, str, str, str]:
-    return finding.agent, finding.type, finding.texte, finding.source
+    # An action is the same whatever its source: sent again, its source is often written otherwise (UX-13)
+    return finding.agent, finding.type, finding.texte, "" if finding.type == ACTION_TYPE else finding.source
 
 
 def _tool_description(schema: dict) -> str:
@@ -150,14 +152,24 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
                    schema: dict | None = None, builder: FindingsBuilder | None = None,
                    skip_known: bool = False) -> Tool:
     build = builder or _default_builder
+    known = skip_known
 
     def record(constats: list[dict]) -> dict:
+        nonlocal known
         # Build every finding first: one invalid finding records none (all or nothing)
         new = build(_french_texts(constats, agent_name), agent_name)
         if fictitious_data is False and any(
             FICTITIOUS_MARKER in f.source or FICTITIOUS_MARKER in f.texte for f in new
         ):
             raise ValueError(FICTITIOUS_REFUSAL)
+        # UX-13: an action that breaks a rule is left out, alone; the agent reads why and can send another one
+        sent = len(new)
+        new, refusal = allowed_actions(new, sector_figures(state.sector_outputs, state.findings, current_balance_sheet(),
+                                                           current_blocked()))
+        if refusal:
+            log.info("actions_left_out agent=%s count=%d", agent_name, sent - len(new))
+        if refusal and not new:
+            raise ValueError(refusal)
         # DAT-08: typed sources from the register only, before the v1 « DONNÉES FICTIVES » prefix
         attach_sources(new, state.evidence.setdefault(agent_name, []),
                        balance_sheet=current_balance_sheet(), code_action_source=builder is not None)
@@ -170,8 +182,8 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
         if reading is not None:
             for finding in new:
                 finding.source = with_sector_date(finding.source, reading)
-        if skip_known:
-            # QUA-02 retry: a finding already recorded (same agent, type, text, source) is not added twice
+        if known:
+            # QUA-02 retry, or an action to replace: a finding already recorded is not added twice
             seen = {_finding_key(f) for f in state.findings}
             kept = []
             for finding in new:
@@ -179,8 +191,9 @@ def _findings_tool(state: RunState, agent_name: str, fictitious_data: bool | Non
                     seen.add(_finding_key(finding))
                     kept.append(finding)
             new = kept
+        known = known or bool(refusal)
         state.findings.extend(new)
-        return {"enregistres": len(new)}
+        return {"enregistres": len(new), **({"refus": refusal} if refusal else {})}
 
     return Tool(
         name=FINDINGS_TOOL_NAME,
