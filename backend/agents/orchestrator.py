@@ -16,6 +16,7 @@ import re
 import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import config
@@ -41,6 +42,7 @@ from agents.agent import (
     set_outcome,
 )
 from agents.calculator_tool import (
+    Inputs,
     any_indicator_computable,
     balance_sheet_available,
     current_balance_sheet,
@@ -79,6 +81,7 @@ from agents.documents import (
 from agents.evidence import findings_evidence, revenue_evidence
 from agents.finding_rules import (
     FindingRules,
+    judged_items,
     missing_indicator_items,
     missing_sector_items,
     without_actions,
@@ -564,6 +567,8 @@ class AgentTool(Tool):
             self._complete_findings()
 
         status = STATUS_DONE if complete else STATUS_INCOMPLETE
+        if self._corrected:   # DAT-14: the summary of the model can say the same mistake as its findings
+            text = ""
         return compact_result(name, status, text, self._required_first(state.findings[marks.findings:]),
                               state.pending[marks.pending:], fictitious=self._fictitious, retried=retried)
 
@@ -580,7 +585,7 @@ class AgentTool(Tool):
         self._sector_v2, self._preread = sector and indicator_mode, None
         self._indicators = indicator_mode and not sector
         self._prompt, self._schema, self._builder = self.spec["system_prompt"], None, None
-        self.no_indicator = False
+        self.no_indicator = self._corrected = False
         if self._sector_v2:
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = SECTOR_V2_FINDINGS_SCHEMA
@@ -592,11 +597,19 @@ class AgentTool(Tool):
             blocked = current_blocked()
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = INDICATOR_FINDINGS_SCHEMA
-            self._builder = indicator_findings_builder(self._balance_sheet, blocked, self.state.findings)
+            corrects = self.rules is not None and self.rules.corrects_findings
+            self._builder = indicator_findings_builder(self._balance_sheet, blocked, self.state.findings,
+                                                       partial(self._judge, blocked) if corrects else None)
             self.no_indicator = not any_indicator_computable(self._balance_sheet, blocked)
         self._records = not self._nothing_to_read and not self.no_indicator
         if self.rules is not None and not self.rules.allows_actions(self.spec["name"]):
             self._schema = without_actions(self._schema or FINDINGS_SCHEMA)
+
+    def _judge(self, blocked: Inputs, items: list) -> list:
+        """The findings of the Bilan, those that contradict the figures replaced (DAT-14)."""
+        judged = judged_items(items, self._balance_sheet, blocked, self.state.findings)
+        self._corrected = self._corrected or judged != items
+        return judged
 
     def _register(self) -> list:
         return self.state.evidence.setdefault(self.spec["name"], [])

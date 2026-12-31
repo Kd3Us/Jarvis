@@ -19,11 +19,14 @@ those numbers (``action_source``) instead of its indicator's.
 
 INT-01: one indicator is never both ``bon`` and ``mauvais``, in one batch or against a finding already
 recorded: the batch is refused and the model chooses.
+
+DAT-14: with the rules of the screen, its choice is then compared with the figures (``judge``,
+``agents.finding_rules.judged_items``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from indicators import REGISTRY, IndicatorResult
@@ -138,13 +141,18 @@ def _check_one_side(findings: list[Finding]) -> None:
 
 
 def indicator_findings_builder(balance_sheet: dict[str, Any], blocked: Inputs,
-                               recorded: Sequence[Finding] = ()):
+                               recorded: Sequence[Finding] = (),
+                               judge: Callable[[list], list] | None = None):
     """``findings_builder`` of ``Agent`` for the Bilan with a normalized balance sheet.
 
     ``recorded``: the findings of the analysis, read again at each batch (``RunState.findings``).
+    ``judge``: gives back the batch with the findings that contradict the figures replaced (DAT-14).
     """
     def build(constats: list, agent: str) -> list[Finding]:
         found = [_build_one(item, agent, balance_sheet, blocked) for item in constats]
+        if judge is not None:
+            _check_one_side(found)   # two sides in one batch: the model chooses, its choice is judged after
+            found = [_build_one(item, agent, balance_sheet, blocked) for item in judge(constats)]
         _check_one_side([*recorded, *found])
         return found
 

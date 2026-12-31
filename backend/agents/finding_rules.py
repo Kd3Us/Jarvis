@@ -1,7 +1,7 @@
 """What the code guarantees about the findings of the screen analysis (INT-01, D36).
 
-``FindingRules`` is given to ``run_analysis`` by the API only (``SCREEN_RULES``): without it nothing here
-runs. The model still chooses its findings and writes its sentences; the code only completes and refuses.
+``FindingRules`` is given to ``run_analysis`` by the API (``SCREEN_RULES``) and by ``model_benchmark``: without it nothing
+here runs. The model still chooses its findings and writes its sentences; the code completes, corrects and refuses.
 
 - ``required_indicators``: once a specialist has finished, the indicators it left out although the code can
   compute them get a finding written by the code (``missing_indicator_items`` for the Bilan,
@@ -9,6 +9,8 @@ runs. The model still chooses its findings and writes its sentences; the code on
   of the model, so its value, sources and trace are the same;
 - ``action_agents``: the other agents are not offered the type « action » (``without_actions``): one action
   has one author, the Synthèse;
+- ``corrects_findings``: « bon » or « hausse de 5 points » for a margin that lost 5 points is replaced by the sentence of
+  the code (``judged_items``, DAT-14);
 - with any rule, a finding of the Benchmark has the side of the median (``sector_comparison.sector_side``).
 
 Good or bad is not an opinion here: the favourable direction and the threshold are those of the table of
@@ -18,6 +20,8 @@ Good or bad is not an opinion here: the favourable direction and the threshold a
 from __future__ import annotations
 
 import copy
+import logging
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -34,10 +38,14 @@ from agents.sector_comparison import (
     comparison_chiffre,
     sector_side,
 )
+from agents.text_numbers import DAYS, EUR, PERCENT, POINTS, TextNumber, find_numbers
+
+log = logging.getLogger(__name__)
 
 GOOD, BAD = "bon", "mauvais"
 GROWTH = "growth.revenue_yoy_pct"
 RECEIVABLES = "efficiency.receivables_days"
+INVENTORY = "efficiency.inventory_days"
 
 # +1: a rise is favourable; -1: a fall is
 FAVORABLE: dict[str, int] = {
@@ -48,6 +56,15 @@ FAVORABLE: dict[str, int] = {
     "liquidity.current_ratio": 1,
     RECEIVABLES: -1,
 }
+# Every indicator the table of the prompt judges: the required ones and five others (DAT-14)
+DIRECTIONS: dict[str, int] = {
+    **FAVORABLE,
+    "liquidity.quick_ratio": 1,
+    "liquidity.working_capital": 1,
+    "solvency.financial_debt_to_equity": -1,
+    "solvency.equity_ratio_pct": 1,
+    INVENTORY: -1,
+}
 RISK_BELOW: dict[str, float] = {"liquidity.current_ratio": 1.0}
 
 _NAMES: dict[str, str] = {
@@ -55,6 +72,15 @@ _NAMES: dict[str, str] = {
     "profitability.operating_margin_pct": "La marge d'exploitation",
     "profitability.net_margin_pct": "La marge nette",
     "liquidity.current_ratio": "Le ratio de liquidité générale",
+    "liquidity.quick_ratio": "Le ratio de liquidité réduite",
+    "liquidity.working_capital": "Le fonds de roulement",
+    "solvency.financial_debt_to_equity": "La dette financière rapportée aux capitaux propres",
+    "solvency.equity_ratio_pct": "L'autonomie financière",
+}
+# « Les stocks représentent 19,01 jours d'achats consommés »
+_DAYS_OF: dict[str, tuple[str, str]] = {
+    RECEIVABLES: ("Les créances clients", "de chiffre d'affaires"),
+    INVENTORY: ("Les stocks", "d'achats consommés"),
 }
 UNDER_THRESHOLD = ", sous le seuil de risque"
 
@@ -62,10 +88,12 @@ UNDER_THRESHOLD = ", sous le seuil de risque"
 @dataclass(frozen=True)
 class FindingRules:
     """``required_indicators``: indicators the code can judge (``FAVORABLE``), in the order of their findings.
-    ``action_agents``: the agents that may record an « action »; None: all of them."""
+    ``action_agents``: the agents that may record an « action »; None: all of them. ``corrects_findings``: off, the
+    mistakes of the model stay (``model_benchmark`` counts them)."""
 
     required_indicators: tuple[str, ...] = ()
     action_agents: tuple[str, ...] | None = None
+    corrects_findings: bool = False
 
     def __post_init__(self) -> None:
         unknown = [name for name in self.required_indicators if name not in FAVORABLE]
@@ -76,7 +104,7 @@ class FindingRules:
         return self.action_agents is None or agent in self.action_agents
 
 
-SCREEN_RULES = FindingRules(required_indicators=tuple(FAVORABLE), action_agents=("synthese",))
+SCREEN_RULES = FindingRules(required_indicators=tuple(FAVORABLE), action_agents=("synthese",), corrects_findings=True)
 
 
 def without_actions(schema: dict) -> dict:
@@ -91,7 +119,9 @@ def without_actions(schema: dict) -> dict:
 
 
 def _shown(number: float, unit: str) -> str:
-    """« 20,00 % », « 5,00 points », « 1,50 jour », « 1,26 » (a ratio has no unit)."""
+    """« 20,00 % », « 5,00 points », « 1,50 jour », « 1,26 » (a ratio has no unit), « 58 500 EUR » (an amount)."""
+    if unit not in ("percent", "points", "days", "ratio"):
+        return format_chiffre({"number": number, "unit": unit})
     figure = format_chiffre({"number": number, "unit": "ratio"})
     word = {"percent": "%", "points": "point", "days": "jour"}.get(unit, "")
     plural = "s" if word in ("point", "jour") and number >= 2 else ""   # French: plural from 2
@@ -130,8 +160,9 @@ def _indicator_item(indicator_id: str, balance_sheet: dict[str, Any], blocked: I
     at_risk = value < RISK_BELOW.get(indicator_id, float("-inf"))
     if previous is None and not at_risk:
         return None
-    if indicator_id == RECEIVABLES:
-        texte = f"Les créances clients représentent {_shown(value, unit)} de chiffre d'affaires cette année"
+    if indicator_id in _DAYS_OF:
+        balance, base = _DAYS_OF[indicator_id]
+        texte = f"{balance} représentent {_shown(value, unit)} {base} cette année"
     else:
         texte = f"{_NAMES[indicator_id]} est de {_shown(value, unit)} cette année"
     gap = 0.0
@@ -143,7 +174,7 @@ def _indicator_item(indicator_id: str, balance_sheet: dict[str, Any], blocked: I
             amount = format_chiffre({"number": effect["montant"], "unit": effect["unite"]})
             texte += f", soit {amount} de {effect['formulation']}"
     texte += f"{UNDER_THRESHOLD if at_risk else ''}."
-    bad = at_risk or gap * FAVORABLE[indicator_id] < 0
+    bad = at_risk or gap * DIRECTIONS[indicator_id] < 0
     return {"type": BAD if bad else GOOD, "texte": readable_text(texte), "indicator_id": indicator_id}
 
 
@@ -153,6 +184,116 @@ def missing_indicator_items(rules: FindingRules, balance_sheet: dict[str, Any], 
     known = {finding.indicator_id for finding in recorded if finding.type != ACTION_TYPE}
     items = [_indicator_item(name, balance_sheet, blocked) for name in rules.required_indicators if name not in known]
     return [item for item in items if item is not None]
+
+
+# --- the side and the direction of a finding of the model (DAT-14) ----------------------------------------
+
+_WORDS = {
+    # « une baisse progressive » is no progress; « liquidité réduite » is the name of a ratio
+    "up": r"hausses?|augment\w*|progress(?!i[fv])\w*|croissances?|cro[iî](?:t|ssent)|accro[iî]\w*|remont\w*"
+          r"|mont(?:e|ent|ée?s?)|grimp\w*",
+    "down": r"baiss\w*|diminu\w*|recul\w*|replis?|chut\w*|(?<!liquidité.)rédui\w*|réductions?|contract\w*",
+    "better": r"amélior\w*|redress\w*",
+    "worse": r"dégrad\w*|détérior\w*",
+    "won": r"(?:re)?gagn\w*|gains?",
+    "lost": r"perd\w*|pertes?",
+}
+_BETWEEN = r"[^\w.,;:!?]"   # a space, a quote, a bracket, a star: what may stand between two words of a group
+_MOVE = re.compile(
+    rf"\b(?:{'|'.join(f'(?P<{kind}>{words})' for kind, words in _WORDS.items())})"
+    # one free word before « de »: « une hausse sensible de », « augmente nettement de ». Never « n'augmente pas de », « une
+    # progression négative de », nor after « croissance », the name of an indicator too (« la croissance ralentit de »)
+    rf"(?:(?<!croissance){_BETWEEN}+(?!(?:pas|jamais|négati\w*)\b)\w+(?={_BETWEEN}+(?:de|d)\b))?"
+    rf"(?:{_BETWEEN}+(?:de|d|environ|près|plus|moins|presque|quelque))*{_BETWEEN}*$", re.IGNORECASE)
+_MORE_OR_LESS = re.compile(r"\s*(?:de|en)\s+(?:(?P<up>plus)|(?P<down>moins))\b", re.IGNORECASE)
+_LONGEST_MOVE = 50   # characters read before a number, never the whole text (UX-05)
+# With a negative figure, these words turn the others round: « la perte diminue » is a margin that rises
+_LOSS = re.compile(r"\b(?:pertes?|perd\w*|déficit\w*|insuffisan\w*|besoins?)\b", re.IGNORECASE)
+
+
+def _evolution_of(indicator_id: str, value: float, balance_sheet: dict[str, Any], blocked: Inputs) -> float:
+    """What the figure gained or lost in one year; 0 when there is no year before."""
+    if indicator_id == GROWTH:
+        return value
+    previous = _value(indicator_id, balance_sheet, "n_minus_1", blocked)
+    return round(value - previous[0], 2) if previous is not None else 0.0
+
+
+def _numbers_of_the_gap(texte: str, indicator_id: str, unit: str, gap: float) -> list[TextNumber]:
+    """The figures of the sentence that can be the evolution: same value, once rounded, in one of its units."""
+    numbers = find_numbers(texte)
+    if indicator_id == GROWTH:
+        units: tuple[str | None, ...] = (PERCENT, None)
+    elif unit == "percent":   # « baisse de 5 % » for 5 points; next to a figure in points, « 5 % » is something else
+        units = (POINTS, None) if any(n.unit == POINTS for n in numbers) else (PERCENT, None)
+    else:
+        units = {"days": (DAYS, None), "ratio": (None, POINTS, EUR)}.get(unit, (unit, None))
+    return [n for n in numbers if n.unit in units
+            and any(abs(abs(reading) - abs(gap)) <= tolerance + 1e-9
+                    for reading, tolerance in zip(n.readings, n.tolerances, strict=True))]
+
+
+def _said_move(texte: str, number: TextNumber, indicator_id: str) -> int:
+    """What the words around the figure say of the indicator: +1 it rises, -1 it falls, 0 nothing clear."""
+    direction, sign = DIRECTIONS[indicator_id], number.text[0]
+    move = _MOVE.search(texte, max(0, number.start - _LONGEST_MOVE), number.start)
+    if move is not None:
+        said = {"up": 1, "down": -1, "better": direction, "worse": -direction,
+                # « gagner 5 jours » can be a rise or a fall of the days: only read where a rise is good news
+                "won": max(direction, 0), "lost": min(-direction, 0)}[move.lastgroup]
+        return -said if said > 0 and sign in "-−" else said   # « une progression de -5 % »
+    if sign == "+" and (number.unit != PERCENT or indicator_id == GROWTH):   # « +3 % » can be the margin of this year
+        return 1
+    if sign in "-−" and (number.unit in (POINTS, DAYS) or indicator_id == GROWTH):   # not a level: « -59 500 € »
+        return -1
+    after = _MORE_OR_LESS.match(texte, number.end)
+    return 0 if after is None else 1 if after["up"] else -1
+
+
+def _says_the_opposite(texte: str, indicator_id: str, unit: str, value: float, gap: float) -> bool:
+    """« hausse de 5 points » for a fall of 5 points. Only the words next to the figure of the evolution count:
+    « des ventes en hausse de 20 % » says nothing of a margin that lost 5 points. When the right word is written with
+    this figure too, the other one is about something else (« après une hausse de 5 points l'année d'avant »)."""
+    if indicator_id != GROWTH and min(value, value - gap) < 0 and _LOSS.search(texte):
+        return False
+    said = [_said_move(texte, number, indicator_id) * gap for number in _numbers_of_the_gap(texte, indicator_id, unit, gap)]
+    return any(move < 0 for move in said) and not any(move > 0 for move in said)
+
+
+def _judged(item: dict[str, Any], balance_sheet: dict[str, Any], blocked: Inputs) -> dict[str, Any]:
+    indicator_id, side = item.get("indicator_id"), item["type"]
+    if side not in (GOOD, BAD) or indicator_id not in DIRECTIONS:
+        return item
+    own = _indicator_item(indicator_id, balance_sheet, blocked)
+    if own is None:   # not computable, or no year before: nothing to judge it with
+        return item
+    value, unit = _value(indicator_id, balance_sheet, "n", blocked)
+    may_be_severe = side == BAD and value < 0   # a loss that shrinks is still a loss: the model may say so
+    if side != own["type"] and not may_be_severe:
+        reason = "side"
+    elif item.get("period", "n") == "n" and _says_the_opposite(
+            item["texte"], indicator_id, unit, value, _evolution_of(indicator_id, value, balance_sheet, blocked)):
+        own, reason = {**own, "type": side}, "direction"
+    else:
+        return item
+    log.info("finding_corrected indicator=%s reason=%s", indicator_id, reason)
+    return own
+
+
+def judged_items(items: Iterable[dict[str, Any]], balance_sheet: dict[str, Any], blocked: Inputs,
+                 recorded: Iterable[Finding] = ()) -> list[dict[str, Any]]:
+    """The findings sent by the Bilan, each one that contradicts the figures replaced by the one of the code.
+
+    A finding of the year before takes the side of the indicator too: one indicator has one side (INT-01), and the
+    sentence of the code gives both years. It is written once, and not at all when the indicator is already
+    ``recorded``: the model called again repeats its mistake, and its other findings are kept."""
+    known = {finding.indicator_id for finding in recorded if finding.type != ACTION_TYPE}
+    judged: list[dict[str, Any]] = []
+    for item in items:
+        new = _judged(item, balance_sheet, blocked)
+        if new is item or (new not in judged and new["indicator_id"] not in known):
+            judged.append(new)
+    return judged
 
 
 # --- the Benchmark ---------------------------------------------------------------------------------------
@@ -178,10 +319,12 @@ def missing_sector_items(rules: FindingRules, lines: Iterable[ComparisonLine],
 
 
 __all__ = [
+    "DIRECTIONS",
     "FAVORABLE",
     "RISK_BELOW",
     "SCREEN_RULES",
     "FindingRules",
+    "judged_items",
     "missing_indicator_items",
     "missing_sector_items",
     "without_actions",
