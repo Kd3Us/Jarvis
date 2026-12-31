@@ -1,7 +1,8 @@
 # Decision log
 
 Every decision follows the same format: context, choice, consequence, limit. « To be
-completed » marks information the team has not provided yet. Overall architecture:
+completed » marks information the team has not provided yet. « Not recorded »: nobody wrote down
+other options at the time, and none is guessed afterwards. Overall architecture:
 [ARCHITECTURE.md](ARCHITECTURE.md). Screen labels and model-facing texts are quoted in
 French, as in the code.
 
@@ -59,7 +60,7 @@ not conflict here.
 - **Limit**: the order (Synthèse last, Benchmark after Bilan) is asked only by the prompt.
   The calls requested in one model answer run one after the other, not in parallel. Two
   analyses can follow different paths.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: a fixed pipeline (project rule, see the context). Others: not recorded.
 
 ## D2. Tool calling through Groq, model set in `config.py`
 
@@ -75,7 +76,7 @@ not conflict here.
   On qwen3 models, reasoning tokens count as answer tokens. **Since JAR-02, Together AI is
   the default provider and Groq the alternative provider (D18)**; this decision still
   describes the Groq path (`LLM_PROVIDER=groq`).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D3. Findings contract, source required
 
@@ -88,7 +89,7 @@ not conflict here.
 - **Consequence**: the screen, the report and the API always show a source. The agent
   stops as soon as its findings are recorded (D9).
 - **Limit**: the code checks that a source is present, not that it is right.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D4. Human validation before export, enforced by the code
 
@@ -106,7 +107,7 @@ not conflict here.
 - **Limit**: nobody knows who approved (local use, no account). The time shown next to
   « Approuvé » exists only in the browser. `ApprovalGate`
   ([approval.py](../backend/agents/approval.py)) is not used in the real flow.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D5. Fictitious data marked and kept apart by the code
 
@@ -140,7 +141,7 @@ not conflict here.
 - **Consequence**: a forced call to the removed tool is refused as an unknown tool. The
   export request and its validation remain possible. No extra model call.
 - **Limit**: if Bilan and Benchmark both fail, Synthèse records nothing.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D7. Documents kept in memory, size and page limits
 
@@ -169,7 +170,7 @@ not conflict here.
   [D46](decisions/D46-retention.md). The demo data is fictitious. Only PDFs with text are accepted: a scan
   is refused, even with a text in it since [D58](decisions/D58-scanned-documents.md). The agent reads the parts
   one by one, which costs one tool call per part.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: multipart, which would write the file to disk. Others: not recorded.
 
 ## D8. Findings containing control characters refused
 
@@ -181,7 +182,7 @@ not conflict here.
 - **Consequence**: no corrupted text reaches the screen or the report.
 - **Limit**: the whole batch is refused and the model must resend it, which costs one more
   call. Other forms of corruption are not detected.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D9. Fewer calls and fewer tokens (8 000 tokens per minute quota)
 
@@ -208,7 +209,7 @@ not conflict here.
   Bilan agent is not the same. Measures on Together: D18.
 - **Limit**: the 127 s of December 1 are the sum of the durations of the four agents; the
   total duration that day was not recorded. An analysis is never restarted automatically.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D10. Saved analyses as a fallback, decisions put back « en attente »
 
@@ -223,7 +224,7 @@ not conflict here.
 - **Limit**: the file is editable JSON. Its findings are shown as they are, and only the
   notice says it is a reloaded result. A tool unknown to the current version stays pending:
   approving it fails (500 `decision_failed`).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D11. React screen over a local FastAPI API, Streamlit as fallback
 
@@ -240,7 +241,7 @@ not conflict here.
   the analysis, the screen shows the model calls and, once each call has answered, the names
   of the tools it asked for (`progress[].tools`); the arguments, results and durations of the
   tools appear only in the trace, at the end. No authentication.
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D12. Calculations given to the `calculer` tool
 
@@ -257,7 +258,7 @@ not conflict here.
 - **Limit**: the use of `calculer` is imposed only by the prompt. In a real run on
   2026-12-01, a ratio was computed without the tool
   ([ARCHITECTURE.md](ARCHITECTURE.md#6-current-limits)).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D13. Tests written before the implementation
 
@@ -282,7 +283,7 @@ not conflict here.
   A fake model does not test the behaviour of the real one: the Bilan defects observed in
   real runs fail no test. The real check is a real analysis (Together credits) or
   `try_orchestrator.py` (Groq quota).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D14. Read-only text chat about the report
 
@@ -596,7 +597,7 @@ not conflict here.
   the code block is what actually provides it. `?debug=1` hides the trace, it does not
   protect it: anyone who adds the parameter, or reads `GET /api/analysis`, sees it. The
   screen part has no automated test (D13).
-- **Alternatives rejected**: To be completed.
+- **Alternatives rejected**: Not recorded.
 
 ## D21. Consistency checks of the normalized balance sheet, rounding tolerance in printed units
 
