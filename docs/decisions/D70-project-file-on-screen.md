@@ -21,7 +21,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-06, on the project fil
     before with the button could not be used there.
 - **Consequence**: `GET /api/analysis/saved-file` has no button any more. The Streamlit screen still gives the older file.
 - **Tests (written first)**: `tests/components/project-file.test.tsx`, `test_project_file_fallback.py`. Tried in Chrome with scripted models: a
-  file saved, loaded again, damaged, of the older kind, and the deletion with a delay of 72 seconds.
+  file saved, loaded again, damaged, of the older kind, and the deletion with a delay of 72 seconds. **The export was then tried and validated by
+  the project lead, on 2026-12-31.**
 - **Limit**:
   - the warning is about the hour only. **A new analysis, or a loaded one, still replaces the one on the screen without a question**, and Echo
     does not know whether the user has kept it;
