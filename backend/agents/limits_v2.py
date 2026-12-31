@@ -36,6 +36,7 @@ from agents.limits import (
     SECTOR_CLASS_MISSING_LINE,
     SECTOR_COPY_CODE,
     SECTOR_COPY_LINE,
+    SECTOR_GROSS_MARGIN_LINE,
     SECTOR_STALE_CODE,
     SECTOR_STALE_LINE,
     SECTOR_YEAR_LINE,
@@ -70,6 +71,7 @@ _TEMPLATES: tuple[tuple[str, str], ...] = (
     (SECTOR_YEAR_LINE, "sector_year"),
     (SECTOR_COPY_LINE, SECTOR_COPY_CODE),
     (SECTOR_STALE_LINE, SECTOR_STALE_CODE),
+    (SECTOR_GROSS_MARGIN_LINE, SECTOR_CLASS_MISSING_CODE),
     (fictitious_line(["{agents}"]), "fictitious_data"),
 )
 

@@ -1317,6 +1317,8 @@ not conflict here.
 - **Limit**: the formulas of the sector dataset are deduced, not documented; the v1 model still copies the
   company figures from the Bilan findings (only the indicator and the reserve are enforced); a v2 finding
   carries no CTR-02 `value` (origin `ai` for its text, the line is in `chiffre`).
+- **Since BEN-07** ([D73](decisions/D73-sector-cautions.md)): the gross margin is compared for the companies that resell goods only, and a
+  reserve starts by saying when the median of the year is unusual.
 - **Possible follow-up (not done)**: compare the delays after converting ours to the INPI method (VAT
   **20 %** and 360 days, as the INPI does when the VAT line is missing), with a written reserve (rate
   assumed, discounted bills and stock variation not available in CTR-01).
