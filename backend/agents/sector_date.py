@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from tools.sector_benchmark import ORIGIN_LOCAL_COPY, ORIGIN_SOURCE
+from tools.sector_benchmark import GROSS_MARGIN, ORIGIN_LOCAL_COPY, ORIGIN_SOURCE
 
 SECTOR_TOOL_NAME = "lire_reference_secteur"
 SOURCE_SUFFIX = " — données de l'exercice {year}, lues sur data.economie.gouv.fr le {day}"
@@ -34,12 +34,14 @@ _YEAR = re.compile(r"[0-9]{4}")
 
 @dataclass(frozen=True)
 class SectorReading:
-    """What the code knows of a successful sector reading. ``retrieved_at``: ``YYYY-MM-DD``."""
+    """What the code knows of a successful sector reading. ``retrieved_at``: ``YYYY-MM-DD``. ``gross_margin``: whether the
+    reading gives the one of the sector (BEN-07: only for the companies that resell goods)."""
 
     data_year: str
     retrieved_at: str
     origin: str
     stale: bool
+    gross_margin: bool = True
 
 
 def french_day(iso_day: str) -> str:
@@ -61,7 +63,8 @@ def reading_from_result(output: Any) -> SectorReading | None:
         french_day(day)
     except ValueError:
         return None
-    return SectorReading(data_year=year, retrieved_at=day, origin=origin, stale=stale)
+    return SectorReading(data_year=year, retrieved_at=day, origin=origin, stale=stale,
+                         gross_margin=GROSS_MARGIN in output.get("indicateurs", (GROSS_MARGIN,)))
 
 
 def date_suffix(reading: SectorReading) -> str:

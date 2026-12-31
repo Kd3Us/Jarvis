@@ -192,7 +192,7 @@ def every_limit() -> AnalysisLimits:
         check_warnings=["Résultat net (N) : écart."],
         indicator_lines=["Taux de marge brute (N) non calculable : ligne absente."],
         naf_lines=[FICTITIOUS_DOCUMENT_LINE],
-        sector_reading=SectorReading("2021", "2026-12-27", ORIGIN_LOCAL_COPY, True),
+        sector_reading=SectorReading("2021", "2026-12-27", ORIGIN_LOCAL_COPY, True, gross_margin=False),
         sector_class_missing="4639")
 
 

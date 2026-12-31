@@ -5,7 +5,7 @@ the uses and the value we aim at.
 
 | Task it takes over | What Echo does |
 |---|---|
-| Copy two years of a balance sheet, line by line | Reads the amounts and keeps the page of each one (today, layouts close to our demo one) |
+| Copy two years of a balance sheet, line by line | Reads the amounts and keeps the page of each one (the code was measured on four layouts, all ours) |
 | Check the totals, compute the ratios | 12 indicators, each with its formula |
 | Look for the figures of the sector | Compares two margins, with the public source and its year |
 | Write a first summary | Findings in everyday French, to read again before approving |

@@ -15,7 +15,7 @@ recommendation (reading scans after the defence) stays a proposal. Only the refu
 
 The accounts of one fictitious company in four layouts (the demo and the three of DAT-03, 8 pages), turned into images of four
 qualities, then read by two free OCR programs (they turn the picture of a text into text) on this computer, without any network.
-Their words were given to the reading rules of Echo, unchanged (those of DAT-03, to merge first). 316 values; from the original PDFs,
+Their words were given to the reading rules of Echo, unchanged (those of DAT-03). 316 values; from the original PDFs,
 Echo reads 305 of them and computes 45 indicators.
 
 | Image | Tesseract 5.3.4, French | RapidOCR 1.4.4, with its own models |

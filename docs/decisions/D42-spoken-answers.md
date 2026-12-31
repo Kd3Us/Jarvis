@@ -17,8 +17,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket VOI-04, on the `spoken` f
   the code when the internal search was used.
 - **Tests (written first)**: `test_chat_spoken.py`: only the prompt changes, the switch lasts one question, the route
   gives the flag to the prompt.
-- **Limit**: **not tried with a real model.** Rules in a prompt are not guaranteed: an answer can still be long, hold a
-  list or a badly rounded number. The real voice (VOI-03, another pull request) cleans the marks but does not shorten
+- **Limit**: **no result with a real model is recorded.** Rules in a prompt are not guaranteed: an answer can still be long, hold a
+  list or a badly rounded number. The real voice (VOI-03) cleans the marks but does not shorten
   the text. The 60 words and the two numbers are a first choice, to be adjusted by listening (VOI-08, with the questions
   of VOI-07).
 - **Alternatives rejected**: a separate complete prompt (two copies of the rules of safety); cutting the answer in the

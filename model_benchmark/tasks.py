@@ -3,7 +3,7 @@
 - extraction: the 74 amounts of the demo balance sheet, read in the PDF;
 - workflow: a whole analysis with the four agents. It gives the financial reasoning (the findings of the Bilan agent) and
   the synthesis (the final answer). Two differences with the application, so that the model alone is measured: the
-  balance sheet is the reference one, not the one this model extracted, and the code does not add what it forgets;
+  balance sheet is the reference one, not the one this model extracted, and the code neither adds nor corrects a finding;
 - search: questions that only the internal documents answer;
 - conversation: questions about one finished analysis, the same file for every model, in one conversation.
 

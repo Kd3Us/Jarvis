@@ -32,7 +32,7 @@ and each answer has a limit:
 | Fear | What answers it | What is not covered |
 |---|---|---|
 | Invented figures | The code, not the model, writes the value, the formula, the amounts and the page of an indicator; one click shows them ([D22](DECISIONS.md), [D27](DECISIONS.md), [D36](DECISIONS.md)). A number of a finding that matches nothing the code read is marked « sans source » ([D24](DECISIONS.md)) | The numbers of the summary and of the chat answers are not checked. A wrong number can match another value by chance. If the tables of the PDF cannot be read, the model gives the figures, and « Limites » say so |
-| Data protection | The PDF is never written to disk, its text stays in memory, the logs hold no content ([D7](DECISIONS.md), [ARCHITECTURE.md §5.3](ARCHITECTURE.md)) | The text goes to an external provider ([D18](DECISIONS.md)), so only fictitious data today. The 24 h deletion and the provider's retention rules are ticket QUA-05 |
+| Data protection | The PDF is never written to disk, its text stays in memory, the logs hold no content ([D7](DECISIONS.md), [ARCHITECTURE.md §5.3](ARCHITECTURE.md)) | The text goes to an external provider ([D18](DECISIONS.md)), so only fictitious data today. Echo deletes everything after 24 hours; the provider applies its own rules ([PRIVACY.md](PRIVACY.md)) |
 | Report sent without consent | Echo never sends the report to anyone, and the report does not exist before a click on « Approuver et générer »: the API refuses it ([D4](DECISIONS.md)) | Local use without account: Echo does not know who clicked |
 
 ## What is different
@@ -58,12 +58,12 @@ and each answer has a limit:
 - The only action the agents can ask for, the export of the report, needs a human click ([D4](DECISIONS.md)).
 
 **Weaknesses**
-- Only our own fictitious balance sheets were analysed with real models. Other layouts: ticket DAT-03. A scanned
-  PDF is refused.
+- Echo has only read our own fictitious balance sheets: the one of the demo with real models, and three other layouts with the
+  code alone, except one trial with a real model ([EXTRACTION_MATRIX.md](EXTRACTION_MATRIX.md)). A scanned PDF is refused.
 - The sentences are written by a model: they change from one analysis to the next ([D36](DECISIONS.md)), and
   exist in French only.
 - The sector data is old (2021 for the demo sector, [D34](DECISIONS.md)), and only the two margins are compared.
-- The internal data (customers, e-mails) is invented: Thomas cannot connect his own.
+- The internal data (customers, e-mails) is invented and used for the demo only: Thomas cannot connect his own.
 - Thomas cannot install it alone: Echo runs on one computer, needs Python, Node.js and a provider key, and each
   analysis costs credits. One analysis at a time, no account.
 
@@ -71,7 +71,8 @@ and each answer has a limit:
 - Price: €39 a month is a proposal ([COST_MODEL.md](COST_MODEL.md)). Whether he would pay it: **to validate**.
 - Who answers for a decision taken after a wrong sentence: **to validate**, no legal advice was taken.
 - Whether his bank accepts this report as a basis for discussion: **to validate**.
-- Voice, meant for a director with no time to read, is not available yet (tickets VOI-01 to VOI-06).
+- Voice, meant for a director with no time to read: it worked in our own trial, but its errors on figures and names are not measured, and
+  no director has used it (tickets VOI-01 to VOI-06, then VOI-08): **to validate**.
 
 ## Other personas: later paths, not mixed in
 

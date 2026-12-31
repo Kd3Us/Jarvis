@@ -30,7 +30,7 @@ import logging
 import math
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -39,7 +39,7 @@ from typing import Any
 from externals_api.data_economie import SECTOR_RATIOS_DATASET
 from indicators.balance_sheet import PREVIOUS_PERIOD, document_value, line_value
 from indicators.base import COMPUTED, IndicatorResult
-from tools.sector_benchmark import INDICATORS, SOURCE_NAME
+from tools.sector_benchmark import EARLIER_MEDIANS_KEY, INDICATORS, SOURCE_NAME
 
 from agents.calculator_tool import (
     cash_effect_amount,
@@ -57,19 +57,22 @@ SECTOR_PROVIDER = "data.economie.gouv.fr"
 INTERNAL_PREFIX = "data/internal/"
 NEUTRAL_CONSTANTS = frozenset({100.0, 365.0, 360.0, 12.0})
 EVIDENCE_TOOLS = frozenset({"calculer", "lire_table", "rechercher_rag", "lire_reference_secteur"})
+QUOTING_RESERVE = "Réserve : données de "   # BEN-07: the start of a reserve of the code that quotes the medians of other years
 _EXERCICE = re.compile(r"exercice ([0-9]{4})")
 _CENT = Decimal("0.01")
 
 
 @dataclass(frozen=True)
 class Evidence:
-    """A value produced or read by the code, with its typed sources (aligned ``periods`` if known)."""
+    """A value produced or read by the code, with its typed sources (aligned ``periods`` if known). ``quoted`` (BEN-07): only the
+    source of the figure that the code quotes in a reserve, never the proof of another number."""
 
     number: float
     unit: str | None
     sources: tuple[dict[str, Any], ...]
     indicator_id: str | None = None
     periods: tuple[str | None, ...] = ()
+    quoted: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,10 +153,16 @@ def _match_one(number: TextNumber, register: list[Evidence], indicator_id: str |
     return NumberMatch(number, SOURCED, unique(s for e in chosen for s in e.sources), None, chosen)
 
 
+def _is_quoted(text: str, start: int) -> bool:
+    """Whether the number at ``start`` is a median of another year, quoted by the reserve at the end of ``text`` (BEN-07)."""
+    return 0 <= text.rfind(QUOTING_RESERVE) < start
+
+
 def match_numbers(text: str, evidence: Iterable[Evidence], indicator_id: str | None = None) -> list[NumberMatch]:
     """Each number of ``text`` with its sources, or a marker (``no_source`` / ``ambiguous``)."""
     register = list(evidence)
-    return [_match_one(number, register, indicator_id) for number in find_numbers(text)]
+    return [_match_one(number, [e for e in register if e.quoted == _is_quoted(text, number.start)], indicator_id)
+            for number in find_numbers(text)]
 
 
 # --- evidence of the balance sheet --------------------------------------------------------------
@@ -260,7 +269,7 @@ def free_formula_evidence(formula: str, result: object, register: list[Evidence]
         return []
     operands: list[list[Evidence]] = []
     for constant in constants:
-        same = [e for e in register if math.isclose(abs(e.number), abs(constant), rel_tol=0, abs_tol=1e-9)]
+        same = [e for e in register if not e.quoted and math.isclose(abs(e.number), abs(constant), rel_tol=0, abs_tol=1e-9)]
         if same:
             operands.append(same)
         elif constant not in NEUTRAL_CONSTANTS:
@@ -329,6 +338,12 @@ def sector_evidence(output: dict[str, Any]) -> list[Evidence]:
     return found
 
 
+def earlier_medians_evidence(output: dict[str, Any]) -> list[Evidence]:
+    """BEN-07: the two medians that the reserve quotes when the year is unusual, each with the source of its own year."""
+    return [replace(evidence, quoted=True) for found in output.get(EARLIER_MEDIANS_KEY, {}).values() for end in ("basse", "haute")
+            for evidence in sector_evidence(found[end])]
+
+
 def tool_evidence(tool: str, arguments: dict[str, Any], output: object, register: list[Evidence]) -> list[Evidence]:
     """Evidence of one successful tool call (nothing for a tool that reads no number)."""
     if not isinstance(output, dict):
@@ -342,7 +357,7 @@ def tool_evidence(tool: str, arguments: dict[str, Any], output: object, register
             return free_formula_evidence(str(output["formule"]), output["resultat"], register)
         return []
     readers = {"lire_table": table_evidence, "rechercher_rag": rag_evidence,
-               "lire_reference_secteur": sector_evidence}
+               "lire_reference_secteur": lambda read: sector_evidence(read) + earlier_medians_evidence(read)}
     return readers[tool](output) if tool in readers else []
 
 
@@ -369,7 +384,7 @@ def findings_evidence(findings: list[Finding], visible: list[Finding]) -> list[E
         if finding.value is not None:
             found.append(Evidence(float(finding.value["number"]), finding.value["unit"], (source,)))
         found += [Evidence(float(n["value"]), n["unit"], (source,))
-                  for n in finding.text_numbers if n["status"] == SOURCED]
+                  for n in finding.text_numbers if n["status"] == SOURCED and not _is_quoted(finding.texte, n["start"])]
     return found
 
 

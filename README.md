@@ -192,8 +192,8 @@ Notes:
     2 points forts et 2 actions proposées. »), with one button per count that opens its tab.
     While an analysis runs: the elapsed time.
 - **Analysis running**: one sentence in client words for what Echo does now (first « Je relève les
-  montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », « Je consulte
-  les données internes… »), built only from the real progress events
+  montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », and for the demo « Je
+  consulte les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
   readable title, message and action per error code, partial analysis, refused file), so
@@ -220,7 +220,8 @@ Notes:
   rejected, it says that no report is made. Below 900 px it comes after the note.
 - **Report for the bank** (UX-11, [D49](docs/decisions/D49-bank-report.md)): once the report is approved, « Imprimer ou
   enregistrer en PDF », in « Rapport final », opens the print window of the browser on a simple A4 document. Nothing is
-  sent. The state of the approval and the mention of the fictitious data are on every page. Before the approval, a print
+  sent. The state of the approval is on every page, and « Contient des données fictives » when the document says itself that its
+  company is invented and a SIREN is typed. Before the approval, a print
   from the menu of the browser gives an empty document that says so.
 - While an analysis, a loading, a decision or a chat question runs, the same buttons as
   before are locked.
@@ -228,8 +229,8 @@ Notes:
 ## Chat about the report
 
 Once results are shown, the round « Interroger Echo » button (bottom right of the screen)
-opens a floating panel above it that answers written questions about the analysis (French,
-text only, streamed). The panel is not modal: the note and the toolbar stay usable; below
+opens a floating panel above it that answers questions about the analysis, in French: typed or
+dictated, with the answer shown while it is written, and read aloud on demand. The panel is not modal: the note and the toolbar stay usable; below
 600 px it takes the whole width. Closing it (button or Escape) keeps the conversation, the
 draft and a pending question; an answer that arrives while it is closed is signalled on the
 button (« Réponse prête »). Details: docs/API_CONTRACT.md (« Chat about the finished
@@ -241,7 +242,9 @@ first, to be read and corrected ([D41](docs/decisions/D41-dictation-screen.md)).
   analysis on the screen, by rules and without a model call
   ([D53](docs/decisions/D53-suggested-questions.md)). A click fills the field, Enter sends.
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
-  run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
+  run by the API, not for a saved one), `calculer` and, for the demo, `rechercher_rag`: no new
+  analysis of another balance sheet uses the invented customers and e-mails of `data/internal`
+  ([D66](docs/decisions/D66-demo-data.md)). It cannot record
   or change a finding, approve, reject or export: human approval stays a click.
 - Asked by its prompt only (not checked by the code): answer in French, cite sources, flag
   fictitious data, say when the information is not available instead of making it up.
@@ -287,20 +290,23 @@ no key, address written in the code, nothing in `.env`). Details: docs/DECISIONS
   (BEN-02, [D56](docs/decisions/D56-close-activities.md)): same class, same group, or same division with a word in
   common. The comparison stays on the class of the code. When the source has nothing for this class, « Limites » proposes
   up to three codes of other classes to try.
+- Two cautions are written by the code ([D73](docs/decisions/D73-sector-cautions.md)). The reserve of a finding says when the median of
+  the year is unusual, with those of the years before. The gross margin is compared for the companies that resell goods only.
 - One request per NAF class (5 s timeout, one attempt, kept 24 h in memory). The agent gets
-  one row: margins and customer / supplier delays in quartiles, and the source to cite, e.g.
+  one row: the gross and net margins in quartiles (no delay, D33), and the source to cite, e.g.
   « Ratios INPI-BCE par secteur, data.economie.gouv.fr, classe NAF 4639, exercice AAAA, CA
-  2M-10M, N entreprises ». The exercice is the latest one that has the company's revenue band;
+  2M-10M, N entreprises ». The exercice is the latest complete one that has the company's revenue band;
   the data is several years older than the balance sheet.
 - When the balance sheet was read from the PDF (D36), the comparison is made by the code (D33): the
   margins of the company, their gap to the median, their place in the quartiles and the side of the
   finding (« Ce qui va mal » under the median). The model only writes the sentence.
-- **Source unavailable** (timeout, network, HTTP error, unreadable answer, class absent): there
-  is no fictitious fallback. The agent records no comparison and says so in its summary; the
+- **Source unavailable** (timeout, network, HTTP error, unreadable answer): a dated local copy of
+  the real rows answers for two classes, 4639 (the demo) and 4669, and « Limites » say so (D32).
+  For another class, or a class absent from the source, there is no fictitious fallback: no comparison is recorded and the
   analysis is not marked incomplete. The log gets `benchmark_unavailable reason=<code>`
   (no address, no data).
-- **Licence**: to be confirmed before the demo (expected: Etalab Licence Ouverte, which asks to
-  cite the source). No real data is copied in the repo; the tests use invented answers.
+- **Licence**: Licence Ouverte v2.0 (Etalab), read on 2026-12-27. It asks to cite the source and the date of its
+  last update: both are in [data/sector/README.md](data/sector/README.md).
 
 ## Fallback: Streamlit screen
 
@@ -318,7 +324,7 @@ Part 1 chat (unchanged):
 
 ```powershell
 .\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -q     # 3396 tests, no network, no key
+.\.venv\Scripts\python.exe -m pytest -q     # 5321 tests on 2026-12-29, no network, no key
 cd frontend
 npm run lint
 npm run build
@@ -326,11 +332,10 @@ npm test                                     # after the build: node --test (als
 cd ..
 ```
 
-`npm test` (D13, D26) compiles `frontend/tests/` with the TypeScript already installed and runs it
-with Node's own test runner, no test dependency: the display model of the report (v1 and v2), the
-formatting, the keyboard moves of the tabs, the `?fixture=v2` flag, and the absence of the fixture
-from the production build. The React components themselves have no automated test: they are
-checked by hand (keyboard, narrow screen, FR/EN, a v1 analysis loaded with « Charger une analyse »).
+`npm test` (D13, D26, D27) runs two suites. Node's own test runner checks what has no screen: the display model of the
+report (v1 and v2), the formatting, the keyboard moves of the tabs, the `?fixture=v2` flag, and the absence of the fixture from the
+production build. Vitest checks the React components in a simulated page (`frontend/tests/components/`). What such a page cannot
+tell is checked by hand in a browser: the layout, a narrow screen, the sound.
 
 The test folder is still named `jarvis_tests/`, after the former code name: renaming it would
 touch `pytest.ini`, every link to a test in the docs and the history of each test file, for no
@@ -388,6 +393,7 @@ All decisions, with their limits: [docs/DECISIONS.md](docs/DECISIONS.md) (D1 to 
 - [model_benchmark/README.md](model_benchmark/README.md): the candidate models on the same tasks, how to measure
   them and how the choice is made
 - [docs/DECISIONS.md](docs/DECISIONS.md): decision log (context, choice, consequence, limit)
+- [docs/PROMPTS_AND_FAILURES.md](docs/PROMPTS_AND_FAILURES.md): how the prompts changed, and what did not work
 - [docs/CONFORMITY_REVIEW.md](docs/CONFORMITY_REVIEW.md): Echo against the course subject, step by step, with the gaps
 - [docs/DEFENSE_QUESTIONS.md](docs/DEFENSE_QUESTIONS.md): the teacher's 35 questions and our answers, with what is not done
 - [docs/DEMO.md](docs/DEMO.md): 5-minute demo script, checklist and fallback plan

@@ -51,6 +51,7 @@ know, would still pass: the review of the pull request stays necessary.
 | « Enregistrer l'analyse », the project file (`GET /api/project/export`, UX-05): the analysis, its balance sheet and the conversation, in JSON | Intended, for the same reason (same decision). The approval does not leave with the file: once loaded again, the report waits for a new one. |
 | The text of the PDF, sent to the model provider | It is the analysis itself, started by the user who drops the file. |
 | An image attached to a question, sent to the model provider (REV-02) | The user attaches it and asks. The screen says that it goes to an outside service. |
+| The recording of a question, or the text of an answer to read aloud, sent to Together (VOI-01, VOI-03) | The user presses the microphone or « Écouter », or turns « Réponses vocales » on. |
 | The SIREN, typed or read in the PDF, sent to `recherche-entreprises.api.gouv.fr`; the NAF class, sent to `data.economie.gouv.fr` | Public services of the State, read only. They give the official activity and the figures of the sector. |
 | The search model (470 MB), downloaded from Hugging Face the first time, into the cache of the computer | Installation, not data of the user. It is the one file written on this path, and the tests use a small replacement for it. |
 | Printing or copying the screen | A page cannot prevent it. |

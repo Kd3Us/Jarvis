@@ -11,7 +11,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-11.
   - **the button works once the report is approved**, like its download, and says why it does not before;
   - a page can always be printed from the menu of the browser. So **before the approval, or after a refusal, the paper
     only has the name of the document, its state and « Ce document est vide »**;
-  - the state of the approval, « Analyse partielle » and « Contient des données fictives » are at the top of every page;
+  - the state of the approval, « Analyse partielle » and « Contient des données fictives » are at the top of every page (the
+    last one, since DAT-13, only when the document says itself that its company is invented: [D66](D66-demo-data.md));
   - the findings on the internal data (customers, contracts) are left out, and the paper says so: they are not for the
     bank.
 - **Consequence**: when an analysis is shown, any print gives this report, whatever the tab. Its file is called
@@ -26,8 +27,8 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-11.
     them, only the name of the PDF;
   - if the model quotes an internal figure in its summary, it is printed: only the prompt forbids it
     ([ARCHITECTURE.md](../ARCHITECTURE.md), 5.2). To read again before giving the document;
-  - « Contient des données fictives » is missing if the PDF says itself that its company is invented, without a SIREN and
-    without the internal data agent: nothing in the result tells it;
+  - « Contient des données fictives » is missing if the PDF says itself that its company is invented, without a SIREN: nothing
+    in the result tells it. This is the case of the demo;
   - the print window can add the date and the name of the file at the top of each page. Chrome does it by default: it is
     an option of the browser.
 - **Alternatives rejected**: a PDF made by the server or by a library (a new dependency, and a second layout to keep); the

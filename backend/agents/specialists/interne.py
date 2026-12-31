@@ -8,7 +8,8 @@ Tools:
 The internal data (``data/internal/``) describes Sorvenac Distribution SAS, the
 company of ``data/bilan.pdf`` (MVP-21, DAT-11: same revenue, purchases and customer
 delays). It is still invented, not data of the analysed company, so
-``donnees_fictives`` stays True (agents/README.md, section 14).
+``donnees_fictives`` stays True (agents/README.md, section 14) and the agent only
+exists for the analysis of that file (``agents/demo_data.py``, DAT-13).
 
 Request size (MVP-20, Groq 413 with 8000 tokens per minute on the free tier):
 - ``budget_tokens``: no request goes out with a forecast (prompt + max_tokens)
