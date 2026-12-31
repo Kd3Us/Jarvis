@@ -12,10 +12,11 @@ Same format as [DECISIONS.md](../DECISIONS.md). Ticket UX-12, asked by the proje
   - the button says so when the mouse is over it.
 - **Consequence**: an image already attached is replaced, as with the button. A capture has no name of its own: Chrome calls it « image.png ».
 - **Tests (written first)**: `image-question.test.tsx`. Tried in Chrome with the real clipboard, filled by a script: an image alone, an image with
-  its HTML as a page gives it, cells with their picture, and a paste after a click in the text of the panel.
+  its HTML as a page gives it, cells with their picture, and a paste after a click in the text of the panel. **Then tried and validated by the
+  project lead, on 2026-12-31.**
 - **Limit**:
-  - **a real capture of Windows (Win + Shift + S), a real spreadsheet and a real copied file: to validate.** We expect the first to come without
-    text;
+  - what was pasted in this trial is not recorded. **The cells of a real spreadsheet and a real copied file: to validate**, if they were not
+    part of it;
   - Firefox and Safari were not tried;
   - of several images, only the first one is attached. An image whose type the browser does not know (some HEIC) does nothing;
   - an image pasted by mistake goes with the next question, unless the user removes it: it is shown above the field for that.
