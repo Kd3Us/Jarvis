@@ -63,7 +63,7 @@ and each answer has a limit:
 - The sentences are written by a model: they change from one analysis to the next ([D36](DECISIONS.md)), and
   exist in French only.
 - The sector data is old (2021 for the demo sector, [D34](DECISIONS.md)), and only the two margins are compared.
-- The internal data (customers, e-mails) is invented: Thomas cannot connect his own.
+- The internal data (customers, e-mails) is invented and used for the demo only: Thomas cannot connect his own.
 - Thomas cannot install it alone: Echo runs on one computer, needs Python, Node.js and a provider key, and each
   analysis costs credits. One analysis at a time, no account.
 

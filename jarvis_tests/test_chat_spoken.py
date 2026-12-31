@@ -15,7 +15,7 @@ from fakes import FakeLLMProvider
 from test_agents_orchestrator import text, tool_call
 from test_api import no_real_client, post  # noqa: F401 - autouse fixture
 from test_api_chat import CHAT, QUESTION, ready
-from test_chat import analysis, fake_rag
+from test_chat import fake_rag, fictitious_analysis
 
 PROMPTS = Path(__file__).resolve().parents[1] / "backend" / "prompts"
 TYPED = (PROMPTS / "chat.md").read_text(encoding="utf-8")
@@ -26,7 +26,8 @@ def variant() -> str:
 
 
 def ask(llm, memory=None, **options):
-    return chat.answer_question("Quelle est la marge ?", analysis(), llm, memory or chat.ChatMemory(), **options)
+    """About an analysis that used the internal data: its prompt is the whole file (DAT-13)."""
+    return chat.answer_question("Quelle est la marge ?", fictitious_analysis(), llm, memory or chat.ChatMemory(), **options)
 
 
 # --- the switch -------------------------------------------------------------------------------

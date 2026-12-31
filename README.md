@@ -191,8 +191,8 @@ Notes:
     2 points forts et 2 actions proposées. »), with one button per count that opens its tab.
     While an analysis runs: the elapsed time.
 - **Analysis running**: one sentence in client words for what Echo does now (first « Je relève les
-  montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », « Je consulte
-  les données internes… »), built only from the real progress events
+  montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », and for the demo « Je
+  consulte les données internes… »), built only from the real progress events
   of the API, then the finished steps, ticked. No provider name, no model call count.
 - **Note** (white, the only part that scrolls): first the alerts (stopped analysis with a
   readable title, message and action per error code, partial analysis, refused file), so
@@ -219,7 +219,8 @@ Notes:
   rejected, it says that no report is made. Below 900 px it comes after the note.
 - **Report for the bank** (UX-11, [D49](docs/decisions/D49-bank-report.md)): once the report is approved, « Imprimer ou
   enregistrer en PDF », in « Rapport final », opens the print window of the browser on a simple A4 document. Nothing is
-  sent. The state of the approval and the mention of the fictitious data are on every page. Before the approval, a print
+  sent. The state of the approval is on every page, and « Contient des données fictives » when the document says itself that its
+  company is invented and a SIREN is typed. Before the approval, a print
   from the menu of the browser gives an empty document that says so.
 - While an analysis, a loading, a decision or a chat question runs, the same buttons as
   before are locked.
@@ -240,7 +241,9 @@ first, to be read and corrected ([D41](docs/decisions/D41-dictation-screen.md)).
   analysis on the screen, by rules and without a model call
   ([D53](docs/decisions/D53-suggested-questions.md)). A click fills the field, Enter sends.
 - Guaranteed by the code: the assistant only has `lire_document` (only after an analysis
-  run by the API, not for a saved one), `calculer` and `rechercher_rag`. It cannot record
+  run by the API, not for a saved one), `calculer` and, for the demo, `rechercher_rag`: no new
+  analysis of another balance sheet uses the invented customers and e-mails of `data/internal`
+  ([D66](docs/decisions/D66-demo-data.md)). It cannot record
   or change a finding, approve, reject or export: human approval stays a click.
 - Asked by its prompt only (not checked by the code): answer in French, cite sources, flag
   fictitious data, say when the information is not available instead of making it up.

@@ -664,7 +664,7 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
 
 | Item | Value |
 |---|---|
-| Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag`. Nothing else is registered: no tool records a finding, approves, rejects or exports |
+| Tools | `lire_document` (only when `document_readable`), `calculer`, `rechercher_rag` (the demo only, see below). Nothing else is registered: no tool records a finding, approves, rejects or exports |
 | Model calls per question | 3 at most (then a fixed message) |
 | Tool result sent to the model | 2 500 characters at most, with a visible « résultat tronqué » notice |
 | Memory sent to the model | last 3 exchanges about the analysis, among the 10 kept, each answer cut to 800 characters |
@@ -675,6 +675,8 @@ The same `POST /api/analysis/chat` with `Accept: text/event-stream` answers with
   fictitious flag, actions with their status, « rapport disponible », document names) goes
   to the model as data, in its own message, one line per item. The PDF text is never put
   in it: the model reads a part only through `lire_document`.
+- `rechercher_rag` is only offered about the file of the demo, `data/bilan.pdf`, or about a loaded analysis that used the
+  internal data (`fictitious_agents` not empty): the demo again, or an analysis saved before DAT-13.
 - When `rechercher_rag` succeeded, the code adds a last line saying that the internal
   extracts are fictitious demo data.
 - Neither the question nor the answer is logged (only lengths, tool names, tokens).
@@ -1059,7 +1061,7 @@ structured number comes from:
   source has exactly one `{"type": "none", "reason": "…"}`. `none` is allowed only for `ai`.
 - **Fictitious data** (« DONNÉES FICTIVES » in v1): every source that carries data has
   `fictitious`; the finding's `fictitious` is `true` when at least one of its sources is. Every
-  finding of an agent in `fictitious_agents` is fictitious. `fictitious_agents` and
+  finding of an agent in `fictitious_agents` is fictitious (empty in a new analysis of any other file than the demo, DAT-13). `fictitious_agents` and
   `fictitious_notice` are unchanged. A screen shows a badge from `fictitious`; the report writes
   the « DONNÉES FICTIVES » mention itself.
 

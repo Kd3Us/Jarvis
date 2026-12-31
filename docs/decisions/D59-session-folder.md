@@ -13,8 +13,8 @@ Report of a spike, kept with the decisions ([DECISIONS.md](../DECISIONS.md)). Ti
 
 - Today the Interne agent reads `data/internal/` only: emails, notes, customers and sales of the fictitious company of the demo
   ([interne.py](../../backend/agents/specialists/interne.py)). For a real company, this half of the analysis (why the margin falls,
-  who pays late) has no data about the company: Echo can still show findings taken from the demo data, marked as fictitious, and
-  « Limites » says it. The folder would bring real data.
+  who pays late) has no data about the company: Echo could still show findings taken from the demo data, marked as fictitious. It
+  does not any more ([D66](D66-demo-data.md)). The folder would bring real data.
 - For the defence, it adds little to show: the demo already has its emails.
 
 ## What was tried

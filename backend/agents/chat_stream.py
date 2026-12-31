@@ -38,7 +38,7 @@ class LiveLLM(LLMProvider):
     def complete(self, messages: list[dict], params=None, tools: list[dict] | None = None) -> LLMResponse:
         response = self._llm.complete_live(messages, params=params, tools=tools, on_text=self._on_text)
         if response.tool_calls:   # the text of this turn, if any, announced the tool: the answer comes later
-            asked = [call.name for call in response.tool_calls]
+            asked = {call.name for call in response.tool_calls} & {tool["name"] for tool in tools or []}   # a tool it has
             self._listener.restart([name for name in CHAT_TOOL_NAMES if name in asked])
         return response
 

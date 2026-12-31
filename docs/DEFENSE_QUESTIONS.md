@@ -136,8 +136,8 @@ defense.
 **Q10. What happens between the PDF and the report?**
 
 The code reads the tables of the PDF, in memory; a model only says which line is which, without seeing the amounts. The
-code checks the totals and computes the indicators. Then an orchestrator calls four agents: balance sheet, internal data,
-sector, synthesis. For that, the text of the document goes to the provider of the model. The director reads the result,
+code checks the totals and computes the indicators. Then an orchestrator calls four agents: balance sheet, internal data
+(invented, so for the demo only), sector, synthesis. For that, the text of the document goes to the provider of the model. The director reads the result,
 approves it, and only then does the report exist.
 
 *Done: [ARCHITECTURE.md](ARCHITECTURE.md), sections 2 and 3.*
@@ -260,10 +260,10 @@ before, €785,040 tied up at constant sales.
 **Q24. Does the chat rely on the document search, on the normalised data or on the final report?**
 
 On the finished analysis: its findings and its summary are given to the model as data, not the normalised balance sheet.
-When that is not enough, it can read the text of the PDF again, make a calculation or search the internal notes. Only this
-last one is a document search (RAG). It can change nothing and approve nothing.
+When that is not enough, it can read the text of the PDF again, make a calculation or, for the demo only, search the internal
+notes. Only this last one is a document search (RAG). It can change nothing and approve nothing.
 
-*Done: [D14](DECISIONS.md).*
+*Done: [D14](DECISIONS.md), [D66](decisions/D66-demo-data.md).*
 
 **Q25. Why one long page instead of tabs?**
 

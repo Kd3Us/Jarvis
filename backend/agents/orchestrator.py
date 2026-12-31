@@ -64,6 +64,7 @@ from agents.completion import (
     retry_notice,
     stop_reason_code,
 )
+from agents.demo_data import is_demo
 from agents.documents import (
     DOCUMENT_ERROR_CODE,
     Document,
@@ -1008,9 +1009,14 @@ def run_analysis(
     ``services.balance_sheet_reader``): « Limites » say it. ``rules`` is what the code guarantees about the
     findings (``agents.finding_rules``, given by the API). The final answer is made readable by the code
     (``agents.readable_text``), as the text of every finding when it is recorded.
+
+    DAT-13 (D66): the specialists with ``donnees_fictives`` only exist for the file of the demo
+    (``agents.demo_data``). For any other document the orchestrator does not know them.
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
+    if not is_demo((documents or {}).values()):
+        specialists = [spec for spec in specialists if not spec.get(FICTITIOUS_DATA_KEY, False)]
     state = RunState()
     orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns,
                                       llm_for_role=llm_for_role, rules=rules)

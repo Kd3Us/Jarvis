@@ -38,7 +38,8 @@ The day before:
 - [ ] Open http://127.0.0.1:5173/?debug=1: the welcome screen shows « Votre bilan parle. Echo
       vous l’explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
       reloading; without it, that section does not exist.
-- [ ] `data\bilan.pdf` is ready in the file explorer, to drag it.
+- [ ] `data\bilan.pdf` is ready in the file explorer, to drag it. This file and no copy saved again: it is the only one for
+      which Echo uses the internal data ([D66](decisions/D66-demo-data.md)).
 - [ ] The NAF code to type is known: `46.39B` (commerce de gros alimentaire non spécialisé), in the
       field « Code NAF (format 00.00A) » under the upload zone. Leave « SIREN ou SIRET » empty.
 - [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
@@ -153,6 +154,9 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   cannot use it any more ([D64](decisions/D64-default-model.md)).
 - **« Le chat peut-il valider l'export ? »** No, and the code guarantees it: its registry holds
   only three read tools ([DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report)).
+- **« Et avec mon bilan, je verrai ces clients inventés ? »** No. The internal data are only used for this
+  file. With any other PDF the Interne agent does not exist, nor the search of the chat in the notes: the
+  analysis comes from the balance sheet and from the sector ([D66](decisions/D66-demo-data.md)).
 - **« Les défauts connus ? »** Listed in the same section: Bilan agent defects, fictitious
   data, chat limits.
 
