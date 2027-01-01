@@ -1,25 +1,26 @@
-// The report in four tabs (UX-01), WAI-ARIA Tabs pattern: one tab in the Tab order (the selected
+// The report in five tabs (UX-01, UX-02), WAI-ARIA Tabs pattern: one tab in the Tab order (the selected
 // one), ←/→ move and wrap, Home/End go to the ends, a tab is shown as soon as it is focused.
 // Every panel stays in the page (`hidden` when not selected), so each tab's aria-controls exists.
 
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { useT } from '../i18n/useT'
 import { KIND_TYPE } from '../report/model'
 import type { Report, ReportKind } from '../report/model'
-import { TAB_ORDER, nextTab, panelId, tabId } from '../report/tabs'
+import { TAB_ORDER, findingId, isKind, nextTab, panelId, tabId } from '../report/tabs'
 import type { TabId } from '../report/tabs'
 import { Answer } from './Answer'
+import { Dashboard } from './Dashboard'
 import { Findings } from './Findings'
 import { Sign } from './Sign'
+import { PrintButton } from './BankReport'
 
 interface Props {
   report: Report
   tab: TabId
   onTab: (tab: TabId) => void
 }
-
-const isKind = (tab: TabId): tab is ReportKind => tab !== 'report'
 
 export function ReportTabs({ report, tab, onTab }: Props) {
   const { t } = useT()
@@ -37,6 +38,21 @@ export function ReportTabs({ report, tab, onTab }: Props) {
     event.preventDefault()
     onTab(next)
     buttons.current[next]?.focus()
+  }
+
+  // From a figure of the dashboard to its finding: its tab, then its proof, open and focused
+  function openFinding(kind: ReportKind, id: string) {
+    flushSync(() => onTab(kind))
+    const card = document.getElementById(findingId(id))
+    const details = card?.querySelector('details')
+    if (!card || !details) return
+    details.open = true
+    const summary = details.querySelector('summary')
+    summary?.focus({ preventScroll: true })
+    // The whole card, so that the figure is seen with its proof; on a small phone, up to the proof (the margins are in
+    // dashboard.css). At once: the smooth scroll of the tab list (effect above) would move the page after the focus
+    card.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+    summary?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' })
   }
 
   return (
@@ -61,6 +77,8 @@ export function ReportTabs({ report, tab, onTab }: Props) {
           hidden={id !== tab} className="tabpanel">
           {isKind(id) ? (
             <Findings kind={id} findings={report.findings[id]} />
+          ) : id === 'dashboard' ? (
+            <Dashboard report={report} onFinding={openFinding} />
           ) : (
             <FinalReport report={report} />
           )}
@@ -77,6 +95,7 @@ function FinalReport({ report }: { report: Report }) {
   if (report.error) return <p className="section__empty">{t.report.noSynthesis}</p>
   return (
     <div className="synthesis">
+      <PrintButton report={report} />
       <h2 className="section-title">{t.results.synthesis}</h2>
       {/* English only: the summary below is written by the agents, in French */}
       {t.app.contentNotice && <p className="muted small">{t.app.contentNotice}</p>}

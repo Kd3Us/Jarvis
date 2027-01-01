@@ -19,12 +19,15 @@ from agents.limits import (
     BALANCE_SHEET_NOT_USED_CODE,
     BALANCE_SHEET_NOT_USED_LINE,
     CHECK_WARNING_PREFIX,
+    CLOSE_CLASSES_LINE,
     INCOMPLETE_LINE,
     INCONSISTENCY_CODE,
     INCONSISTENCY_PREFIX,
     INDICATORS_UNIT_LINE,
     MISSING_SECTIONS_LINE,
+    NAF_CHOSEN_LINE,
     NAF_LINE,
+    NO_ACTIVITY_LINE,
     NO_SYNTHESIS_LINE,
     NOT_CALLED_LINE,
     PARTIAL_AGENT_LINE,
@@ -33,6 +36,7 @@ from agents.limits import (
     SECTOR_CLASS_MISSING_LINE,
     SECTOR_COPY_CODE,
     SECTOR_COPY_LINE,
+    SECTOR_GROSS_MARGIN_LINE,
     SECTOR_STALE_CODE,
     SECTOR_STALE_LINE,
     SECTOR_YEAR_LINE,
@@ -40,6 +44,7 @@ from agents.limits import (
     fictitious_line,
     more_inconsistencies_line,
 )
+from agents.naf_choice import NAF_NOT_REV2_CODE
 
 INCOMPLETE_CODE = "incomplete"
 
@@ -58,26 +63,43 @@ _TEMPLATES: tuple[tuple[str, str], ...] = (
     (more_inconsistencies_line(1).replace("1", "{count}"), INCONSISTENCY_CODE),
     (more_inconsistencies_line(2).replace("2", "{count}"), INCONSISTENCY_CODE),
     (CHECK_WARNING_PREFIX + "{message}", INCONSISTENCY_CODE),
+    (NAF_CHOSEN_LINE, "naf_unofficial"),
+    (NO_ACTIVITY_LINE, NAF_NOT_REV2_CODE),
     (NAF_LINE, "naf_unofficial"),
     (SECTOR_CLASS_MISSING_LINE, SECTOR_CLASS_MISSING_CODE),
+    (SECTOR_CLASS_MISSING_LINE + CLOSE_CLASSES_LINE, SECTOR_CLASS_MISSING_CODE),
     (SECTOR_YEAR_LINE, "sector_year"),
     (SECTOR_COPY_LINE, SECTOR_COPY_CODE),
     (SECTOR_STALE_LINE, SECTOR_STALE_CODE),
+    (SECTOR_GROSS_MARGIN_LINE, SECTOR_CLASS_MISSING_CODE),
     (fictitious_line(["{agents}"]), "fictitious_data"),
 )
 
 
-def _pattern(template: str) -> re.Pattern[str]:
-    """The fixed words of the template, anything (even nothing) in place of its fields."""
-    return re.compile(".*".join(re.escape(part) for part in re.split(r"\{[a-z]+\}", template)))
+# The fixed words of each template, around its fields
+_FIXED_WORDS = tuple((re.split(r"\{[a-z]+\}", template), code) for template, code in _TEMPLATES)
 
 
-_PATTERNS = tuple((_pattern(template), code) for template, code in _TEMPLATES)
+def _follows(sentence: str, parts: list[str]) -> bool:
+    """The fixed words in their order, anything (even nothing) on one line in place of the fields. Without a regular
+    expression: with several « .* », 3 000 characters written for that in a loaded file took 20 seconds (UX-05)."""
+    if len(parts) == 1:
+        return sentence == parts[0]
+    first, *middle, last = parts
+    position, end = len(first), len(sentence) - len(last)
+    if "\n" in sentence or position > end or not (sentence.startswith(first) and sentence.endswith(last)):
+        return False
+    for part in middle:   # the first place found leaves the most room for the next words
+        found = sentence.find(part, position, end)
+        if found < 0:
+            return False
+        position = found + len(part)
+    return True
 
 
 def limit_code(sentence: str) -> str | None:
     """CTR-02 code of a sentence of ``agents.limits``; None when it is not one of them."""
-    return next((code for pattern, code in _PATTERNS if pattern.fullmatch(sentence)), None)
+    return next((code for parts, code in _FIXED_WORDS if _follows(sentence, parts)), None)
 
 
 def limits_v2(sentences: Iterable[str], structured: Iterable[dict[str, Any]]) -> list[dict[str, Any]] | None:

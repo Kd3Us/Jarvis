@@ -33,7 +33,14 @@ import groq
 from services.params import GenerationParams
 
 from providers.base import LLMProvider, LLMResponse, ToolCall, Usage
+from providers.errors import ProviderHTTPError
 from providers.openai_format import parse_arguments, to_openai_messages, tool_schemas
+from providers.rate_limiter import (
+    TOO_MANY_REQUESTS,
+    RateLimiter,
+    limiter_for,
+    retry_after,
+)
 
 log = logging.getLogger(__name__)
 
@@ -140,6 +147,10 @@ class GroqLLMProvider(LLMProvider):
                     raise
                 log.warning("groq_tool_use_failed model=%s retrying once", self.model)
                 response = self.client.chat.completions.create(**kwargs)
+        except groq.APIConnectionError as exc:
+            if isinstance(exc.__cause__, ProviderHTTPError):     # raised by the bucket, wrapped by the SDK
+                raise exc.__cause__ from None
+            raise
         except groq.APIStatusError as exc:
             if exc.status_code in LIMIT_STATUSES:
                 _log_limit_error(exc, kwargs["max_tokens"])
@@ -174,17 +185,29 @@ class GroqLLMProvider(LLMProvider):
         raise NotImplementedError("Streaming is not used by the agent loop yet")
 
 
+def limited_http_client(limiter: RateLimiter, **options) -> groq.DefaultHttpxClient:
+    """The HTTP client of the SDK behind ``limiter`` (QUA-03): its retries go through the bucket too."""
+    def after(response) -> None:
+        if response.status_code == TOO_MANY_REQUESTS:
+            limiter.refused(retry_after(response.headers))
+        else:
+            limiter.accepted()
+
+    hooks = {"request": [lambda _request: limiter.acquire()], "response": [after]}
+    return groq.DefaultHttpxClient(event_hooks=hooks, **options)
+
+
 def build_groq_client(api_key: str | None = None) -> groq.Groq:
     """The single way to build the Groq client (scripts and interface).
 
     The key comes from ``api_key`` or from ``GROQ_KEY`` in the environment
     (load the ``.env`` before calling). The SDK retries 429, 5xx and timeouts
-    ``GROQ_MAX_RETRIES`` times.
+    ``GROQ_MAX_RETRIES`` times, through the token bucket of the account.
     """
     key = api_key or os.getenv("GROQ_KEY")
     if not key:
         raise ValueError("GROQ_KEY absente : ajoute-la dans le fichier .env")
-    return groq.Groq(api_key=key, max_retries=GROQ_MAX_RETRIES)
+    return groq.Groq(api_key=key, max_retries=GROQ_MAX_RETRIES, http_client=limited_http_client(limiter_for("groq")))
 
 
 def build_agent_llm(client=None) -> GroqLLMProvider:

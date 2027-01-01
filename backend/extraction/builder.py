@@ -3,7 +3,8 @@
 A reference is used only if it names an existing row (``L``) for a line item, or an existing
 text line (``T``) for the company name. Anything else gives ``missing``, never a value:
 unknown id, number, free text, a list with one invalid id, the same row given to two fields.
-Several valid rows give ``ambiguous`` with the amounts read by the code as candidates.
+Several valid rows give ``ambiguous`` with the amounts read by the code as candidates. So do the
+purchases and the staff costs that the document prints on several lines (``split_amounts``).
 All reasons are written here, never copied from the model.
 """
 
@@ -16,7 +17,8 @@ from indicators.balance_sheet import LINE_ITEMS
 
 from .amounts import DASH, EMPTY, is_number
 from .llm_mapping import Mapping
-from .metadata import Metadata
+from .metadata import Metadata, in_the_unit_of_the_document
+from .split_amounts import PURCHASES, STAFF_COSTS, without_a_part
 from .tables import PERIODS, Layout, TableRow
 from .values import ambiguous, candidate, missing, reported
 
@@ -96,6 +98,8 @@ def line_items(layout: Layout, mapping: Mapping) -> tuple[dict[str, dict], list[
         else:
             rows = [layout.rows[ref] for ref in found]
             items[path] = {p: _several_rows(rows, p) for p in PERIODS}
+    for path in (PURCHASES, STAFF_COSTS):
+        items[path] = without_a_part(layout, path, refs[path] or [], items[path])
     return items, notes
 
 
@@ -112,7 +116,7 @@ def company_name(layout: Layout, mapping: Mapping) -> dict[str, Any]:
 
 def build_document(layout: Layout, metadata: Metadata, mapping: Mapping,
                    source_file: str) -> tuple[dict[str, Any], list[str]]:
-    items, notes = line_items(layout, mapping)
+    items, notes = line_items(in_the_unit_of_the_document(layout, metadata), mapping)
     sheet: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "document": {

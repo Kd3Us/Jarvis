@@ -57,10 +57,10 @@ def test_an_unknown_provider_is_refused_clearly(monkeypatch):
 
 @pytest.mark.unit
 def test_together_default_models(together):
-    assert config.model_for("agents") == "Qwen/Qwen4-Max"
-    assert config.model_for("orchestrateur") == "Qwen/Qwen4-Max"
-    assert config.model_for("synthese") == "Qwen/Qwen4-Max"
-    assert config.model_for("chat") == "Qwen/Qwen4-Max"
+    assert config.model_for("agents") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"      # QUA-07 (D64)
+    assert config.model_for("orchestrateur") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+    assert config.model_for("synthese") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+    assert config.model_for("chat") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert config.model_for("recherche") == "thinkingmachines/Inkling-2-Small"
     assert config.model_for("image") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert config.model_for("repli") == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
@@ -116,7 +116,7 @@ def test_an_unknown_role_is_refused(together):
 @pytest.mark.unit
 def test_together_default_max_tokens(together):
     assert {role: config.max_tokens_for(role) for role in config.MAX_TOKENS_ROLES} == {
-        "agents": 4096, "orchestrateur": 4096, "recherche": 4096, "synthese": 4096, "chat": 2048, "final": 2048,
+        "agents": 4096, "orchestrateur": 4096, "recherche": 4096, "synthese": 4096, "chat": 2048, "final": 4096,
     }
 
 

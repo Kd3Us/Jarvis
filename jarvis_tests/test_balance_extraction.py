@@ -355,7 +355,7 @@ def test_an_unnamed_notes_column_makes_the_line_ambiguous():
 
 @pytest.mark.integration
 def test_an_unidentified_numeric_column_makes_the_line_ambiguous():
-    pdf = statement([*INTRO, table_line("Poste", "N (2025)", "N-1 (2024)", "Variation"),
+    pdf = statement([*INTRO, table_line("Poste", "N (2025)", "N-1 (2024)", "Budget"),
                      table_line("Créances clients", "1 083 000", "527 800", "555 200")])
     result = run(pdf, MappingLLM({RECEIVABLES: "@Créances clients"}))
     assert_ambiguous_with(result, RECEIVABLES, {1083000, 527800, 555200})

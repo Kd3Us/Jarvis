@@ -7,6 +7,7 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
 - Local only: unknown Host refused (DNS rebinding), any Origin other than the local
   frontend refused, every POST needs ``X-Echo: 1`` (forces a CORS preflight).
 - The PDF is read from the raw body into memory (multipart would spool it to disk).
+  ``POST /api/analysis/document`` (UX-04) gives it back, to open the page a figure comes from.
 - Human validation is enforced here: no report until the export is approved.
 - Text from the model, the PDF or a saved file goes out as plain JSON strings.
 - Chat about the finished analysis (``agents/chat.py``): read-only tools, one question at
@@ -15,8 +16,9 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   thread at start (MVP-20); ``create_app()`` alone does not (tests).
 - Voice (CTR-04): ``/api/voice/transcribe`` (raw audio body) and ``/api/voice/speak`` (JSON).
   ``VOICE_STUB=1`` serves fixed answers marked ``stub: true``; otherwise the injected
-  ``voice_provider_factory`` or ``501 not_implemented``, before the body is read. Neither the
-  audio nor any text is logged or written to disk.
+  ``voice_provider_factory``, else the real provider of the route (``backend/voice/``), else
+  ``501 not_implemented`` before the body is read. Neither the audio nor any text is logged or
+  written to disk.
 - Company (BEN-01): ``POST /api/company`` with ``{"id": "…"}`` (in the body, never in the URL)
   looks a SIREN / SIRET up in the API Recherche d'entreprises (codes and INSEE labels, never a
   name); ``POST /api/analysis`` accepts the
@@ -26,6 +28,8 @@ Run from the repo root:  python backend/api.py   (listens on 127.0.0.1:8000 only
   (``services.balance_sheet_reader``, in the analysis thread). The routes that return the analysis take
   ``?contract=2`` (the React screen): the CTR-02 format when the analysis has figures computed by the
   code (``analysis_v2``), else v1, the default.
+- Project file (UX-05): ``GET /api/project/export`` gives the analysis, its balance sheet and the conversation in one
+  file; ``POST /api/project/import`` loads it again. A file that is refused changes nothing on the screen.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import sys
 import time
 from collections.abc import AsyncIterator, Callable
@@ -46,19 +51,35 @@ if str(BACKEND) not in sys.path:  # `python backend/api.py` from the repo root
     sys.path.insert(0, str(BACKEND))
 
 import groq
+from agents import image_chat
 from agents.agent import approve, reject
 from agents.chat import (
     MAX_QUESTION_CHARS,
     answer_question,
+    build_chat_context,
     build_chat_llm,
     chat_rate_limit_message,
     check_question,
 )
+from agents.chat_stream import ChatListener, LiveLLM
 from agents.documents import MAX_DOCUMENT_BYTES, safe_name
 from agents.errors import ApprovalNotPendingError
 from agents.findings import FICTITIOUS_SOURCE_PREFIX, Finding
-from agents.naf_choice import InvalidNafCode, validate_naf_code
+from agents.naf_choice import (
+    InvalidNafCode,
+    UnknownNafCode,
+    describe_naf,
+    validate_naf_code,
+)
 from agents.orchestrator import AnalysisResult
+from agents.project_file import (
+    FORGOTTEN_MESSAGE,
+    MAX_PROJECT_BYTES,
+    Project,
+    ProjectRefused,
+    dumps_project,
+    loads_project,
+)
 from agents.report import REPORT_FILE_NAME, build_report_markdown
 from agents.saved_analysis import dumps_analysis, loads_analysis
 from analysis_v2 import result_v2
@@ -66,6 +87,7 @@ from analysis_view import (
     FICTITIOUS_LABEL,
     FINDING_GROUPS,
     GENERIC_ERROR_MESSAGE,
+    TOGETHER_AUTH_MESSAGE,
     answer_text,
     auth_message,
     check_upload,
@@ -81,6 +103,7 @@ from analysis_view import (
     trace_rows,
 )
 from api_session import (
+    STATUS_RUNNING,
     AnalysisFailed,
     AnalysisSession,
     Busy,
@@ -88,6 +111,7 @@ from api_session import (
     NoAnalysis,
     SheetReader,
 )
+from chat_events import event_response, wants_events
 from config import tts_voice, voice_stub_enabled
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -95,7 +119,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from providers.base import LLMProvider
 from providers.errors import ProviderError
+from services import simulation
 from services.balance_sheet_reader import read_balance_sheet
+from services.cited_page import open_at
 from services.company_lookup import (
     CompanyLookup,
     CompanyLookupError,
@@ -103,6 +129,8 @@ from services.company_lookup import (
     normalize_identifier,
 )
 from services.error_translator import ErrorCode, translate
+from services.retention import RetentionWatch, privacy_notice, retention_seconds
+from services.temp_files import purge_expired_files
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -125,7 +153,9 @@ from voice.contract import (
     VoiceProvider,
     check_speak_text,
 )
+from voice.stt import build_transcriber
 from voice.stub import StubVoiceProvider
+from voice.tts import build_speaker, has_words
 
 log = logging.getLogger("echo.api")
 
@@ -138,13 +168,17 @@ FILENAME_HEADER = "x-echo-filename"
 SIREN_HEADER = "x-echo-siren"
 NAF_HEADER = "x-echo-naf"
 MAX_SAVED_BYTES = 2 * 1024 * 1024
+MAX_SOURCE_BYTES = 4 * 1024
+MAX_LABEL_CHARS = 500
 MAX_CHAT_BYTES = 8 * 1024
 MAX_COMPANY_BYTES = 1024
+MAX_SIMULATION_BYTES = 1024
 _MIB = 1024 * 1024
 
 REPO_ROOT = BACKEND.parent
 EXAMPLE_FILE = REPO_ROOT / "data" / "analyse_exemple_fictive.json"
 SAVED_FILE_NAME = "analyse_echo.json"
+PROJECT_FILE_NAME = "projet_echo.json"
 ACCOUNT_ERROR_CODES = frozenset({ErrorCode.CREDIT_EXHAUSTED, ErrorCode.MODEL_ACCESS_DENIED, ErrorCode.MODEL_NOT_FOUND})
 DECISION_ERROR_MESSAGE = "Action impossible : elle n'a pas pu être exécutée."
 Contract = Literal["1", "2"]   # query parameter of the routes that return the analysis (INT-01)
@@ -194,6 +228,14 @@ def build_default_chat_llm() -> LLMProvider:
     return build_chat_llm()
 
 
+def build_default_image_llm() -> LLMProvider:
+    """The provider of the questions about an image (REV-02): reads the .env on the first one."""
+    from dotenv import load_dotenv
+
+    load_dotenv(REPO_ROOT / ".env")
+    return image_chat.build_image_llm()
+
+
 # --- chat errors ------------------------------------------------------------------------------
 
 
@@ -215,8 +257,13 @@ def chat_provider_error(exc: Exception) -> ApiError:
     return ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
 
 
+# A recorder stopped at 60 s gives a little more than 60 s of sound
+AUDIO_MS_MARGIN = 1000
 VOICE_RATE_LIMIT_MESSAGE = "Le service vocal est très demandé : réessayez dans un instant."
 VOICE_UNAVAILABLE_MESSAGE = "La voix n'est pas encore disponible."
+# The voice is always on Together, whatever LLM_PROVIDER is: its errors name its own variables
+VOICE_MODEL_MESSAGE = ("Modèle vocal introuvable : vérifiez STT_MODEL (dictée) et TTS_MODEL (lecture) "
+                       "dans le fichier .env.")
 
 
 def voice_provider_error(exc: Exception) -> ApiError:
@@ -225,7 +272,9 @@ def voice_provider_error(exc: Exception) -> ApiError:
     if error.code == ErrorCode.RATE_LIMIT:
         return ApiError(429, "rate_limited", VOICE_RATE_LIMIT_MESSAGE)
     if error.code == ErrorCode.AUTH_INVALID:
-        return ApiError(502, "provider_error", auth_message())
+        return ApiError(502, "provider_error", TOGETHER_AUTH_MESSAGE)
+    if error.code == ErrorCode.MODEL_NOT_FOUND:
+        return ApiError(502, "provider_error", VOICE_MODEL_MESSAGE)
     if error.code in ACCOUNT_ERROR_CODES:
         return ApiError(502, "provider_error", error.user_message)
     if error.code == ErrorCode.PROVIDER_TIMEOUT:
@@ -320,9 +369,10 @@ def view_json(session: AnalysisSession, contract: Contract = "1") -> dict[str, A
     return {
         "status": snap["status"],
         "elapsed_s": snap["elapsed_s"],
-        "document": {"name": snap["document_name"]} if snap["document_name"] else None,
+        "document": {"name": snap["document_name"], "viewable": snap["document_viewable"]} if snap["document_name"] else None,
         "progress": snap["progress"],
         "result": result_json(result, contract) if result is not None else None,
+        "expires_at": snap["expires_at"],
     }
 
 
@@ -348,6 +398,24 @@ async def read_body(request: Request, limit: int, too_large_message: str) -> byt
     return b"".join(chunks)
 
 
+def make_every_answer(result: AnalysisResult) -> None:
+    """The answers, the report and the text for the chat of an analysis, for nothing (UX-05): a loaded project replaces the
+    analysis on the screen, so nothing may fail afterwards."""
+    for contract in ("1", "2"):
+        JSONResponse(result_json(result, contract))
+    build_report_markdown(result)
+    build_chat_context(result, document_readable=False)
+
+
+def read_project(data: bytes) -> Project:
+    """The project of a file (UX-05)."""
+    try:
+        return loads_project(data, try_out=make_every_answer)
+    except ProjectRefused as exc:
+        log.warning("project_refused code=%s step=%s", exc.code, exc.step)
+        raise ApiError(400, exc.code, str(exc)) from None
+
+
 def file_name(request: Request) -> str:
     """``X-Echo-Filename``, percent-encoded UTF-8 (encodeURIComponent), then cleaned."""
     raw = request.headers.get(FILENAME_HEADER, "").strip()
@@ -362,6 +430,8 @@ def file_name(request: Request) -> str:
 
 def company_headers(request: Request) -> tuple[str | None, str | None]:
     """``X-Echo-Siren`` and ``X-Echo-Naf`` (BEN-01), each optional; checked before anything starts."""
+    from agents.naf_choice import typed_naf_code
+
     raw_siren = request.headers.get(SIREN_HEADER, "").strip()
     raw_naf = request.headers.get(NAF_HEADER, "").strip()
     try:
@@ -369,10 +439,25 @@ def company_headers(request: Request) -> tuple[str | None, str | None]:
     except InvalidIdentifier as exc:
         raise ApiError(400, "invalid_identifier", str(exc)) from None
     try:
-        code_naf = validate_naf_code(raw_naf) if raw_naf else None
+        code_naf = typed_naf_code(raw_naf) if raw_naf else None
     except InvalidNafCode as exc:
         raise ApiError(400, "invalid_naf", str(exc)) from None
     return siren, code_naf
+
+
+def cited_source(data: bytes) -> tuple[str | None, int, str, float | None]:
+    """``{"document", "page", "label", "value"}`` of a source of the report (UX-04); ``document``, ``value`` optional."""
+    try:
+        body = json.loads(data.decode("utf-8"))
+    except ValueError:   # UnicodeDecodeError and JSONDecodeError are two of them
+        body = None
+    if isinstance(body, dict) and set(body) <= {"document", "page", "label", "value"}:
+        document, page, label, value = (body.get(key) for key in ("document", "page", "label", "value"))
+        number = type(value) is int or (type(value) is float and math.isfinite(value))
+        named = document is None or isinstance(document, str)
+        if named and type(page) is int and isinstance(label, str) and 0 < len(label.strip()) <= MAX_LABEL_CHARS and (value is None or number):
+            return document, page, label, value
+    raise ApiError(400, "invalid_request", "Requête invalide : envoyez la page et le libellé de la source.")
 
 
 async def guard(request: Request, call_next):
@@ -398,21 +483,33 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                preload_rag: bool = False,
                voice_provider_factory: Callable[[], VoiceProvider] | None = None,
                company_lookup: CompanyLookup | None = None,
-               sheet_reader: SheetReader | None = None) -> FastAPI:
+               sheet_reader: SheetReader | None = None,
+               image_llm_factory: Callable[[], LLMProvider] | None = None) -> FastAPI:
     """``llm_factory`` builds the provider on the first analysis, ``chat_llm_factory`` the chat
     provider on the first question (tests inject fake ones). ``preload_rag`` starts loading
     the embeddings model when the server starts, without waiting for it.
     ``voice_provider_factory`` builds the voice provider of a call when ``VOICE_STUB`` is not
-    ``1`` (CTR-04); none until VOI-01 / VOI-03, so the voice routes answer 501.
+    ``1`` (CTR-04). By default each voice route builds its own real one (VOI-01, VOI-03), like
+    ``sheet_reader`` with the real providers only: with an injected ``llm_factory``, 501.
     ``company_lookup`` (BEN-01): the SIREN / SIRET lookup with its cache (tests inject a fake transport).
     ``sheet_reader`` (INT-01): reads the balance sheet of the PDF before the agents. By default the real
-    extraction with the real providers; none with an injected ``llm_factory``."""
+    extraction with the real providers; none with an injected ``llm_factory``.
+    ``image_llm_factory`` (REV-02): the model of the questions about an image, built on the first one."""
+
+    def purge() -> None:
+        """QUA-05: what is older than the retention is deleted, without waiting for a request."""
+        session.purge()
+        session.company_lookup.drop_expired(retention_seconds())
+        purge_expired_files(retention_seconds())
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if preload_rag:
             preload_rag_in_background()
+        watch = RetentionWatch(purge)
+        watch.start()
         yield
+        watch.stop()
 
     app = FastAPI(title="Echo API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.preload_rag = preload_rag
@@ -469,9 +566,35 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/api/privacy")
+    def privacy() -> dict[str, Any]:
+        from dotenv import load_dotenv
+
+        load_dotenv(REPO_ROOT / ".env")   # LLM_PROVIDER may only be there; never over the environment
+        return privacy_notice()
+
     @app.get("/api/analysis")
     def current(contract: Contract = "1") -> dict[str, Any]:
         return view_json(session, contract)
+
+    @app.post("/api/analysis/document")
+    async def document(request: Request) -> Response:
+        """UX-04: the PDF of the analysis, to open at the page of a figure, with its line highlighted in a copy."""
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez la source en JSON : {"page": 1, "label": "…"}.')
+        name, page, label, value = cited_source(await read_body(request, MAX_SOURCE_BYTES, "Requête trop lourde : 4 Ko au plus."))
+        if session.snapshot()["status"] == STATUS_RUNNING:
+            raise Busy()
+        pdf = session.pdf(name)
+        if pdf is None:
+            raise ApiError(409, "document_unavailable", f"Echo n'a plus ce PDF : ouvrez votre fichier à la page {page}.")
+        try:
+            opened = await run_in_threadpool(open_at, pdf, page, label, value)
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        log.info("document_page page=%d highlight=%s", page, opened.highlight)
+        return Response(opened.pdf, media_type="application/pdf",
+                        headers={"X-Echo-Highlight": opened.highlight, "X-Echo-View": opened.view})
 
     @app.post("/api/analysis", status_code=202)
     async def start(request: Request, contract: Contract = "1") -> dict[str, Any]:
@@ -500,6 +623,19 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         session.load(result, result.documents[0].name if result.documents else None)
         return view_json(session, contract)
 
+    @app.get("/api/naf-2025")
+    def naf_2025(code: str) -> dict[str, Any]:
+        """BEN-06: what a code of the NAF 2025 is in the NAF rév. 2 of the sector ratios (table of the Insee, no call)."""
+        from services.activity_codes import convert
+
+        try:
+            conversion = convert(validate_naf_code(code))
+        except InvalidNafCode as exc:
+            raise ApiError(400, "invalid_naf", str(exc)) from None
+        if conversion is None:
+            raise ApiError(404, "naf_not_found", "Ce code n'est pas dans la nomenclature NAF 2025.")
+        return conversion.to_json()
+
     @app.post("/api/company")
     async def company(request: Request) -> dict[str, Any]:
         # The id travels in the body, never in the URL: access logs keep no SIREN (BEN-01).
@@ -523,6 +659,16 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
                 raise ApiError(404, "company_not_found", exc.message) from None
             raise ApiError(503, "company_lookup_unavailable", exc.message) from None
         return {"company": profile.to_json()}
+
+    @app.get("/api/naf")
+    def naf(code: str) -> dict[str, Any]:
+        """BEN-02: the label of a NAF code and the closest activities, from the nomenclature only: nothing is called."""
+        try:
+            return describe_naf(code)
+        except InvalidNafCode as exc:
+            raise ApiError(400, "invalid_naf", str(exc)) from None
+        except UnknownNafCode as exc:
+            raise ApiError(404, "naf_not_found", str(exc)) from None
 
     @app.post("/api/analysis/example")
     def example(contract: Contract = "1") -> dict[str, Any]:
@@ -580,6 +726,36 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         return Response(build_report_markdown(result), media_type="text/markdown; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{REPORT_FILE_NAME}"'})
 
+    @app.get("/api/project/export")
+    def export_project() -> Response:
+        if session.running:
+            raise Busy()
+        snap = session.snapshot()
+        result = snap["result"]
+        if result is None:
+            raise ApiError(409, "nothing_to_export", FORGOTTEN_MESSAGE)
+        exchanges = session.exchanges(result)
+        try:
+            data = dumps_project(result, exchanges, snap.get("expires_at"), try_out=make_every_answer)
+        except ValueError as exc:
+            raise ApiError(409, "nothing_to_export", str(exc)) from None
+        log.info("project_exported bytes=%d exchanges=%d balance_sheet=%s", len(data), len(exchanges),
+                 result.balance_sheet is not None)
+        return Response(data, media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{PROJECT_FILE_NAME}"'})
+
+    @app.post("/api/project/import")
+    async def import_project(request: Request, contract: Contract = "1") -> dict[str, Any]:
+        session.ensure_idle()   # analysis_running or chat_busy
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", "Envoyez le fichier JSON d'un projet Echo.")
+        data = await read_body(request, MAX_PROJECT_BYTES, "Projet trop lourd : 2 Mo au plus.")
+        project = await run_in_threadpool(read_project, data)
+        documents = project.result.documents
+        session.load(project.result, documents[0].name if documents else None, project.exchanges)
+        log.info("project_loaded bytes=%d exchanges=%d", len(data), len(project.exchanges))
+        return view_json(session, contract)
+
     @app.get("/api/analysis/saved-file")
     def saved_file() -> Response:
         result = session.snapshot()["result"]
@@ -588,15 +764,41 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         return Response(dumps_analysis(result), media_type="application/json; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{SAVED_FILE_NAME}"'})
 
+    @app.post("/api/simulate")
+    async def simulate(request: Request) -> dict[str, Any]:
+        """UX-09: the margins with other prices, quantities or costs. Arithmetic only: no model, nothing kept."""
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez les changements en JSON : {"selling_price_pct": 3}.')
+        data = await read_body(request, MAX_SIMULATION_BYTES, "Requête trop lourde : 1 Ko au plus.")
+        try:
+            levers = simulation.read_levers(json.loads(data.decode("utf-8")))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            raise ApiError(400, "invalid_request", "Requête illisible : envoyez les changements en JSON.") from None
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        if session.running:   # a chat question changes nothing here: only an analysis is waited for
+            raise Busy()
+        result = session.snapshot()["result"]
+        if result is None:
+            raise ApiError(409, "no_analysis", "Aucune analyse : lancez-en une pour simuler un changement.")
+        log.info("simulation levers=%s", ",".join(name for name, value in levers.items() if value) or "-")
+        if result.balance_sheet is None:
+            message = simulation.RELOADED if is_saved(result) else simulation.NOT_READ
+            raise ApiError(409, "simulation_unavailable", message)
+        try:
+            return simulation.simulate(result.balance_sheet, levers)
+        except simulation.SimulationUnavailable as exc:
+            raise ApiError(409, "simulation_unavailable", str(exc)) from None
+
     # --- chat about the finished analysis ----------------------------------------------------
 
     @app.get("/api/analysis/chat")
     def chat_state() -> dict[str, Any]:
         return {**session.chat_snapshot(), "max_chars": MAX_QUESTION_CHARS}
 
-    def answer(question: str, spoken: bool) -> dict[str, Any]:
+    def answer(question: str, spoken: bool, listener: ChatListener | None = None) -> dict[str, Any]:
         """Runs in a worker thread: one question, read-only, never resent. ``spoken`` is only
-        returned (CTR-04); the prompt variant of a spoken question is VOI-04."""
+        used to choose the short variant of the prompt (VOI-04) and returned (CTR-04)."""
         result, documents = session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
         try:
             try:
@@ -604,20 +806,27 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
             except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
                 log.warning("chat_setup_failed error=%s", type(exc).__name__)
                 raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+            if listener is not None:   # UX-08: the words are also given as they come
+                llm = LiveLLM(llm, listener)
             try:
-                reply = answer_question(question, result, llm, session.memory, documents)
+                reply = answer_question(question, result, llm, session.memory, documents, spoken=spoken)
             except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
                 error = chat_provider_error(exc)
                 log.warning("chat_failed error=%s code=%s", type(exc).__name__, error.code)
                 raise error from None
+            messages = session.memory.display()   # before end_chat: the deletion may come just after
         finally:
             session.end_chat()
-        messages = session.memory.display()
         return {"answer": messages[-1], "messages": messages,
                 "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens, "spoken": spoken}
 
-    @app.post("/api/analysis/chat")
-    async def ask(request: Request) -> dict[str, Any]:
+    def event_error(exc: Exception) -> dict[str, Any]:
+        """UX-08: a failure once the words have started. Same code and message as without streaming."""
+        error = exc if isinstance(exc, ApiError) else ApiError(500, "internal_error", GENERIC_ERROR_MESSAGE)
+        return {"code": error.code, "message": error.message}
+
+    @app.post("/api/analysis/chat", response_model=None)
+    async def ask(request: Request) -> dict[str, Any] | Response:
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", 'Envoyez la question en JSON : {"question": "…"}.')
         data = await read_body(request, MAX_CHAT_BYTES, "Message trop lourd : 8 Ko au plus.")
@@ -634,24 +843,98 @@ def create_app(llm_factory: Callable[[], LLMProvider] | None = None,
         spoken = body.get("spoken", False)
         if not isinstance(spoken, bool):
             raise ApiError(400, "invalid_request", "Requête invalide : « spoken » doit valoir true ou false.")
+        if wants_events(request):
+            return await event_response(lambda listener: answer(question, spoken, listener), event_error)
         return await run_in_threadpool(answer, question, spoken)
+
+    add_image_route(app, session, image_llm_factory or (lambda: build_default_image_llm()))
 
     @app.post("/api/analysis/chat/reset")
     def reset_chat() -> dict[str, Any]:
         session.reset_chat()
         return {"messages": []}
 
-    add_voice_routes(app, voice_provider_factory)
+    add_voice_routes(app, voice_provider_factory, real_voice=llm_factory is None)
     return app
+
+
+# --- question about an image (REV-02) ---------------------------------------------------------
+
+MAX_IMAGE_REQUEST_BYTES = image_chat.MAX_IMAGE_CHARS + MAX_CHAT_BYTES   # an image and its question
+IMAGE_REFUSED_MESSAGE = "Le modèle n'a pas pu lire cette image. Essayez avec une autre photo, plus nette ou moins grande."
+IMAGE_REFUSED_STATUSES = frozenset({400, 413, 415, 422})
+
+
+def image_provider_error(exc: Exception) -> ApiError:
+    """The errors of the chat, and one more: the provider does not accept the image."""
+    status = getattr(exc, "status_code", None) or getattr(exc, "status", None)   # Groq, Together
+    if isinstance(exc, (groq.APIError, ProviderError)) and status in IMAGE_REFUSED_STATUSES:
+        return ApiError(502, "image_refused", IMAGE_REFUSED_MESSAGE)
+    return chat_provider_error(exc)
+
+
+def add_image_route(app: FastAPI, session: AnalysisSession, llm_factory: Callable[[], LLMProvider]) -> None:
+    """``POST /api/analysis/chat/image``: one question and its image. The rules are those of the chat (a finished
+    analysis, one question at a time, never resent), but the model is another one, which does not know the analysis."""
+    built: list[LLMProvider] = []   # once, on the first question; one question at a time, so no lock
+
+    def answer(question: str, image: str) -> dict[str, Any]:
+        session.begin_chat()   # chat_busy, analysis_running, no_analysis, analysis_failed
+        try:
+            try:
+                if not built:
+                    built.append(llm_factory())
+            except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
+                log.warning("image_setup_failed error=%s", type(exc).__name__)
+                raise ApiError(503, "setup_error", setup_error_message(exc)) from None
+            try:
+                reply = image_chat.answer_about_image(question, image, built[0], session.memory)
+            except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
+                error = image_provider_error(exc)
+                log.warning("image_failed error=%s code=%s", type(exc).__name__, error.code)
+                raise error from None
+            messages = session.memory.display()
+        finally:
+            session.end_chat()
+        return {"answer": messages[-1], "messages": messages,
+                "llm_calls": reply.llm_calls, "total_tokens": reply.total_tokens}
+
+    @app.post("/api/analysis/chat/image")
+    async def ask_about_image(request: Request) -> dict[str, Any]:
+        if _media_type(request) != "application/json":
+            raise ApiError(415, "unsupported_media_type", 'Envoyez la question en JSON : {"question": "…", "image": "…"}.')
+        data = await read_body(request, MAX_IMAGE_REQUEST_BYTES, "Image trop lourde : 4 Mo au plus une fois encodée.")
+        try:
+            body = json.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError):   # UnicodeDecodeError and JSONDecodeError are two ValueError
+            body = None
+        if not isinstance(body, dict):
+            raise ApiError(400, "invalid_request", 'Requête illisible : envoyez {"question": "…", "image": "…"} en JSON.')
+        try:
+            question = check_question(body.get("question"))
+        except ValueError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from None
+        try:
+            image = image_chat.check_image(body.get("image"))
+        except image_chat.ImageTooHeavy as exc:
+            raise ApiError(413, "payload_too_large", str(exc)) from None
+        except ValueError as exc:
+            raise ApiError(400, "invalid_image", str(exc)) from None
+        return await run_in_threadpool(answer, question, image)
 
 
 # --- voice (CTR-04) ---------------------------------------------------------------------------
 
 
-def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoiceProvider] | None) -> None:
+def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoiceProvider] | None,
+                     real_voice: bool = False) -> None:
     """``POST /api/voice/transcribe`` and ``POST /api/voice/speak``. Logs carry numbers and
-    identifiers only: never the audio, the transcription, the text to speak or the base64."""
+    identifiers only: never the audio, the transcription, the text to speak or the base64.
+    ``real_voice``: a route without injected provider uses its own real one, if it has one."""
     env_loaded = False
+
+    def factory_of(real_factory: Callable[[], Any]) -> Callable[[], Any] | None:
+        return voice_provider_factory or (real_factory if real_voice else None)
 
     def stub_enabled() -> bool:
         nonlocal env_loaded
@@ -662,16 +945,16 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             env_loaded = True
         return voice_stub_enabled()
 
-    def ensure_available(stub: bool) -> None:
+    def ensure_available(stub: bool, factory: Callable[[], Any] | None = voice_provider_factory) -> None:
         """501 before the body is read: without the stub nor a provider, never a fake answer."""
-        if not stub and voice_provider_factory is None:
+        if not stub and factory is None:
             raise ApiError(501, "not_implemented", VOICE_UNAVAILABLE_MESSAGE)
 
-    def build_provider(stub: bool) -> VoiceProvider:
+    def build_provider(stub: bool, factory: Callable[[], Any] | None = voice_provider_factory) -> VoiceProvider:
         if stub:
             return StubVoiceProvider()
         try:
-            return voice_provider_factory()
+            return factory()
         except Exception as exc:  # noqa: BLE001 - readable message, never the raw error
             log.warning("voice_setup_failed error=%s", type(exc).__name__)
             raise ApiError(503, "setup_error", setup_error_message(exc)) from None
@@ -681,7 +964,8 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             return await run_in_threadpool(function, *args)
         except Exception as exc:  # noqa: BLE001 - translated, never the raw provider text
             error = voice_provider_error(exc)
-            log.warning("voice_failed error=%s code=%s", type(exc).__name__, error.code)
+            log.warning("voice_failed error=%s status=%s code=%s", type(exc).__name__,
+                        getattr(exc, "status", "-"), error.code)
             raise error from None
 
     def elapsed_ms(started: float) -> int:
@@ -711,8 +995,14 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             log_refused("voice_speak", exc, stub, started)
             raise
 
+    def check_audio_length(duration_ms: int | None) -> None:
+        if duration_ms is not None and duration_ms > MAX_AUDIO_MS:
+            raise ApiError(422, "audio_too_long",
+                           f"Enregistrement trop long : {MAX_AUDIO_MS // 1000} secondes au plus.")
+
     async def transcribe_checked(request: Request, language: str | None, stub: bool, started: float) -> dict[str, Any]:
-        ensure_available(stub)
+        factory = factory_of(build_transcriber)
+        ensure_available(stub, factory)
         mime_type = media_type(request.headers.get("content-type", ""))
         if not is_accepted_type(mime_type):
             raise ApiError(415, "unsupported_media_type",
@@ -731,18 +1021,20 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
                 measured_ms = wav_duration_ms(data)
             except AudioFormatError:
                 raise ApiError(415, "unsupported_media_type", "Fichier WAV illisible.") from None
-            if measured_ms > MAX_AUDIO_MS:
-                raise ApiError(422, "audio_too_long",
-                               f"Enregistrement trop long : {MAX_AUDIO_MS // 1000} secondes au plus.")
-        provider = build_provider(stub)
+            check_audio_length(measured_ms)
+        provider = build_provider(stub, factory)
         transcript = await call_provider(provider.transcribe, data, mime_type, LANGUAGE)
+        # WebM, Ogg and MP4 have no other measure; a WAV that is not plain PCM lies about its own
+        if transcript.duration_ms is not None:
+            check_audio_length(transcript.duration_ms - AUDIO_MS_MARGIN)
         duration_ms = transcript.duration_ms if transcript.duration_ms is not None else measured_ms
         log.info("voice_transcribe status=200 stub=%d mime=%s bytes=%d duration_ms=%s total_ms=%d",
                  stub, mime_type, len(data), duration_ms, elapsed_ms(started))
         return {"text": transcript.text, "language": transcript.language, "duration_ms": duration_ms, "stub": stub}
 
     async def speak_checked(request: Request, stub: bool, started: float) -> dict[str, Any]:
-        ensure_available(stub)
+        factory = factory_of(build_speaker)
+        ensure_available(stub, factory)
         if _media_type(request) != "application/json":
             raise ApiError(415, "unsupported_media_type", 'Envoyez le texte en JSON : {"text": "…"}.')
         data = await read_body(request, MAX_SPEAK_BYTES, f"Message trop lourd : {MAX_SPEAK_BYTES // 1024} Ko au plus.")
@@ -756,13 +1048,15 @@ def add_voice_routes(app: FastAPI, voice_provider_factory: Callable[[], VoicePro
             text = check_speak_text(body["text"])
         except ValueError as exc:
             raise ApiError(400, "invalid_request", str(exc)) from None
+        if not has_words(text):
+            raise ApiError(400, "invalid_request", "Aucun texte à lire.")
         voice = body.get("voice", tts_voice())
         if voice != tts_voice():
             raise ApiError(400, "invalid_request", f"Voix non prise en charge : seule « {tts_voice()} » est disponible.")
         speech_format = body.get("format", DEFAULT_SPEECH_FORMAT)
         if not isinstance(speech_format, str) or speech_format not in SPEECH_FORMATS:
             raise ApiError(400, "invalid_request", "Format audio non pris en charge : seul « wav » est disponible.")
-        provider = build_provider(stub)
+        provider = build_provider(stub, factory)
         speech = await call_provider(provider.speak, text, voice, speech_format)
         log.info("voice_speak status=200 stub=%d chars=%d bytes=%d duration_ms=%d total_ms=%d",
                  stub, len(text), len(speech.audio), speech.duration_ms, elapsed_ms(started))

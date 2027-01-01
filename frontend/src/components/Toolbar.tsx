@@ -1,4 +1,3 @@
-import { SAVED_FILE_URL } from '../api'
 import { useT } from '../i18n/useT'
 import { DropZone } from './DropZone'
 
@@ -17,12 +16,14 @@ interface Props {
   // Off on the welcome screen: the large drop zone of the page takes the PDF there
   showPdf: boolean
   canSave: boolean
+  saveLocked: boolean
   // On after an analysis (finished or stopped): back to the welcome screen
   showHome: boolean
   onFile: (file: File) => void
   onRefuse: (message: string) => void
   onLaunch: () => void
   onPickSaved: () => void
+  onSave: () => void
   onHome: () => void
 }
 
@@ -58,9 +59,9 @@ export function Toolbar(props: Props) {
         {t.toolbar.load}
       </button>
       {canSave && (
-        <a className="tool" href={SAVED_FILE_URL} download title={t.toolbar.saveTitle}>
+        <button type="button" className="tool" disabled={props.saveLocked} onClick={props.onSave} title={t.toolbar.saveTitle}>
           {t.toolbar.save}
-        </a>
+        </button>
       )}
     </nav>
   )

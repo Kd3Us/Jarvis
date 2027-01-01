@@ -1,0 +1,108 @@
+/* UX-06: the warning before the deletion, the window that says what the file of the project holds, and the messages that come
+   from a file */
+
+.expiry {
+  position: sticky;
+  top: 0;
+  z-index: 15;   /* over the note, under the approval bar and the chat */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.6rem var(--gutter);
+  border-bottom: 3px solid var(--warn);
+  background: var(--warn-wash);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.expiry p {
+  margin: 0;
+}
+
+.expiry__words {
+  flex: 1 1 20rem;
+}
+
+.expiry__title {
+  font-size: var(--step-0);
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.expiry__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.expiry .button {
+  min-height: 2.4rem;
+  padding: 0.35rem 1rem;
+  font-size: var(--step--1);
+}
+
+.keep {
+  width: min(46rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--page);
+  color: var(--ink);
+  overflow-y: auto;
+}
+
+.keep[open] {
+  display: grid;
+  gap: 1rem;
+}
+
+.keep::backdrop {
+  background: rgb(18 53 47 / 55%);
+}
+
+.keep p,
+.keep ul {
+  margin: 0;
+}
+
+.keep__title {
+  margin: 0;
+  font-size: var(--step-1);
+}
+
+.keep__title:focus {
+  outline: none;   /* where the reading starts, not something to press */
+}
+
+.keep__lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.keep__subtitle {
+  margin: 0 0 0.35rem;
+  font-size: var(--step-0);
+}
+
+.keep ul {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.2rem;
+}
+
+.keep__done {
+  font-weight: 600;
+  color: var(--good);
+}
+
+/* Read again from a file: Echo does not remember them */
+.chat__message--restored .chat__text,
+.chat__message--restored .answer {
+  border: 1px dashed var(--rule-strong);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}

@@ -22,7 +22,12 @@ by the model), when the Benchmark recorded a finding: the local copy used, then 
 2 years before the year of the analysis. Each sentence is also a CTR-02 limit (``sector_limits``).
 
 BEN-04 (D33): a NAF class absent from the INPI ratios (``RunState.sector_missing``, never a source
-failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``.
+failure) gets its own sentence after those of the NAF choice, also a CTR-02 limit ``sector_class_missing``. BEN-02: the
+sentence proposes the closest other classes, to type in « Code NAF ».
+
+BEN-07 (D73): the gross margin is compared for the companies that resell goods only. For the others, one sentence says so as soon as the
+sector was read, with or without a finding: it may be the reason why there is none. Same CTR-02 code as an absent class: the list of the
+codes is part of the project files of the users (CTR-03), which a new one would change.
 
 INT-01 (D36): when the extraction gave no balance sheet, one sentence says why (closed codes of
 ``services.balance_sheet_reader``), also a CTR-02 limit ``balance_sheet_not_used``. ``split_limits`` takes
@@ -35,6 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from services.naf_neighbours import close_classes, naf_label
 from tools.sector_benchmark import ORIGIN_LOCAL_COPY
 
 from agents.completion import MISSING_PHRASES, REASON_PHRASES, known
@@ -59,6 +65,11 @@ REVENUE_MISSING_LINE = ("Comparaison sectorielle non réalisée : aucun chiffre 
                         "trouvé dans les constats du Bilan.")
 NO_SYNTHESIS_LINE = "Synthèse non réalisée : aucune donnée sur l'entreprise analysée."
 NAF_LINE = "Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel."
+# BEN-06: after the list of the activities that a code of the NAF 2025 leads to (agents/naf_choice.py)
+NAF_CHOSEN_LINE = ("L'agent Benchmark a choisi parmi ces activités d'après celle du bilan : classe {naf} (choix non "
+                   "officiel).")
+NO_ACTIVITY_LINE = ("Comparaison sectorielle non réalisée : l'activité n'est pas écrite dans le document, l'agent Benchmark ne "
+                    "pouvait donc pas choisir parmi ces activités.")
 SECTOR_YEAR_LINE = ("Ratios sectoriels de l'exercice {years} (le plus récent retenu dans la source) : "
                     "comparaison indicative.")
 # BEN-03
@@ -71,6 +82,11 @@ SECTOR_COPY_CODE = "sector_local_copy"
 # BEN-04
 SECTOR_CLASS_MISSING_LINE = "Comparaison sectorielle non réalisée : classe NAF {naf} absente des ratios INPI."
 SECTOR_CLASS_MISSING_CODE = "sector_class_missing"
+# BEN-07
+SECTOR_GROSS_MARGIN_LINE = ("Marge brute non comparée au secteur : pour cette activité, les ratios de l'INPI ne la mesurent pas comme "
+                            "Echo.")
+# BEN-02. « Code NAF » is on the first screen only: the user has to start an analysis again
+CLOSE_CLASSES_LINE = " Activités proches à essayer dans « Code NAF », avant une nouvelle analyse : {codes}."
 
 BALANCE_SHEET_INVALID_LINE = ("Les données lues dans le bilan n'ont pas la forme attendue : elles n'ont pas "
                               "été utilisées, aucun indicateur n'a été calculé par le code.")
@@ -107,6 +123,7 @@ LIMIT_CODES: tuple[str, ...] = (
 )
 
 _EXERCICE = re.compile(r"\bexercice ([0-9]{4})\b")
+_NAF_CLASS = re.compile(r"\bclasse NAF ([0-9]{2})([0-9]{2})\b")
 # A line that opens a « Limites » block of the model: « Limites : … », « ## Limites », « - Limites … »
 _MODEL_LIMITS = re.compile(r"^\s*(?:#+\s*|[-*]\s*)?(?:\*\*)?Limites\b", re.IGNORECASE)
 
@@ -166,6 +183,9 @@ class AnalysisLimits:
     # NAF_LINE only when the agent proposed the code.
     naf_origin: str = ORIGIN_AGENT
     naf_lines: list[str] = field(default_factory=list)
+    # BEN-06: classes of the only activities that the agent could choose, and whether it had nothing to choose with
+    naf_classes: tuple[str, ...] = ()
+    no_activity: bool = False
     # BEN-03: last successful sector reading of the Benchmark (RunState.sector_readings)
     sector_reading: SectorReading | None = None
     # BEN-04: NAF class of the Benchmark absent from the INPI ratios (RunState.sector_missing)
@@ -196,11 +216,15 @@ def sector_limits(reading: SectorReading | None) -> list[dict[str, str]]:
 
 
 def class_missing_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
-    """CTR-02 limit of a NAF class absent from the INPI ratios (BEN-04)."""
+    """CTR-02 limit of a NAF class absent from the INPI ratios (BEN-04), with the codes of the closest other classes
+    (BEN-02): the user can type one and start again. Echo never compares with another activity by itself."""
     if not limits.sector_class_missing:
         return []
+    close = [f"{code} ({naf_label(code).replace(' (commerce interentreprises)', '')})"      # a code alone says nothing
+             for code in close_classes(limits.sector_class_missing)]
     return [{"code": SECTOR_CLASS_MISSING_CODE,
-             "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)}]
+             "text": SECTOR_CLASS_MISSING_LINE.format(naf=limits.sector_class_missing)
+             + (CLOSE_CLASSES_LINE.format(codes=" ; ".join(close)) if close else "")}]
 
 
 def not_used_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
@@ -212,8 +236,19 @@ def not_used_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
 
 
 def analysis_sector_limits(limits: AnalysisLimits) -> list[dict[str, str]]:
-    """``sector_limits`` of the analysis, only when the Benchmark recorded a (non fictitious) finding."""
-    return sector_limits(limits.sector_reading) if _benchmark_findings(limits.findings) else []
+    """The gross margin that is not compared (BEN-07), whatever was recorded, then ``sector_limits``, only when the Benchmark recorded
+    a (non fictitious) finding."""
+    reading, found = limits.sector_reading, []
+    if reading is not None and not reading.gross_margin:
+        found.append({"code": SECTOR_CLASS_MISSING_CODE, "text": SECTOR_GROSS_MARGIN_LINE})
+    return found + (sector_limits(reading) if _benchmark_findings(limits.findings) else [])
+
+
+def _agent_naf_line(findings: list[Finding], classes: tuple[str, ...]) -> str:
+    """BEN-06: the class that the agent took in the table of the Insee, read in the sources of its findings. The usual
+    sentence when there was no table, or when a source names another class (written by the model without a balance sheet)."""
+    taken = {f"{division}.{rest}" for f in findings for division, rest in _NAF_CLASS.findall(f.source)}
+    return NAF_CHOSEN_LINE.format(naf=" et ".join(sorted(taken))) if taken and taken <= set(classes) else NAF_LINE
 
 
 def limits_sentences(limits: AnalysisLimits) -> list[str]:
@@ -235,7 +270,9 @@ def limits_sentences(limits: AnalysisLimits) -> list[str]:
     benchmark = _benchmark_findings(limits.findings)
     sentences.extend(limits.naf_lines)
     if benchmark and limits.naf_origin == ORIGIN_AGENT:
-        sentences.append(NAF_LINE)
+        sentences.append(_agent_naf_line(benchmark, limits.naf_classes))
+    if limits.no_activity:
+        sentences.append(NO_ACTIVITY_LINE)
     sentences += [limit["text"] for limit in class_missing_limits(limits)]
     years = _sector_years(benchmark)
     if years:
@@ -307,16 +344,19 @@ __all__ = [
     "LIMIT_CODES",
     "MAX_INCONSISTENCY_LINES",
     "MISSING_SECTIONS_LINE",
+    "NAF_CHOSEN_LINE",
     "NAF_LINE",
     "NOT_CALLED_LINE",
     "NOT_COMPUTABLE_CODE",
     "NOT_USED_CAUSES",
+    "NO_ACTIVITY_LINE",
     "NO_SYNTHESIS_LINE",
     "REVENUE_MISSING_LINE",
     "SECTOR_CLASS_MISSING_CODE",
     "SECTOR_CLASS_MISSING_LINE",
     "SECTOR_COPY_CODE",
     "SECTOR_COPY_LINE",
+    "SECTOR_GROSS_MARGIN_LINE",
     "SECTOR_STALE_CODE",
     "SECTOR_STALE_LINE",
     "SECTOR_YEAR_LINE",

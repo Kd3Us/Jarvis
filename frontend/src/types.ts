@@ -158,6 +158,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   tools?: string[]
+  restored?: boolean   // UX-05: read in a project file. The model never gets it
 }
 
 export interface ChatState {
@@ -179,10 +180,25 @@ export interface ChatReply {
 export interface View {
   status: Status
   elapsed_s: number
-  document: { name: string } | null
+  // `viewable` (UX-04): the API still has the PDF, so a source can open its page. Absent: it has not
+  document: { name: string; viewable?: boolean } | null
   // `tools`: the tools the model asked for in its answer; absent while the call runs.
   // `agent` is « extraction » (INT-01) while the tables of the document are read, before the agents
   progress: { agent: string; call_number: number; tools?: string[] }[]
   // v2 or v1 from the API (api.ts); v2 from the development fixture (dev/fixture.ts)
   result: AnyResult | null
+  // QUA-05: when the server deletes everything (ISO 8601, UTC); null or absent: nothing to delete
+  expires_at?: string | null
+}
+
+// GET /api/privacy (QUA-05): what the notice of the upload screen needs
+export interface Service {
+  name: string
+  policy_url: string
+}
+
+export interface PrivacyFacts {
+  retention_hours: number
+  text_provider: Service | null
+  voice_provider: Service
 }

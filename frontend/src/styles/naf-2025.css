@@ -1,0 +1,76 @@
+/* BEN-06: a code of the NAF 2025, and the activities it leads to */
+
+/* Empty most of the time, but always there for the screen readers: it must not add a gap to the form */
+.naf-2025 {
+  margin-top: -0.6rem;
+}
+
+.naf-2025 [role='status'] > p,
+.naf-2025__choices {
+  margin: 0.6rem 0 0;
+}
+
+.naf-2025__choices {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.naf-2025__choices legend {
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* The shadow at the bottom says that there are more activities below; it goes away at the end of the list */
+.naf-2025__list {
+  display: grid;
+  gap: 0.1rem;
+  max-height: 17rem;
+  margin: 0.4rem 0 0.6rem;
+  padding: 0.25rem;
+  overflow-y: auto;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background:
+    linear-gradient(transparent, var(--page) 60%) 0 100% / 100% 2.4rem no-repeat local,
+    linear-gradient(transparent, rgba(23, 34, 31, 0.16)) 0 100% / 100% 0.8rem no-repeat scroll,
+    var(--page);
+}
+
+.naf-2025__list label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.55rem;
+  align-items: baseline;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.naf-2025__list label:has(input:checked) {
+  background: var(--side);
+}
+
+.naf-2025__list label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.naf-2025__list input {
+  accent-color: var(--sea);
+}
+
+.naf-2025__choices:disabled label {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* Once an activity is picked, the list says it: what stands under the field about the same code (its name, BEN-02) would say it
+   twice, and move the list under the pointer */
+.company:has(.naf-2025__choices input:checked) .company__field input ~ * {
+  display: none;
+}

@@ -2,7 +2,8 @@
 
 - ``build_llm(role)``: ``LLM_PROVIDER`` = together -> ``TogetherLLMProvider`` (only
   ``TOGETHER_API_KEY`` required), groq -> ``GroqLLMProvider`` (only ``GROQ_KEY``).
-  Model, max_tokens, fallback, retries and time limits come from ``config``.
+  Model, max_tokens, fallback, retries and time limits come from ``config``. Every request goes
+  through the token bucket of the account (``providers/rate_limiter.py``, QUA-03).
 - ``RoleLLMs``: one provider per role, built once, for ``run_analysis(llm_for_role=...)``.
 
 Load the ``.env`` before calling (``api.py`` and ``app.py`` do it).
@@ -19,7 +20,13 @@ from services.params import GenerationParams
 
 from providers import groq_provider
 from providers.base import LLMProvider
-from providers.together_provider import StreamTimeouts, TogetherLLMProvider, Transport
+from providers.rate_limiter import limited, limiter_for
+from providers.together_provider import (
+    StreamTimeouts,
+    TogetherLLMProvider,
+    Transport,
+    http_transport,
+)
 
 
 def _params(role: str, provider_name: str) -> GenerationParams:
@@ -32,18 +39,22 @@ def build_together_llm(role: str, max_retries: int | None = None,
     if not key:
         raise ValueError("TOGETHER_API_KEY absente : ajoute-la dans le fichier .env")
     name = config.PROVIDER_TOGETHER
-    return TogetherLLMProvider(
+    llm = TogetherLLMProvider(
         key,
         config.model_for(role, name),
         _params(role, name),
         role=role,
-        fallback_model=config.model_for(config.ROLE_FALLBACK, name),
+        # REV-02: another model may only read text, and would answer without seeing the image
+        fallback_model="" if role == config.ROLE_IMAGE else config.model_for(config.ROLE_FALLBACK, name),
         max_retries=config.together_max_retries() if max_retries is None else max_retries,
         final_max_tokens=config.max_tokens_for("final", name),
         request_token_limit=config.request_token_limit(),
         timeouts=StreamTimeouts(*config.together_timeouts()),
-        transport=transport,
+        transport=transport or limited(http_transport, limiter_for(name)),
     )
+    if llm.fallback_model == llm.model:   # it would fail again: the research model answers instead (D64)
+        llm.fallback_model = config.model_for(config.ROLE_RESEARCH, name)
+    return llm
 
 
 def build_groq_llm(role: str, max_retries: int | None = None) -> groq_provider.GroqLLMProvider:

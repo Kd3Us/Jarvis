@@ -1,11 +1,21 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, searchForWorkspaceRoot } from 'vite'
+import type { ProxyOptions } from 'vite'
 
 // The API listens on 127.0.0.1 only: never « localhost », which Node may resolve to ::1.
-const proxy = {
+const proxy: Record<string, ProxyOptions> = {
   '/api': {
     target: 'http://127.0.0.1:8000',
     changeOrigin: true,
+    // UX-08: when the API stops in the middle of a streamed answer, the proxy alone would keep the browser waiting
+    // for ever. The connection of the browser is cut too, and the screen says what happened.
+    configure: (server) => {
+      server.on('proxyRes', (answer, _request, response) => {
+        answer.on('close', () => {
+          if (!answer.complete) response.destroy()
+        })
+      })
+    },
   },
 }
 

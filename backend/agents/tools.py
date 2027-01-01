@@ -22,6 +22,9 @@ class Tool:
     description: str = ""
     parameters: dict | None = None
     requires_confirmation: bool = False
+    # QUA-03 (agents/loop_guard.py): False when the arguments are a sentence, never written twice in the same words;
+    # the calls of the tool are then only counted
+    comparable_arguments: bool = True
 
     def __init__(
         self,

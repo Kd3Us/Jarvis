@@ -28,6 +28,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from dotenv import load_dotenv
+from services.output_file import json_file
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REQUEST = (
@@ -152,11 +153,17 @@ def print_report(result, client: RecordingClient, retries: RetryCounter, duratio
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Essai réel de l'orchestrateur Echo.")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--save", metavar="FICHIER", help="enregistre l'analyse en JSON si elle a réussi")
+    group.add_argument("--save", metavar="FICHIER", help="enregistre l'analyse en JSON (.json) si elle a réussi")
     group.add_argument("--load", metavar="FICHIER", help="recharge une analyse enregistrée (ni clé ni réseau)")
     parser.add_argument("--document", metavar="PDF", action="append",
                         help="document à analyser, lu en mémoire comme un dépôt (option répétable)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.save:
+        try:
+            json_file(args.save)
+        except ValueError as exc:
+            parser.error(str(exc))
+    return args
 
 
 def read_documents(paths: list[str]) -> dict[str, bytes]:
@@ -176,9 +183,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     if args.load:
-        from agents.saved_analysis import load_analysis
+        from agents.project_file import loads_any
 
-        result = load_analysis(args.load)
+        result = loads_any(Path(args.load).read_bytes())
         print_result(result)
         print("\n=== Bilan (analyse enregistrée, aucun appel au modèle) ===")
         print("\n".join(summary_lines(result, 0.0, 0)))

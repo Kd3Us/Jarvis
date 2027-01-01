@@ -1,0 +1,10 @@
+{
+  "read_on": "2026-12-28",
+  "unit": "US dollars per million tokens",
+  "models": {
+    "Qwen/Qwen4-Max": {"input": 1.5, "output": 4.5, "source": "https://www.together.ai/blog/qwen4-max"},
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017": {"input": 0.3, "output": 1.2, "source": "https://docs.together.ai/docs/serverless/models"},
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214": {"input": 0.24, "output": 0.96, "source": "https://docs.together.ai/docs/serverless/models"},
+    "thinkingmachines/Inkling-2-Small": {"input": 0.3, "output": 1.0, "source": "https://docs.together.ai/docs/serverless/models"}
+  }
+}

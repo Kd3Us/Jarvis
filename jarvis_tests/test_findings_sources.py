@@ -462,7 +462,7 @@ def test_the_done_check_skips_priority_numbers_only(item, ok):
 @pytest.mark.integration
 def test_done_priority_labels_of_synthese_actions_need_no_source(sheet):
     bilan = built(sheet, "mauvais", RECEIVABLES_DAYS, "Les créances représentent 79 jours de CA.")
-    actions = [{"type": "action", "texte": "Priorité 1 — ramener les 79 jours de créances sous la médiane.",
+    actions = [{"type": "action", "texte": "Priorité 1 — réduire les 79 jours de créances.",
                 "source": "constat bilan"},
                {"type": "action", "texte": "Priorité 2 : faire relire l'analyse.", "source": "recommandation"}]
     llm = RoutedFakeLLM([SYNTHESE_SPEC], orchestrator=[text("x")], synthese=[
@@ -728,7 +728,7 @@ def synthese_run(sheet):
     bilan = built(sheet, "mauvais", RECEIVABLES_DAYS, "Les créances représentent 79 jours de CA.")
     interne = Finding("mauvais", "Restauval pèse 38 % du CA.", FICTITIOUS_SOURCE_PREFIX + "crm_clients.csv",
                       agent="interne")
-    actions = [{"type": "action", "texte": "Ramener les 79 jours de créances clients sous la médiane.",
+    actions = [{"type": "action", "texte": "Réduire les 79 jours de créances clients.",
                 "source": "constat bilan F1"},
                {"type": "action", "texte": "Renégocier avec le client qui pèse 38 % du CA.",
                 "source": "constat interne"},

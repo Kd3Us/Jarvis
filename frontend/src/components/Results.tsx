@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { debugMode } from '../debugMode'
 import { analysisError } from '../errors'
 import { headline } from '../format'
 import type { Dictionary } from '../i18n/dictionary'
 import { useT } from '../i18n/useT'
 import { KIND_TYPE, findingCount } from '../report/model'
 import type { Report } from '../report/model'
-import { TAB_ORDER, tabId } from '../report/tabs'
+import { TAB_ORDER, isKind, tabId } from '../report/tabs'
 import type { TabId } from '../report/tabs'
 import type { AnyResult, FindingType, View } from '../types'
+import { BankReport } from './BankReport'
 import { Limits } from './Limits'
 import { ReportTabs } from './ReportTabs'
+import { Simulation } from './Simulation'
 import { Trace } from './Trace'
 
 const QUOTA_WAIT_SECONDS = 60
@@ -77,7 +80,7 @@ export function ResultsHero({ view, report, onTab }: HeroProps) {
       )}
       {(!error || count > 0) && (
         <ul className="toc" aria-label={t.results.tocLabel}>
-          {TAB_ORDER.map((tab) => tab !== 'report' && (
+          {TAB_ORDER.map((tab) => isKind(tab) && (
             <li key={tab}>
               <button type="button" className={`toc__link toc__link--${KIND_TYPE[tab]}`} onClick={() => open(tab)}>
                 <b>{report.findings[tab].length}</b> {t.report.tab[tab]}
@@ -173,12 +176,6 @@ export function ResultsAlerts({ view, report, canRetry, onRetry, onPickSaved }: 
 
 // --- Body: the tabs, the limits, the trace -----------------------------------------------------
 
-// « Technical details » only with ?debug=1 in the address (support, technical demo).
-// Without it nothing is rendered: no block, no empty space, no mention.
-function debugMode(): boolean {
-  return new URLSearchParams(window.location.search).get('debug') === '1'
-}
-
 interface ResultsProps {
   report: Report
   // The result as received: the trace reads its own fields (same in v1 and v2)
@@ -193,7 +190,11 @@ export function Results({ report, result, tab, onTab }: ResultsProps) {
   return (
     <>
       {showTabs && <ReportTabs report={report} tab={tab} onTab={onTab} />}
+      {/* The key: loading another analysis replaces the report without unmounting it, and the simulation of the previous
+          company must not stay */}
+      {!report.error && <Simulation key={`${report.saved} ${report.synthesis}`} />}
       <Limits limits={report.limits} />
+      <BankReport report={report} />
       {debugMode() && <Trace result={result} />}
     </>
   )

@@ -50,6 +50,7 @@ from providers.errors import (
     ProviderTimeout,
 )
 from providers.openai_format import parse_arguments, to_openai_messages, tool_schemas
+from providers.rate_limiter import retry_after as _retry_after
 
 log = logging.getLogger(__name__)
 
@@ -151,6 +152,7 @@ class StreamedAnswer:
     finish_reason: str = ""
     usage: dict | None = None
     first_fragment_s: float | None = None
+    half: str = ""   # first half of a character cut between two fragments: it waits for the second one
 
 
 def _merge_tool_calls(calls: dict[int, dict], deltas: list) -> None:
@@ -166,7 +168,7 @@ def _merge_tool_calls(calls: dict[int, dict], deltas: list) -> None:
         entry["arguments"] += function.get("arguments") or ""
 
 
-def _apply_chunk(answer: StreamedAnswer, chunk: dict) -> bool:
+def _apply_chunk(answer: StreamedAnswer, chunk: dict, on_text: Callable[[str], None] | None = None) -> bool:
     """Adds one fragment. True if it carried text, reasoning or a tool call."""
     if chunk.get("error"):
         raise ProviderStreamError(REASON_ERROR_EVENT)
@@ -176,8 +178,14 @@ def _apply_chunk(answer: StreamedAnswer, chunk: dict) -> bool:
     for choice in chunk.get("choices") or []:
         delta = choice.get("delta") or {}
         if delta.get("content"):
-            answer.text += delta["content"]
+            # Half a character (an emoji cut between two fragments) cannot be written in UTF-8
+            content = answer.half + delta["content"]
+            answer.half = content[-1] if "\ud800" <= content[-1] <= "\udbff" else ""
+            content = content.removesuffix(answer.half).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+            answer.text += content
             carried = True
+            if content and on_text is not None:
+                on_text(content)
         for name in REASONING_FIELDS:
             if delta.get(name):
                 answer.reasoning_chars += len(str(delta[name]))
@@ -191,7 +199,7 @@ def _apply_chunk(answer: StreamedAnswer, chunk: dict) -> bool:
 
 
 def read_stream(lines: Iterable[bytes], start: float, clock: Callable[[], float],
-                total_s: float) -> StreamedAnswer:
+                total_s: float, on_text: Callable[[str], None] | None = None) -> StreamedAnswer:
     """Reads the SSE lines until ``data: [DONE]``. ProviderStreamError / ProviderTimeout otherwise."""
     answer = StreamedAnswer()
     try:
@@ -210,7 +218,7 @@ def read_stream(lines: Iterable[bytes], start: float, clock: Callable[[], float]
                 raise ProviderStreamError(REASON_BAD_FRAGMENT) from None
             if not isinstance(chunk, dict):
                 raise ProviderStreamError(REASON_BAD_FRAGMENT)
-            if _apply_chunk(answer, chunk) and answer.first_fragment_s is None:
+            if _apply_chunk(answer, chunk, on_text) and answer.first_fragment_s is None:
                 answer.first_fragment_s = clock() - start
     except TimeoutError:
         raise ProviderTimeout(STAGE_IDLE) from None
@@ -227,6 +235,46 @@ def _strip_think(text: str) -> tuple[str, int]:
     return cleaned.strip(), len(text) - len(cleaned)
 
 
+class VisibleText:
+    """The fragments of a text for ``on_text``, without the ``<think>`` blocks, even when a mark is cut between
+    two fragments (UX-08). ``start`` begins a new call: ``on_text(None)`` if the previous one had shown something."""
+
+    def __init__(self, on_text: Callable[[str | None], None]) -> None:
+        self._on_text = on_text
+        self._held, self._hidden, self._shown = "", False, False
+
+    def start(self) -> None:
+        if self._shown:
+            self._on_text(None)
+        self._held, self._hidden, self._shown = "", False, False
+
+    def _show(self, text: str) -> None:
+        if text:
+            self._shown = True
+            self._on_text(text)
+
+    def feed(self, fragment: str) -> None:
+        self._held += fragment
+        visible = ""
+        while True:
+            mark = "</think>" if self._hidden else "<think>"
+            before, found, after = self._held.partition(mark)
+            if not found:
+                break
+            visible += "" if self._hidden else before
+            self._held, self._hidden = after, not self._hidden
+        # The end of the text may be the beginning of a mark: kept for the next fragment
+        kept = next((n for n in range(min(len(mark) - 1, len(self._held)), 0, -1) if self._held.endswith(mark[:n])), 0)
+        cut = len(self._held) - kept
+        visible += "" if self._hidden else self._held[:cut]
+        self._held = self._held[cut:]
+        self._show(visible)
+
+    def end(self) -> None:
+        self._show("" if self._hidden else self._held)
+        self._held = ""
+
+
 # --- errors ------------------------------------------------------------------------------------
 
 
@@ -240,14 +288,6 @@ def _error_kind(status: int, body: bytes) -> str:
     if "context length" in text or "context_length" in text or "maximum context" in text:
         return KIND_CONTEXT_LENGTH
     return KIND_OTHER
-
-
-def _retry_after(headers: Mapping[str, str]) -> float | None:
-    raw = headers.get("retry-after")
-    try:
-        return max(float(raw), 0.0) if raw is not None else None
-    except ValueError:
-        return None
 
 
 def _label(exc: ProviderError) -> str:
@@ -323,17 +363,22 @@ class TogetherLLMProvider(LLMProvider):
     # --- contract ------------------------------------------------------------------------------
 
     def complete(self, messages: list[dict], params=None, tools: list[dict] | None = None) -> LLMResponse:
+        return self.complete_live(messages, params, tools)
+
+    def complete_live(self, messages: list[dict], params=None, tools: list[dict] | None = None,
+                      on_text: Callable[[str | None], None] | None = None) -> LLMResponse:
         body: dict[str, Any] = {"messages": to_openai_messages(messages), **(params or self.params).as_api_kwargs()}
         if tools:
             body["tools"] = tool_schemas(tools)
+        live = VisibleText(on_text) if on_text is not None else None
         try:
-            return self._with_retries(self.model, body)
+            return self._with_retries(self.model, body, live)
         except ProviderError as exc:
             if not self._can_fall_back(exc):
                 raise
             log.warning("llm_fallback provider=%s role=%s model=%s fallback_model=%s error=%s",
                         PROVIDER_NAME, self.role, self.model, self.fallback_model, _label(exc))
-            return self._attempt(self.fallback_model, body)
+            return self._attempt(self.fallback_model, body, live)
 
     def stream(self, messages: list[dict], params=None) -> Iterator[str]:
         """Not used by the agent loop: yields the whole answer once it is complete."""
@@ -346,11 +391,11 @@ class TogetherLLMProvider(LLMProvider):
     def _can_fall_back(self, exc: ProviderError) -> bool:
         return bool(self.fallback_model) and self.fallback_model != self.model and _fallback_worthy(exc)
 
-    def _with_retries(self, model: str, body: dict) -> LLMResponse:
+    def _with_retries(self, model: str, body: dict, live: VisibleText | None = None) -> LLMResponse:
         attempts = self.max_retries + 1
         for attempt in range(1, attempts + 1):
             try:
-                return self._attempt(model, body)
+                return self._attempt(model, body, live)
             except ProviderError as exc:
                 if attempt == attempts or not _retryable(exc):
                     raise
@@ -362,27 +407,31 @@ class TogetherLLMProvider(LLMProvider):
                 self._sleep(delay)
         raise RuntimeError("inaccessible")
 
-    def _attempt(self, model: str, body: dict) -> LLMResponse:
+    def _attempt(self, model: str, body: dict, live: VisibleText | None = None) -> LLMResponse:
         """One streamed call (and one more without stream_options if Together refuses it)."""
+        if live is not None:
+            live.start()
         payload = {"model": model, **body, "stream": True}
         if self._stream_usage:
             payload["stream_options"] = {"include_usage": True}
         start = self._clock()
         try:
-            answer = self._send(payload, start)
+            answer = self._send(payload, start, live)
         except ProviderHTTPError as exc:
             if exc.kind == KIND_STREAM_OPTIONS and self._stream_usage:
                 log.warning("together_stream_options_refused role=%s model=%s retry=without", self.role, model)
                 self._stream_usage = False
-                return self._attempt(model, body)
+                return self._attempt(model, body, live)
             self._log_failure(model, start, exc)
             raise
         except ProviderError as exc:
             self._log_failure(model, start, exc)
             raise
+        if live is not None:
+            live.end()
         return self._to_response(model, answer, self._clock() - start)
 
-    def _send(self, payload: dict, start: float) -> StreamedAnswer:
+    def _send(self, payload: dict, start: float, live: VisibleText | None = None) -> StreamedAnswer:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
@@ -399,7 +448,8 @@ class TogetherLLMProvider(LLMProvider):
                     body = b""
                 raise ProviderHTTPError(stream.status, _error_kind(stream.status, body),
                                         _retry_after(stream.headers))
-            return read_stream(stream, start, self._clock, self.timeouts.total_s)
+            return read_stream(stream, start, self._clock, self.timeouts.total_s,
+                               live.feed if live is not None else None)
         finally:
             stream.close()
 

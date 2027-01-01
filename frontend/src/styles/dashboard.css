@@ -1,0 +1,257 @@
+/* UX-02: the dashboard. The bars are drawn from zero, on one scale per chart; every value is written above its bar.
+   The four colors of the debts are told apart with the usual forms of color blindness and have a contrast of 3:1 or
+   more on white (checked by calculation, D48). The gray is for what is only a comparison, and for the other debts. */
+
+.dashboard {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.25rem;
+}
+
+/* --- key figures --- */
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  --c: var(--good);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+
+.kpi--mauvais {
+  --c: var(--bad);
+}
+
+.kpi__state {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--c);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.kpi__state .sign {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.kpi__figure {
+  font-size: 1.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.kpi__name {
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.kpi__from {
+  margin-top: auto;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.kpi__from:hover {
+  color: var(--ink);
+}
+
+/* Where a card leads (ReportTabs, openFinding): not against the top of the window, nor under the decision bar, which
+   takes the last 19rem of a phone */
+.finding {
+  scroll-margin-top: 1rem;
+}
+
+.finding__details summary {
+  scroll-margin-bottom: 20rem;
+}
+
+/* A card or a chart is not cut between two printed pages */
+.kpi,
+.chart {
+  break-inside: avoid;
+}
+
+/* --- charts --- */
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0.9rem;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+
+/* An odd number of charts: the last one takes the whole row */
+.chart:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.chart__title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.chart__note {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.bars,
+.chart__legend {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars {
+  gap: 0.9rem;
+}
+
+/* The name and the value on one line, the bar below: the same on a phone and on a projector */
+.bars__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.3rem 1rem;
+  align-items: baseline;
+}
+
+.bars__label {
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.bars__value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bars__track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 1.1rem;
+}
+
+.bars__bar {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  gap: 2px;
+  min-width: 2px;
+}
+
+.bars__zero {
+  position: absolute;
+  inset-block: -0.2rem;
+  width: 1px;
+  background: var(--muted);
+  print-color-adjust: exact;
+  forced-color-adjust: none;
+}
+
+.bars__part {
+  flex: 0 1 0;
+  min-width: 1px;
+  background: var(--fill);
+  /* Kept when printed and in the high contrast mode of the system: without it the bars would disappear */
+  print-color-adjust: exact;
+  forced-color-adjust: none;
+}
+
+.bars__part:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.bars__bar--loss .bars__part {
+  --fill: var(--bad);
+  border-radius: 4px 0 0 4px;
+}
+
+.bars__key {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  background: var(--fill);
+  print-color-adjust: exact;
+  forced-color-adjust: none;
+}
+
+.part--company {
+  --fill: #2f695a;
+}
+
+.part--before,
+.part--other {
+  --fill: #7d8f88;
+}
+
+.part--overdraft {
+  --fill: #3a6fb0;
+}
+
+.part--suppliers {
+  --fill: #d9752b;
+}
+
+.part--taxes {
+  --fill: #a23b72;
+}
+
+.chart__legend {
+  gap: 0.35rem;
+  max-width: 28rem;   /* the amount stays near its name when the chart takes the whole row */
+  font-size: 0.92rem;
+}
+
+.chart__legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.chart__legend .bars__value {
+  margin-left: auto;
+}
+
+.chart__source {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

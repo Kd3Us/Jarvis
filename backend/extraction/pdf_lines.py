@@ -65,6 +65,6 @@ def read_lines(data: bytes) -> list[Line]:
     if not lines:
         raise ScannedPdfError(
             "Ce PDF ne contient que des images (PDF scanné), sans texte lisible : "
-            "ce cas n'est pas encore pris en charge (DAT-03)."
+            "ce cas n'est pas encore pris en charge."
         )
     return lines

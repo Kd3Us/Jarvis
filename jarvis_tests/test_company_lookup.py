@@ -2,8 +2,8 @@
 
 1. Identifier: spaces removed, 9 or 14 digits, Luhn key; refused before any call.
 2. Profile: NAF code, legal form (INSEE level II), headcount band, region, labels from the
-   INSEE tables (sources below), nomenclature of the code by the date of the consultation.
-3. Cache: 24 h, bounded, « not found » cached, failures never; never across the NAF 2025 date.
+   INSEE tables (sources below). The code itself says its version of the NAF (BEN-06).
+3. Cache: 24 h, bounded, « not found » cached, failures never.
 4. Errors: one clear message per cause, always ending with the manual path; logs without SIREN.
 
 INSEE sources read on 2026-12-27:
@@ -14,7 +14,7 @@ INSEE sources read on 2026-12-27:
 - headcount bands: https://www.insee.fr/fr/information/1896441, modalities of EFF_TR
   (« Tranche des effectifs salariés de l'entreprise »), copied as written.
 NAF 2025: https://www.insee.fr/fr/information/9053325 (the Sirene API gives the activity of active
-units in NAF 2025 from 5-6 January 2027, same format): a code read from 2027-01-01 is « non garantie ».
+units in NAF 2025 from 5-6 January 2027, same format).
 """
 
 import logging
@@ -22,12 +22,11 @@ from datetime import date
 
 import pytest
 from company_fakes import (
+    AFTER_NAF_2025,
     BAD_KEY_SIREN,
     BEFORE_NAF_2025,
-    FIRST_UNGUARANTEED_DAY,
     LA_POSTE_SIREN,
     LA_POSTE_SIRET,
-    LAST_REV2_DAY,
     UNASSIGNED_SIREN,
     Clock,
     FakeFetch,
@@ -41,14 +40,13 @@ from services.company_lookup import (
     LEGAL_FORMS,
     MANUAL_PATH,
     MAX_CACHE_ENTRIES,
-    NOMENCLATURE_NOT_GUARANTEED,
+    NOMENCLATURE_2025,
     NOMENCLATURE_REV2,
     REGIONS,
     CompanyLookup,
     CompanyLookupError,
     InvalidIdentifier,
     luhn_valid,
-    nomenclature_on,
     normalize_identifier,
     siren_of,
 )
@@ -240,6 +238,7 @@ def test_the_json_of_the_profile_has_no_name_and_says_if_the_code_goes_to_the_be
         "code_naf": "53.10Z",
         "nomenclature": "rév. 2",
         "naf_transmis": True,
+        "conversion": None,
         "forme_juridique": {"code": "5510", "libelle": "Société anonyme à conseil d'administration"},
         "effectif": {"code": "53", "libelle": "10 000 salariés et plus", "annee": "2024"},
         "region": {"code": "11", "libelle": "Île-de-France"},
@@ -248,42 +247,58 @@ def test_the_json_of_the_profile_has_no_name_and_says_if_the_code_goes_to_the_be
     }
 
 
-# --- nomenclature of the NAF code (NAF 2025 in Sirene from January 2027) -------------------------------
+# --- version of the NAF code (BEN-06: NAF 2025 in Sirene from 5-6 January 2027) ------------------------
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("day", "nomenclature"), [
-    (BEFORE_NAF_2025, "rév. 2"),
-    (LAST_REV2_DAY, "rév. 2"),
-    (FIRST_UNGUARANTEED_DAY, "non garantie"),
-    (date(2027, 1, 6), "non garantie"),
-    (date(2030, 6, 1), "non garantie"),
+@pytest.mark.parametrize("day", [BEFORE_NAF_2025, date(2027, 1, 2), AFTER_NAF_2025])
+def test_a_rev2_code_is_used_whatever_the_day(day):
+    """The directory still gives them until 5 January, and later for a company that ceased."""
+    lookup, _ = lookup_with(today=Today(day))
+    profile = lookup.lookup(LA_POSTE_SIREN)
+    assert (profile.code_naf, profile.nomenclature) == ("53.10Z", NOMENCLATURE_REV2)
+    assert (profile.naf_for_benchmark, profile.conversion) == ("53.10Z", None)
+
+
+@pytest.mark.unit
+def test_a_naf_2025_code_is_converted_with_the_table_of_the_insee():
+    lookup, _ = lookup_with({LA_POSTE_SIREN: la_poste_fields(activite_principale="53.10Y")}, today=Today(AFTER_NAF_2025))
+    profile = lookup.lookup(LA_POSTE_SIREN)
+    assert (profile.code_naf, profile.nomenclature) == ("53.10Y", NOMENCLATURE_2025) == ("53.10Y", "2025")
+    assert profile.naf_for_benchmark == "53.10Z"
+    shown = profile.to_json()
+    assert (shown["code_naf"], shown["naf_transmis"]) == ("53.10Y", True)
+    assert shown["conversion"] == {
+        "code": "53.10Y", "label": "Activités de poste dans le cadre d’une obligation de service universel",
+        "equivalents": [{"code": "53.10Z", "label": "Activités de poste dans le cadre d'une obligation de service universel"}],
+        "compared_class": "53.10",
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("code", "nomenclature", "equivalents"), [
+    ("47.24Y", "2025", 6),        # several classes: someone has to choose
+    ("46.89Y", "2025", 0),        # no equivalent known by the Insee
+    ("00.00Z", "inconnue", None),
 ])
-def test_the_nomenclature_depends_on_the_date_of_the_consultation(day, nomenclature):
-    assert nomenclature_on(day) == nomenclature
-
-
-@pytest.mark.unit
-def test_from_2027_the_code_is_shown_but_not_given_to_the_benchmark():
-    lookup, _ = lookup_with(today=Today(FIRST_UNGUARANTEED_DAY))
+def test_without_a_single_class_the_code_is_shown_but_not_given_to_the_benchmark(code, nomenclature, equivalents):
+    lookup, _ = lookup_with({LA_POSTE_SIREN: la_poste_fields(activite_principale=code)}, today=Today(AFTER_NAF_2025))
     profile = lookup.lookup(LA_POSTE_SIREN)
-    assert profile.code_naf == "53.10Z"
-    assert profile.nomenclature == NOMENCLATURE_NOT_GUARANTEED
-    assert profile.naf_for_benchmark is None
-    assert profile.to_json()["naf_transmis"] is False
+    assert (profile.code_naf, profile.nomenclature, profile.naf_for_benchmark) == (code, nomenclature, None)
+    shown = profile.to_json()
+    assert shown["naf_transmis"] is False
+    assert (len(shown["conversion"]["equivalents"]) if shown["conversion"] else None) == equivalents
 
 
 @pytest.mark.unit
-def test_the_cache_never_carries_a_code_across_the_naf_2025_date():
-    today, clock = Today(LAST_REV2_DAY), Clock()
+def test_a_code_read_before_the_switch_is_still_right_after_it():
+    """The version is in the code: the cache does not have to forget it at midnight."""
+    today, clock = Today(date(2026, 12, 31)), Clock()
     lookup, fetch = lookup_with(today=today, clock=clock)
-    assert lookup.lookup(LA_POSTE_SIREN).nomenclature == "rév. 2"
-    today.day = FIRST_UNGUARANTEED_DAY
-    clock.now += 60                                     # well within the 24 h of the cache
-    profile = lookup.lookup(LA_POSTE_SIREN)
-    assert len(fetch.calls) == 2
-    assert profile.nomenclature == "non garantie"
-    assert profile.consulted_on == FIRST_UNGUARANTEED_DAY
+    before = lookup.lookup(LA_POSTE_SIREN)
+    today.day, clock.now = date(2027, 1, 1), clock.now + 60          # well within the 24 h of the cache
+    assert lookup.lookup(LA_POSTE_SIREN) == before
+    assert len(fetch.calls) == 1 and before.naf_for_benchmark == "53.10Z"
 
 
 # --- 3. cache ----------------------------------------------------------------------------------------

@@ -1,10 +1,13 @@
 """Document fields read by the code alone: unit multiplier, currency, fiscal years, SIREN.
 
-Only text lines and column headers are read, never the rows of amounts. Nothing is assumed:
+Only text lines and column headers are read, never the rows of amounts (but for the currency that
+may follow them). Nothing is assumed:
 - unit and currency come from an explicit statement (« Montants en euros », « (en milliers
-  d'euros) », « k€ » in a header...). A « € » after an amount in a note is not a statement.
+  d'euros) », « k€ » in a header...) or from the currency printed after **every** amount of the tables
+  (« 12 000 € », DAT-03). On some of them only, it says nothing of the others; a line in another unit than
+  the document is not read (``in_the_unit_of_the_document``).
 - fiscal years: « le JJ/MM/AAAA (N) » / « (N-1) » markers; without markers, dates of a line that
-  says « clos », the most recent being N.
+  says « clos », the most recent being N. The date of the printing or of the approval is left out.
 - SIREN: 9 digits right after the word SIREN.
 """
 
@@ -13,10 +16,11 @@ from __future__ import annotations
 import datetime
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from .tables import Layout
+from .amounts import currency_of
+from .tables import Layout, TableRow
 from .values import ambiguous, candidate, from_candidates, missing
 
 _UNIT = r"(milliers\s+d['’]euros|millions\s+d['’]euros|k€|m€|keur|meur|euros?|eur\b|€)"
@@ -29,6 +33,9 @@ _MARKED_DATE = re.compile(
     r"(?:exercices?\s+clos\s+)?\ble\s+(\d{2})/(\d{2})/(\d{4})\s*\((N(?:\s*-\s*1)?)\)", re.IGNORECASE
 )
 _CLOSING_DATE = re.compile(r"(?:exercices?\s+clos\s+)?\b(?:le|au)\s+(\d{2})/(\d{2})/(\d{4})", re.IGNORECASE)
+# « Édité le 12/02/2026 », « Fait à Lyon, le... ». Not « arrêtés au » nor « établis au »: these are closing dates
+_LATER_DATE = re.compile(r"\b(?:édité|imprimé|généré|signé|fait|tiré|approuvé|déposé)\w*\b(?:(?!clos)[^\d]){0,30}?\ble\s+\d{2}/\d{2}/\d{4}",
+                            re.IGNORECASE)
 _SIREN = re.compile(r"\bSIREN\b\s*:?\s*(\d{3} ?\d{3} ?\d{3})(?![ ]?\d)")
 
 
@@ -73,7 +80,21 @@ def _iso(day: str, month: str, year: str) -> str | None:
         return None
 
 
+def in_the_unit_of_the_document(layout: Layout, metadata: Metadata) -> Layout:
+    """The same layout, where a line that prints another unit (« 45 € » in k€) has no amount to give."""
+    unit = metadata.unit_multiplier["value"]
+
+    def checked(row: TableRow) -> TableRow:
+        units = {_multiplier(currency) for text in row.printed if (currency := currency_of(text))}
+        if unit is None or units <= {unit}:
+            return row
+        return replace(row, slots={}, problem="ses montants sont dans une autre unité que le reste du document", numbers=())
+
+    return replace(layout, rows={row_id: checked(row) for row_id, row in layout.rows.items()})
+
+
 def fiscal_years(lines: list[tuple[int, str]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    lines = [(page, _LATER_DATE.sub("", text)) for page, text in lines]
     marked: dict[str, list[dict[str, Any]]] = {"n": [], "n_minus_1": []}
     for page, text in lines:
         for match in _MARKED_DATE.finditer(text):
@@ -104,6 +125,9 @@ def fiscal_years(lines: list[tuple[int, str]]) -> tuple[dict[str, Any], dict[str
 def read_metadata(layout: Layout) -> Metadata:
     lines = layout.metadata_lines
     units = unit_candidates(lines)
+    printed = [(row.page, text) for row in layout.rows.values() for text in row.printed]
+    if all(currency_of(text) for _page, text in printed):   # « 7 200 k€ » on one line says nothing of the others
+        units += [candidate(_multiplier(currency_of(text)), page, text) for page, text in printed]
     currencies = [candidate("EUR", c["source"]["page"], c["source"]["label"]) for c in units]
     n, n1 = fiscal_years(lines)
     sirens = [candidate(m.group(1).replace(" ", ""), page, m.group(0))

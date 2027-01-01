@@ -3,14 +3,15 @@
 - One analysis at a time: starting, loading or deciding while one runs raises ``Busy``.
 - One chat question at a time: while it runs, starting, loading, deciding, resetting the
   conversation or asking again raises ``ChatBusy`` (a ``Busy``).
-- The PDF bytes live only in the worker thread's arguments: never written, dropped at the end.
-  The text extracted from the last uploaded PDF is kept in memory (``documents``) so the chat
-  can read it again, until the next analysis, a loaded analysis or the API stops.
+- The last uploaded PDF and the text extracted from it are kept in memory (``documents``), never written: the
+  screen opens the page of a figure (UX-04) and the chat reads the text again, until the next analysis, a
+  loaded analysis or the API stops.
 - The analysis model is built once, on the first analysis, by ``llm_factory``; the chat
   model once, on the first question, by ``chat_llm_factory``. With ``role_llms_factory``
   (JAR-02, real providers only), the orchestrator and each specialist use the model of
   their role (``run_analysis(llm_for_role=...)``), built at the same time.
-- The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ».
+- The chat memory is emptied by a new analysis, a loaded analysis or « Nouvelle conversation ». A loaded project
+  (UX-05) brings its past conversation back, on the screen only: the model never reads it.
 - No automatic retry: a failed analysis stays failed until the user starts a new one.
 - BEN-01: ``start`` may get a typed SIREN / SIRET and a typed NAF code (checked by the API before).
   The worker reads the SIREN and the « Entreprise fictive » flag of the PDF, then chooses the NAF
@@ -19,6 +20,8 @@
   progress, on the model of the specialists), then the agents work from it, with ``SCREEN_RULES``. A
   reading that fails, whatever the reason, never stops the analysis: ``run_analysis`` gets the reason and
   « Limites » say it. Its calls and tokens are part of the totals.
+- QUA-05 (D46): 24 hours at most after the data arrived, everything is forgotten (``purge``, called every
+  minute by ``services.retention`` and before each answer). An analysis or a question in progress ends first.
 """
 
 from __future__ import annotations
@@ -27,10 +30,11 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import config
-from agents.chat import ChatMemory
+from agents.chat import ChatMemory, Exchange
 from agents.documents import Document, load_document
 from agents.finding_rules import SCREEN_RULES
 from agents.naf_choice import NafChoice, choose_naf
@@ -41,6 +45,7 @@ from providers.base import LLMProvider
 from services.balance_sheet_reader import READ_FAILED, STEP_NAME, SheetReading
 from services.company_lookup import CompanyLookup
 from services.error_translator import ErrorCode
+from services.retention import Moment, age_seconds, now, retention_seconds
 
 log = logging.getLogger("echo.api")
 
@@ -110,20 +115,60 @@ class AnalysisSession:
         self.chat_running = False
         self._started = 0.0
         self._finished = 0.0
+        self.now = now   # both clocks; replaced in the tests
+        self._received: Moment | None = None   # when the PDF or the saved analysis arrived
+
+    # --- retention (QUA-05) -------------------------------------------------------------------
+
+    def _forget_if_expired(self) -> bool:
+        """Delete everything once the delay is over. Call with the lock held."""
+        if self._received is None or self.status == STATUS_RUNNING or self.chat_running:
+            return False
+        if age_seconds(self._received, self.now()) < retention_seconds():
+            return False
+        self.status = STATUS_EMPTY
+        self.document_name = None
+        self.progress = []
+        self.result = None
+        self.documents = []
+        self.memory.reset()
+        self._received = None
+        log.info("session_expired hours=%g", retention_seconds() / 3600)
+        return True
+
+    def purge(self) -> bool:
+        """True when expired data was deleted."""
+        with self._lock:
+            return self._forget_if_expired()
+
+    def _expires_at(self) -> str | None:
+        """The hour of the deletion (ISO 8601, UTC). Call with the lock held."""
+        if self._received is None:
+            return None
+        current = self.now()
+        left = retention_seconds() - age_seconds(self._received, current)
+        return datetime.fromtimestamp(current.wall + left, UTC).isoformat(timespec="seconds")
 
     # --- read ---------------------------------------------------------------------------------
 
     def snapshot(self) -> dict[str, Any]:
         """A consistent copy of the state, safe to read while the worker writes."""
         with self._lock:
+            self._forget_if_expired()
             if self.status == STATUS_EMPTY:
                 elapsed = 0.0
             else:
                 end = time.monotonic() if self.status == STATUS_RUNNING else self._finished
                 elapsed = end - self._started
-            return {"status": self.status, "document_name": self.document_name,
+            return {"status": self.status, "document_name": self.document_name, "document_viewable": bool(self.documents),
                     "progress": [dict(step) for step in self.progress], "result": self.result,
-                    "elapsed_s": round(max(elapsed, 0.0), 1)}
+                    "elapsed_s": round(max(elapsed, 0.0), 1), "expires_at": self._expires_at()}
+
+    def pdf(self, name: str | None = None) -> bytes | None:
+        """The PDF of the analysis (UX-04); None for a loaded analysis, once it is forgotten, or when it is not ``name``
+        (another tab started another analysis)."""
+        with self._lock:
+            return self.documents[0].data if self.documents and name in (None, self.documents[0].info.name) else None
 
     @property
     def running(self) -> bool:
@@ -158,7 +203,7 @@ class AnalysisSession:
         """Clear the previous result and run the analysis in a background thread.
 
         ``data`` was checked by ``check_upload``: its text is extracted again here and kept
-        for the chat, in memory only. The bytes stay in the worker's arguments.
+        for the chat with the file itself (UX-04), in memory only.
         """
         documents = [load_document(name, data)]
         with self._lock:
@@ -169,6 +214,7 @@ class AnalysisSession:
             self.result = None   # a new PDF: the previous result and its approval are gone
             self.documents = documents
             self.memory.reset()
+            self._received = self.now()
             self._started = time.monotonic()
         worker = threading.Thread(target=self._run, args=(name, data, llm, siren, code_naf),
                                   name="echo-analysis", daemon=True)
@@ -223,6 +269,7 @@ class AnalysisSession:
             result = run_analysis(REQUEST, progress, documents={name: data}, llm_for_role=llm_for_role, **extra)
             if reading is not None:
                 _add_reading_cost(result, reading)
+                result.balance_sheet = reading.balance_sheet
         except Exception as exc:  # noqa: BLE001 - run_analysis raises only on a programming error
             log.error("analysis_crashed error=%s", type(exc).__name__)
             result = AnalysisResult(answer=GENERIC_ERROR_MESSAGE, error_code=ErrorCode.UNKNOWN.value)
@@ -236,8 +283,9 @@ class AnalysisSession:
 
     # --- saved analysis and decisions ---------------------------------------------------------
 
-    def load(self, result: AnalysisResult, name: str | None = None) -> None:
-        """Show a saved analysis (no model call). It has no document text to read again."""
+    def load(self, result: AnalysisResult, name: str | None = None, exchanges: list[Exchange] | None = None) -> None:
+        """Show a saved analysis (no model call), with the past conversation of a project (UX-05). It has no document
+        text to read again."""
         with self._lock:
             self._check_idle()
             self.status = STATUS_DONE
@@ -246,12 +294,22 @@ class AnalysisSession:
             self.result = result
             self.documents = []
             self.memory.reset()
+            self._received = self.now()
             self._started = self._finished = time.monotonic()
+            self.memory.restore(exchanges or [])
+
+    def exchanges(self, result: AnalysisResult) -> list[Exchange]:
+        """The conversation about ``result`` (UX-05). Raises ``Busy`` if another analysis has just taken its place."""
+        with self._lock:
+            if self.result is not result:
+                raise Busy()
+            return self.memory.exchanges()
 
     def decide(self, decision: Callable[[Any, int], Any], index: int) -> AnalysisResult | None:
         """Apply ``approve`` or ``reject`` to the current result. Returns None if there is none."""
         with self._lock:
             self._check_idle()
+            self._forget_if_expired()
             if self.result is None:
                 return None
             decision(self.result.state, index)
@@ -271,6 +329,7 @@ class AnalysisSession:
 
     def chat_snapshot(self) -> dict[str, Any]:
         with self._lock:
+            self._forget_if_expired()
             reason = self._chat_reason()
             return {"available": reason is None, "reason": reason, "busy": self.chat_running,
                     "document_readable": bool(self.documents), "messages": self.memory.display()}
@@ -288,6 +347,7 @@ class AnalysisSession:
         """Mark one question as running and return what it may read. Always pair with ``end_chat``."""
         with self._lock:
             self._check_idle()
+            self._forget_if_expired()
             if self.result is None:
                 raise NoAnalysis()
             if self.result.error_code:

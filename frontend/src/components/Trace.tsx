@@ -1,5 +1,6 @@
 import { argumentsLine, plural } from '../format'
 import { useT } from '../i18n/useT'
+import { numberText } from '../report/format'
 import type { AnyResult } from '../types'
 
 // Event values sent by the API (French): used as keys, and shown as they are with lang="fr"
@@ -14,14 +15,14 @@ function eventClass(event: string): string {
   return 'event'
 }
 
-// « Technical details », shown only with ?debug=1 (Results.tsx), closed by default (a native
+// « Technical details », shown only with ?debug=1 (debugMode.ts), closed by default (a native
 // <details>: keyboard and screen readers handle it). It holds the trace and the tool errors,
 // even those the agents got past. QUA-01: each step also shows its attempt (rank since the last
 // success of its tool) and its error code; the parameters are the journal summary sent by the API.
 // Only the trace fields, the same in a v1 and a v2 result
 export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_problems' | 'llm_calls' | 'total_tokens'> }) {
   const { t } = useT()
-  const numbers = new Intl.NumberFormat(t.locale)
+  const number = (value: number) => numberText(value, t.locale)
   const steps = result.trace
   const problems = steps.filter((s) => PROBLEM_EVENTS.has(s.event)).length
   const columns = t.trace.columns
@@ -32,7 +33,7 @@ export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_pro
         <span className="trace__summary">
           {plural(t, steps.length, t.trace.step, t.trace.steps)},{' '}
           {plural(t, result.llm_calls, t.trace.call, t.trace.calls)} {t.trace.toModel},{' '}
-          {numbers.format(result.total_tokens)} {t.format.isPlural(result.total_tokens) ? t.trace.tokens : t.trace.token}
+          {number(result.total_tokens)} {t.format.isPlural(result.total_tokens) ? t.trace.tokens : t.trace.token}
         </span>
         {problems > 0 && (
           <span className="trace__problems">{plural(t, problems, t.trace.errorStep, t.trace.errorSteps)}</span>
@@ -79,9 +80,9 @@ export function Trace({ result }: { result: Pick<AnyResult, 'trace' | 'trace_pro
                       <td className="mono">{step.tool}</td>
                       <td><span className={eventClass(step.event)} lang="fr">{step.event}</span></td>
                       <td className="trace__args" lang={args.fromServer ? 'fr' : undefined}>{args.text}</td>
-                      <td className="num">{step.attempt === undefined ? NONE : numbers.format(step.attempt)}</td>
+                      <td className="num">{step.attempt === undefined ? NONE : number(step.attempt)}</td>
                       <td className="mono">{step.error_code ?? NONE}</td>
-                      <td className="num">{numbers.format(step.duration_ms)} ms</td>
+                      <td className="num">{number(step.duration_ms)} ms</td>
                     </tr>
                   )
                 })}

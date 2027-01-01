@@ -2,12 +2,12 @@
 
 - Identifier: spaces removed, 9 or 14 ASCII digits, Luhn key; refused before any call.
 - Labels: INSEE tables copied as written (sources below); an unknown code keeps its code only.
-- Nomenclature of the NAF code: the Sirene API gives the activity of active units in NAF 2025
+- Version of the NAF code: the Sirene API gives the activity of active units in NAF 2025
   from 5-6 January 2027, with the same format (https://www.insee.fr/fr/information/9053325),
-  while the sector ratios are in NAF rev. 2. A code read up to 2026-12-31 is « rév. 2 »; from
-  2027-01-01 it is « non garantie »: shown, never given to the Benchmark (DECISIONS.md, D31).
-- Cache in memory: 24 h, ``MAX_CACHE_ENTRIES`` at most, key = identifier + nomenclature period
-  (a code never moves from one period to the other). « Not found » is cached, a failure never.
+  while the sector ratios are in NAF rev. 2. The code itself says its version, and the table of the
+  Insee converts it (``services.activity_codes``, BEN-06, D63): the Benchmark gets a code only when
+  it leads to a single class.
+- Cache in memory: 24 h, ``MAX_CACHE_ENTRIES`` at most. « Not found » is cached, a failure never.
   It holds ``CompanyProfile`` only: no name, no address.
 - Logs: ``company_lookup ok=… reason=… cached=… duration_ms=…``, never the identifier.
 
@@ -32,13 +32,14 @@ from typing import Any
 from externals_api.base_api import ExternalApiError
 from externals_api.recherche_entreprises import fetch_company
 
+from services.retention import elapsed_seconds
+
 log = logging.getLogger(__name__)
 
 CACHE_SECONDS = 24 * 3600
 MAX_CACHE_ENTRIES = 256
-LAST_REV2_DAY = date(2026, 12, 31)
-NOMENCLATURE_REV2 = "rév. 2"
-NOMENCLATURE_NOT_GUARANTEED = "non garantie"
+NOMENCLATURE_REV2 = "rév. 2"      # the words of services.activity_codes
+NOMENCLATURE_2025 = "2025"
 MANUAL_PATH = "Saisissez le code NAF à la main (format 00.00A)."
 INVALID_IDENTIFIER_MESSAGE = ("Identifiant invalide : saisissez un SIREN (9 chiffres) ou un SIRET (14 chiffres) "
                               "dont la clé de contrôle est correcte.")
@@ -152,10 +153,6 @@ def siren_of(identifier: str) -> str:
     return identifier[:SIREN_LENGTH]
 
 
-def nomenclature_on(day: date) -> str:
-    return NOMENCLATURE_REV2 if day <= LAST_REV2_DAY else NOMENCLATURE_NOT_GUARANTEED
-
-
 @dataclass(frozen=True)
 class CompanyProfile:
     """What the analysis and the screen may know about a company: codes and INSEE labels, no name."""
@@ -174,16 +171,28 @@ class CompanyProfile:
     consulted_on: date
 
     @property
+    def conversion(self) -> Any:
+        """BEN-06: what a code of the NAF 2025 is in NAF rev. 2 (``activity_codes.Conversion``); None for any other code."""
+        from services.activity_codes import convert
+
+        return convert(self.code_naf)
+
+    @property
     def naf_for_benchmark(self) -> str | None:
-        """The code the Benchmark may use: only a valid code guaranteed in NAF rev. 2."""
+        """The code the Benchmark may use: a code of the NAF rev. 2, read or converted to a single class."""
+        conversion = self.conversion
+        if conversion is not None:
+            return conversion.rev2_code
         return self.code_naf if self.nomenclature == NOMENCLATURE_REV2 else None
 
     def to_json(self) -> dict[str, Any]:
+        conversion = self.conversion
         return {
             "siren": self.siren,
             "code_naf": self.code_naf,
             "nomenclature": self.nomenclature,
             "naf_transmis": self.naf_for_benchmark is not None,
+            "conversion": conversion.to_json() if conversion is not None else None,
             "forme_juridique": {"code": self.forme_juridique_code, "libelle": self.forme_juridique},
             "effectif": {"code": self.effectif_code, "libelle": self.effectif, "annee": self.effectif_annee},
             "region": {"code": self.region_code, "libelle": self.region},
@@ -203,14 +212,17 @@ def _year(value: Any) -> str | None:
 
 def build_profile(siren: str, fields: dict[str, Any], day: date) -> CompanyProfile:
     """Profile from the kept fields of ``fetch_company``; labels from the INSEE tables."""
-    naf = fields.get("activite_principale")
+    from services.activity_codes import version_of
+
+    read = fields.get("activite_principale")
+    naf = read if isinstance(read, str) and _NAF_CODE.fullmatch(read) else None
     legal = _code(fields.get("nature_juridique"))
     band = _code(fields.get("tranche_effectif_salarie"))
     region = _code(fields.get("region"))
     return CompanyProfile(
         siren=siren,
-        code_naf=naf if isinstance(naf, str) and _NAF_CODE.fullmatch(naf) else None,
-        nomenclature=nomenclature_on(day),
+        code_naf=naf,
+        nomenclature=version_of(naf),
         forme_juridique_code=legal,
         forme_juridique=LEGAL_FORMS.get(legal[:2]) if legal and len(legal) == 4 else None,
         effectif_code=band,
@@ -235,43 +247,49 @@ class CompanyLookup:
     """``lookup(identifier) -> CompanyProfile``; ``fetch``, ``clock`` and ``today`` are replaced in the tests."""
 
     def __init__(self, fetch: Callable[[str], dict | None] = fetch_company,
-                 clock: Callable[[], float] = time.monotonic,
+                 clock: Callable[[], float] = elapsed_seconds,
                  today: Callable[[], date] = date.today) -> None:
         self._fetch, self._clock, self._today = fetch, clock, today
-        self._cache: OrderedDict[tuple[str, str], tuple[float, CompanyProfile | None]] = OrderedDict()
+        self._cache: OrderedDict[str, tuple[float, CompanyProfile | None]] = OrderedDict()
 
     @property
     def cache_size(self) -> int:
         return len(self._cache)
 
-    def _cached(self, key: tuple[str, str]) -> tuple[bool, CompanyProfile | None]:
+    def _cached(self, key: str) -> tuple[bool, CompanyProfile | None]:
         entry = self._cache.get(key)
         if entry is None or self._clock() - entry[0] >= CACHE_SECONDS:
             self._cache.pop(key, None)
             return False, None
         return True, entry[1]
 
-    def _store(self, key: tuple[str, str], profile: CompanyProfile | None) -> None:
+    def _store(self, key: str, profile: CompanyProfile | None) -> None:
         self._cache[key] = (self._clock(), profile)
         self._cache.move_to_end(key)
         while len(self._cache) > MAX_CACHE_ENTRIES:
             self._cache.popitem(last=False)
 
+    def drop_expired(self, max_age_s: float = CACHE_SECONDS) -> int:
+        """Forget the lookups older than ``max_age_s``, 24 hours at most (QUA-05), even if nobody asks for them again."""
+        limit = self._clock() - min(max_age_s, CACHE_SECONDS)
+        expired = [key for key, (stored_at, _profile) in list(self._cache.items()) if stored_at <= limit]
+        for key in expired:
+            self._cache.pop(key, None)
+        return len(expired)
+
     def lookup(self, raw: Any) -> CompanyProfile:
         """Raises InvalidIdentifier (no call) or CompanyLookupError (with its message)."""
         identifier = normalize_identifier(raw)
-        day = self._today()
-        key = (identifier, nomenclature_on(day))
         started = time.perf_counter()
-        hit, profile = self._cached(key)
+        hit, profile = self._cached(identifier)
         if not hit:
             try:
                 fields = self._fetch(identifier)
             except ExternalApiError as exc:
                 self._log(False, exc.code, False, started)
                 raise CompanyLookupError(_failure_code(exc)) from None
-            profile = build_profile(siren_of(identifier), fields, day) if fields is not None else None
-            self._store(key, profile)
+            profile = build_profile(siren_of(identifier), fields, self._today()) if fields is not None else None
+            self._store(identifier, profile)
         if profile is None:
             self._log(False, "not_found", hit, started)
             raise CompanyLookupError("not_found")
@@ -290,7 +308,7 @@ __all__ = [
     "LEGAL_FORMS",
     "MANUAL_PATH",
     "MAX_CACHE_ENTRIES",
-    "NOMENCLATURE_NOT_GUARANTEED",
+    "NOMENCLATURE_2025",
     "NOMENCLATURE_REV2",
     "REGIONS",
     "CompanyLookup",
@@ -299,7 +317,6 @@ __all__ = [
     "InvalidIdentifier",
     "build_profile",
     "luhn_valid",
-    "nomenclature_on",
     "normalize_identifier",
     "siren_of",
 ]

@@ -14,8 +14,9 @@ import json
 import logging
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import config
@@ -28,8 +29,10 @@ from tools.sector_benchmark import (
     DATA_INSTRUCTION,
     NO_ACTIVITY_INSTRUCTION,
     make_lire_activite_tool,
+    without_code_mention,
 )
 
+from agents.action_rules import sector_figures, with_recorded_actions
 from agents.agent import (
     FINDINGS_TOOL_NAME,
     Agent,
@@ -39,6 +42,7 @@ from agents.agent import (
     set_outcome,
 )
 from agents.calculator_tool import (
+    Inputs,
     any_indicator_computable,
     balance_sheet_available,
     current_balance_sheet,
@@ -64,6 +68,7 @@ from agents.completion import (
     retry_notice,
     stop_reason_code,
 )
+from agents.demo_data import is_demo
 from agents.documents import (
     DOCUMENT_ERROR_CODE,
     Document,
@@ -76,11 +81,13 @@ from agents.documents import (
 from agents.evidence import findings_evidence, revenue_evidence
 from agents.finding_rules import (
     FindingRules,
+    judged_items,
     missing_indicator_items,
     missing_sector_items,
     without_actions,
 )
 from agents.findings import (
+    ACTION_TYPE,
     FICTITIOUS_SOURCE_PREFIX,
     FINDINGS_SCHEMA,
     Finding,
@@ -100,6 +107,7 @@ from agents.language import replace_english_words
 from agents.limits import (
     BENCHMARK_AGENT,
     INDICATORS_UNIT_LINE,
+    NO_ACTIVITY_LINE,
     NO_SYNTHESIS_LINE,
     AnalysisLimits,
     add_limits,
@@ -120,7 +128,14 @@ from agents.loop import (
     PendingAction,
     TraceStep,
 )
-from agents.naf_choice import NafChoice, given_naf_code, naf_available, naf_notice
+from agents.naf_choice import (
+    NafChoice,
+    candidate_codes,
+    candidates_notice,
+    given_naf_code,
+    naf_available,
+    naf_notice,
+)
 from agents.readable_text import readable_text
 from agents.revenue import find_revenue_n, revenue_from_balance_sheet, revenue_notice
 from agents.sector_comparison import (
@@ -133,9 +148,11 @@ from agents.sector_comparison import (
     sector_findings_builder,
     sector_side,
     sector_v2_findings_builder,
+    without_reserve,
 )
 from agents.sector_date import shorten_source
 from agents.specialists import ACTIVE_SPECIALISTS
+from agents.text_numbers import PERCENT, POINTS, without_figures
 from agents.tools import Tool, ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -349,23 +366,30 @@ def _one_line(text: str) -> str:
     return " ".join(text.split()).replace("<", "\\u003c").replace(">", "\\u003e")
 
 
-def _findings_as_data(findings: list[Finding]) -> str:
-    """One compact line per finding: shorter than JSON, same useful fields."""
+def _findings_as_data(findings: list[Finding], compared_by: Collection[str] = ()) -> str:
+    """One compact line per finding: shorter than JSON, same useful fields.
+
+    ``compared_by`` (UX-13): the agents that compare with the sector. Their findings are shown without their figures to the agent that
+    writes the actions: there is no median to aim at. Nobody gets the reserve nor the origin of the NAF code, which are for the reader:
+    an action had been made of them."""
     if not findings:
         return "aucun"
     lines = []
     for f in findings:
-        details = f"source : {f.source}" + (f" ; chiffre : {f.chiffre}" if f.chiffre else "")
-        lines.append(_one_line(f"- [{f.agent}/{f.type}] {f.texte} ({details})"))
+        texte, chiffre, source = without_reserve(f.texte), f.chiffre, without_code_mention(f.source)
+        if f.agent in compared_by:   # its source keeps its class and its year, to be cited
+            texte, chiffre, source = without_figures(texte), "", without_figures(source, (PERCENT, POINTS))
+        details = f"source : {source}" + (f" ; chiffre : {chiffre}" if chiffre else "")
+        lines.append(_one_line(f"- [{f.agent}/{f.type}] {texte} ({details})"))
     return "\n".join(lines)
 
 
-def build_specialist_task(mission: str, findings: list[Finding]) -> str:
+def build_specialist_task(mission: str, findings: list[Finding], compared_by: Collection[str] = ()) -> str:
     """User message of a specialist: its mission, then existing findings as data."""
     return (
         f"<mission>\n{mission}\n</mission>\n\n"
         f"{EXISTING_FINDINGS_NOTICE}\n"
-        f"<constats_existants>\n{_findings_as_data(findings)}\n</constats_existants>"
+        f"<constats_existants>\n{_findings_as_data(findings, compared_by)}\n</constats_existants>"
     )
 
 
@@ -393,8 +417,8 @@ def compact_result(
     finding, when it has one, so that the answer never puts it in two opposite sections.
     """
     shown = [
-        {"type": f.type, "texte": _shorten(f.texte, _FINDING_TEXT_CHARS),
-         "source": shorten_source(f.source, _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
+        {"type": f.type, "texte": _shorten(without_reserve(f.texte), _FINDING_TEXT_CHARS),
+         "source": shorten_source(without_code_mention(f.source), _FINDING_SOURCE_CHARS),   # BEN-03: end of source kept whole
          **({"indicateur": f.indicator_id} if f.indicator_id else {})}
         for f in new_findings
     ]
@@ -441,6 +465,8 @@ class AgentTool(Tool):
     other specialists keep running.
     """
 
+    comparable_arguments = False   # a mission is a sentence: only the number of calls counts (QUA-03)
+
     def __init__(
         self,
         spec: dict,
@@ -468,6 +494,8 @@ class AgentTool(Tool):
         self.revenue_missing = False
         # True when the last run of a prompt_avec_bilan specialist had no computable indicator
         self.no_indicator = False
+        # BEN-06: True when the agent had to choose among activities without knowing the one of the company
+        self.no_activity = False
         self._revenue: str | None = None
         # BEN-04: Benchmark with a normalized balance sheet, and the sector result read by the code
         self._sector_v2 = False
@@ -500,6 +528,9 @@ class AgentTool(Tool):
         marks = _Marks(len(state.findings), len(state.pending), len(state.trace))
         outcome_before = state.agent_outcomes.get(name, False)
         shown: list[Finding] = []
+        self.no_activity = bool(self.spec.get(NAF_KEY, False) and candidate_codes()) and self._activity() is None
+        if self.no_activity:
+            return self._skip(NO_ACTIVITY_LINE)
         if self._sector_v2:
             marks.evidence = len(self._register())   # the reading of the code belongs to this call
             skip = self._prepare_sector()
@@ -536,6 +567,8 @@ class AgentTool(Tool):
             self._complete_findings()
 
         status = STATUS_DONE if complete else STATUS_INCOMPLETE
+        if self._corrected:   # DAT-14: the summary of the model can say the same mistake as its findings
+            text = ""
         return compact_result(name, status, text, self._required_first(state.findings[marks.findings:]),
                               state.pending[marks.pending:], fictitious=self._fictitious, retried=retried)
 
@@ -552,23 +585,31 @@ class AgentTool(Tool):
         self._sector_v2, self._preread = sector and indicator_mode, None
         self._indicators = indicator_mode and not sector
         self._prompt, self._schema, self._builder = self.spec["system_prompt"], None, None
-        self.no_indicator = False
+        self.no_indicator = self._corrected = False
         if self._sector_v2:
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = SECTOR_V2_FINDINGS_SCHEMA
             self._builder = sector_v2_findings_builder(self.state.sector_outputs, self._balance_sheet,
                                                        current_blocked(), by_median=self.rules is not None)
         elif sector:
-            self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder()
+            self._schema, self._builder = SECTOR_FINDINGS_SCHEMA, sector_findings_builder(self.state.sector_outputs)
         elif indicator_mode:
             blocked = current_blocked()
             self._prompt = self.spec[INDICATOR_PROMPT_KEY]
             self._schema = INDICATOR_FINDINGS_SCHEMA
-            self._builder = indicator_findings_builder(self._balance_sheet, blocked, self.state.findings)
+            corrects = self.rules is not None and self.rules.corrects_findings
+            self._builder = indicator_findings_builder(self._balance_sheet, blocked, self.state.findings,
+                                                       partial(self._judge, blocked) if corrects else None)
             self.no_indicator = not any_indicator_computable(self._balance_sheet, blocked)
         self._records = not self._nothing_to_read and not self.no_indicator
         if self.rules is not None and not self.rules.allows_actions(self.spec["name"]):
             self._schema = without_actions(self._schema or FINDINGS_SCHEMA)
+
+    def _judge(self, blocked: Inputs, items: list) -> list:
+        """The findings of the Bilan, those that contradict the figures replaced (DAT-14)."""
+        judged = judged_items(items, self._balance_sheet, blocked, self.state.findings)
+        self._corrected = self._corrected or judged != items
+        return judged
 
     def _register(self) -> list:
         return self.state.evidence.setdefault(self.spec["name"], [])
@@ -594,7 +635,10 @@ class AgentTool(Tool):
         gets the findings shown for the first time (DAT-08) and, on the first run, the CA N."""
         visible = (self.state.findings if self._fictitious
                    else [f for f in self.state.findings if not is_fictitious(f)])
-        task = build_specialist_task(mission, visible)
+        writes_actions = self.spec.get(REQUIRES_FINDINGS_KEY, False)
+        if writes_actions:   # the orchestrator reads the comparison, and may write its figures in the mission (UX-13)
+            mission = without_figures(mission)
+        task = build_specialist_task(mission, visible, compared_by=self.state.sector_outputs if writes_actions else ())
         if self._nothing_to_read:
             task = f"{task}\n\n{NO_FINDINGS_NOTICE}"
         if self.no_indicator:
@@ -617,6 +661,8 @@ class AgentTool(Tool):
         given = given_naf_code() if self.spec.get(NAF_KEY, False) else None
         if given is not None and self._preread is None:   # BEN-01: typed or Sirene code
             task = f"{task}\n\n{naf_notice(given.code)}"
+        elif self.spec.get(NAF_KEY, False) and candidates_notice():   # BEN-06: the agent chooses among these activities
+            task = f"{task}\n\n{candidates_notice()}"
         if self._sector_v2:
             block = self._sector_block(given is None)
             task = f"{task}\n\n{block}" if block else task
@@ -688,13 +734,19 @@ class AgentTool(Tool):
             return f"<{SECTOR_LINES_TAG}>\n{body}\n</{SECTOR_LINES_TAG}>\n{SECTOR_LINES_INSTRUCTION}"
         if not without_naf:
             return ""
+        activity = self._activity()
+        if activity is not None:
+            return f"<{ACTIVITY_TAG}>\n{_one_line(activity)}\n</{ACTIVITY_TAG}>\n{DATA_INSTRUCTION}"
+        return f"<{ACTIVITY_TAG}>\n{ACTIVITY_MISSING}\n</{ACTIVITY_TAG}>\n{NO_ACTIVITY_INSTRUCTION}"
+
+    @staticmethod
+    def _activity() -> str | None:
+        """The « Activité : » sentence of the document; None without it, or without a document."""
         try:
             read = make_lire_activite_tool().func()
-        except LookupError:   # no document in the analysis
-            read = {"trouve": False}
-        if read.get("trouve") is True:
-            return f"<{ACTIVITY_TAG}>\n{_one_line(read['activite'])}\n</{ACTIVITY_TAG}>\n{DATA_INSTRUCTION}"
-        return f"<{ACTIVITY_TAG}>\n{ACTIVITY_MISSING}\n</{ACTIVITY_TAG}>\n{NO_ACTIVITY_INSTRUCTION}"
+        except LookupError:
+            return None
+        return read["activite"] if read.get("trouve") is True else None
 
     def _skip(self, answer: str) -> dict:
         """Nothing to compare: no model call, a complete run without finding (BEN-04)."""
@@ -750,13 +802,19 @@ class AgentTool(Tool):
         return self.spec.get(MIN_FINDINGS_KEY, DEFAULT_MIN_FINDINGS)
 
     def _sector_unavailable(self, marks: _Marks) -> bool:
-        """The sector source was read during this call and gave no ratio (``evidence.py``)."""
+        """The sector source was read during this call and gave no ratio (``evidence.py``), or none to compare (BEN-07)."""
         read = any(step.agent == self.spec["name"] and step.tool == SECTOR_TOOL_NAME and step.event == EVENT_OK
                    for step in self.state.trace[marks.trace:])
         if not read:
             return False
         new = self._register()[marks.evidence:]
-        return not any(source.get("type") == "external" for item in new for source in item.sources)
+        if not any(source.get("type") == "external" for item in new for source in item.sources):
+            return True
+        if self._sector_v2:
+            return not compare(self.state.sector_outputs.get(self.spec["name"]), self._balance_sheet, current_blocked())
+        # Without a balance sheet, only the agent knows whether the Bilan gave the net margin, the one that is left outside trade
+        reading = self.state.sector_readings.get(self.spec["name"])
+        return reading is not None and not reading.gross_margin
 
     def _has_action(self, tool_name: str) -> bool:
         return any(action.agent == self.spec["name"] and action.tool.name == tool_name
@@ -888,10 +946,14 @@ class AnalysisResult:
     llm_calls: int = 0
     error_code: str = ""
     state: RunState = field(default_factory=RunState)
+    balance_sheet_reason: str = ""   # UX-05: why ``balance_sheet`` is None (closed codes), for the project file
     documents: list[DocumentInfo] = field(default_factory=list)   # metadata only, never the text
     fictitious_agents: list[str] = field(default_factory=list)    # called agents with donnees_fictives
     # DAT-07: CTR-02 limits indicator_not_computable written by the code (served by DAT-09)
     limits: list[dict] = field(default_factory=list)
+    # The normalized balance sheet of an analysis run by the API, for the project file (UX-05) and the simulation
+    # (UX-09). In memory only: never in « Enregistrer l'analyse », and it goes away with the result
+    balance_sheet: dict | None = None
 
 
 @dataclass
@@ -981,9 +1043,14 @@ def run_analysis(
     ``services.balance_sheet_reader``): « Limites » say it. ``rules`` is what the code guarantees about the
     findings (``agents.finding_rules``, given by the API). The final answer is made readable by the code
     (``agents.readable_text``), as the text of every finding when it is recorded.
+
+    DAT-13 (D66): the specialists with ``donnees_fictives`` only exist for the file of the demo
+    (``agents.demo_data``). For any other document the orchestrator does not know them.
     """
     start = time.perf_counter()
     specialists = ACTIVE_SPECIALISTS if specialists is None else specialists
+    if not is_demo((documents or {}).values()):
+        specialists = [spec for spec in specialists if not spec.get(FICTITIOUS_DATA_KEY, False)]
     state = RunState()
     orchestrator = build_orchestrator(llm, state, specialists, max_turns, specialist_max_turns,
                                       llm_for_role=llm_for_role, rules=rules)
@@ -1015,7 +1082,10 @@ def run_analysis(
         log.info("english_words_replaced agent=%s count=%d", ORCHESTRATOR_NAME, replaced)
     structured_limits: list[dict] = []
     if not error_code:
-        answer = readable_text(answer)
+        actions = [(f.texte, without_code_mention(f.source)) for f in state.findings
+                   if f.type == ACTION_TYPE and not is_fictitious(f)]
+        answer = readable_text(with_recorded_actions(answer, actions, sector_figures(   # UX-13
+            state.sector_outputs, state.findings, checked.usable, checked.blocked)))
         indicator_limits_found = _indicator_limits(state, specialists, checked)
         # « Limites » written by the code from the real state, whatever the model wrote
         limits = _analysis_limits(state, specialists, orchestrator)
@@ -1025,6 +1095,7 @@ def run_analysis(
             limits.balance_sheet_reason = balance_sheet_reason
         if naf_choice is not None:
             limits.naf_origin, limits.naf_lines = naf_choice.origin, naf_choice.lines
+            limits.naf_classes = naf_choice.candidate_classes
         limits.sector_reading = state.sector_readings.get(BENCHMARK_AGENT)
         limits.sector_class_missing = state.sector_missing.get(BENCHMARK_AGENT)
         answer = add_limits(answer, limits)
@@ -1038,7 +1109,9 @@ def run_analysis(
              "duration_ms=%d",
              state.llm_calls, state.usage.total_tokens, state.incomplete,
              len(state.findings), len(state.pending), len(infos), round((time.perf_counter() - start) * 1000))
-    return _result(answer, error_code, state, infos, specialists, structured_limits)
+    result = _result(answer, error_code, state, infos, specialists, structured_limits)
+    result.balance_sheet, result.balance_sheet_reason = balance_sheet, balance_sheet_reason   # UX-05
+    return result
 
 
 # Added before the data of the rewrite (the orchestrator prompt keeps every other rule)
@@ -1181,7 +1254,8 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
     findings. QUA-02: specialists left partial and specialists never called."""
     synthesis_impossible = _synthesis_impossible(state, specialists)
     revenue_missing = _revenue_missing(orchestrator)
-    explained = set(revenue_missing) | set(_flagged_tools(orchestrator, "no_indicator"))
+    no_activity = _flagged_tools(orchestrator, "no_activity")
+    explained = set(revenue_missing) | set(_flagged_tools(orchestrator, "no_indicator")) | set(no_activity)
     if synthesis_impossible:
         explained |= set(_called_agents(state, specialists, REQUIRES_FINDINGS_KEY))
     with_findings = {f.agent for f in state.findings}
@@ -1194,6 +1268,7 @@ def _analysis_limits(state: RunState, specialists: list[dict], orchestrator: Age
         not_called=[spec["name"] for spec in specialists if spec["name"] not in called],
         silent_agents=[name for name in called if name not in with_findings and name not in explained],
         revenue_missing=bool(revenue_missing),
+        no_activity=bool(no_activity),
         synthesis_impossible=synthesis_impossible,
         fictitious_agents=_fictitious_agents(state, specialists),
         findings=state.findings,

@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { formatFigure } from '../../src/report/format.ts'
+import { formatFigure, splitComparison } from '../../src/report/format.ts'
 import { toReport } from '../../src/report/model.ts'
 import type { ReportFinding } from '../../src/report/model.ts'
 import { readFixtureV2 } from '../paths.ts'
@@ -39,5 +39,43 @@ describe('figure_text of a v2 finding', () => {
     for (const patch of [{}, { figure_text: '' }, { figure_text: '   ' }, { figure_text: null }, { figure_text: 38 }]) {
       assert.equal(findingWith('F8', patch).figure, null, JSON.stringify(patch))
     }
+  })
+})
+
+// UX-14: the whole comparison had the letters of a single value, nine lines high on a computer
+describe('the two parts of a comparison', () => {
+  test('the value, then what it is compared with', () => {
+    for (const [value, compared] of [
+      // The line of the code (Benchmark), then what a model can write
+      ['20,00 % ', 'contre une médiane de 20,44 % (exercice 2021), écart -0,44 points'],
+      ['96 j ', 'contre 60 j'],
+      ['Marge brute de 20 % ', 'contre 25 % en N-1'],
+      ['80,54 jours ', 'contre 40,75 jours, soit 785 040 € contre 397 000 €'],
+      // Whatever the blanks
+      ['0,44 %\u00a0', 'contre\u00a03,13 %'],
+      ['12 %  ', 'contre 15 %\nl’année précédente'],
+      // A parenthesis is not cut
+      ['20 % ', '(contre 25 %)'],
+      ['-5 points ', '(20 % contre 25 %)'],
+      ['20,00 % (N) ', 'contre 25,00 % (N-1)'],
+    ]) {
+      assert.deepEqual(splitComparison(value + compared), [value, compared])
+    }
+  })
+
+  test('no value before « contre », or no comparison: one part', () => {
+    for (const text of ['19,05 %', '395 500 €', '1,26', '38 % du chiffre d’affaires', '45 % du CA (3 clients)', '96 j contre',
+      '2 jours avant la rencontre du client', '20 %, par contre 5 points de moins', '20 %. Par contre 5 points de moins',
+      'contre 60 j', '  contre 60 j', '(20 % contre 25 %)', 'Assurance contre les impayés : 0,3 % du CA', '']) {
+      assert.deepEqual(splitComparison(text), [text, ''], text)
+    }
+  })
+
+  test('a very long text does not block the screen', () => {
+    const started = performance.now()
+    for (const text of [`1${' '.repeat(200_000)}x`, '1 ('.repeat(100_000), `1 ${'contre'.repeat(50_000)}`]) {
+      assert.deepEqual(splitComparison(text), [text, ''])
+    }
+    assert.ok(performance.now() - started < 1000)
   })
 })

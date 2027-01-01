@@ -5,7 +5,8 @@
 > Any resemblance to a real company or person is accidental.
 
 This folder is the **internal data source** of the Echo MVP (ticket MVP-06).
-The *Interne* agent reads it to explain the figures of the balance sheet.
+The *Interne* agent reads it to explain the figures of the balance sheet, only when this balance sheet is the file
+`data/bilan.pdf` (DAT-13): never beside the accounts of another company.
 
 ## The company
 

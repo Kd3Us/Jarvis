@@ -4,9 +4,12 @@
 
 import type { ReportKind } from '../report/model.ts'
 import type { TabId } from '../report/tabs.ts'
+import type { ChartId, PartKey, RowKey } from '../report/dashboard.ts'
 import type { FindingType } from '../types.ts'
+import type { AmountId, Lever } from '../simulation.ts'
 import { EN_GLOSSARY, FR_GLOSSARY } from './glossary.ts'
 import { EN_INDICATORS, FR_INDICATORS } from './indicators.ts'
+import type { IndicatorId } from './indicators.ts'
 
 export type Lang = 'fr' | 'en'
 
@@ -140,6 +143,68 @@ const fr = {
       action: 'Ce qu’il faut faire',
     } as Record<FindingType, string>,
   },
+  // QUA-05: what happens to the data, told before the upload (docs/PRIVACY.md)
+  privacy: {
+    title: 'Vos données',
+    kept: (hours: string) => `Votre PDF n’est jamais enregistré sur le disque. Echo garde le PDF, son texte et l’analyse en mémoire `
+      + `${hours} au plus, puis les efface.`,
+    hours: (n: number) => `${n.toLocaleString('fr-FR')} ${n >= 2 ? 'heures' : 'heure'}`,
+    sent: (service: string) => `Pour l’analyser, Echo envoie ce texte à ${service} et, selon le modèle, à l’entreprise qui le `
+      + 'fait tourner. Leurs règles s’appliquent alors.',
+    anyService: 'un service d’IA extérieur',
+    policy: (service: string) => `Règles de ${service} (en anglais)`,
+    more: 'Ce qui est gardé, ce qui est envoyé',
+    points: (hours: string, service: string, voice: string) => [
+      `Gardés dans la mémoire de cet ordinateur : le PDF et son texte, l’analyse et la discussion. Effacés au bout de ${hours}, `
+        + 'à la prochaine analyse ou à l’arrêt d’Echo.',
+      `Envoyés à ${service} : le texte et le nom du PDF, les chiffres calculés et vos questions.`,
+      `Envoyée aussi à ${service}, si vous en joignez une à une question : la photo, réduite et sans son lieu ni sa date.`,
+      `Envoyés à ${voice} si vous utilisez la voix : votre enregistrement, et les réponses à lire.`,
+      'Envoyés à deux services publics (recherche-entreprises.api.gouv.fr, data.economie.gouv.fr) : le numéro SIREN, saisi '
+        + 'ou lu dans le PDF, et le code d’activité, pour comparer au secteur.',
+      'Les fichiers que vous téléchargez sont à vous : Echo n’en garde pas de copie.',
+    ],
+    advice: 'Echo est un projet étudiant : utilisez un bilan fictif.',
+    expiredTitle: 'Analyse effacée',
+    expired: (hours: string) => `Echo garde vos données ${hours} au plus. Déposez de nouveau le PDF, ou chargez une analyse `
+      + 'que vous avez enregistrée.',
+  },
+  // UX-06: the warning one hour before the deletion, and the file that keeps the analysis
+  expiry: {
+    label: 'Avant l’effacement',
+    title: (hour: string, left: string) => `Cette analyse sera effacée à ${hour}, dans ${left}`,
+    left: (minutes: number) => minutes < 1 ? 'moins d’une minute' : `${minutes} ${minutes >= 2 ? 'minutes' : 'minute'}`,
+    deleted: 'Echo effacera sa copie du PDF, son texte, l’analyse et la discussion.',
+    deletedSaved: 'Echo effacera l’analyse et la discussion.',
+    kept: 'Vos fichiers restent sur votre ordinateur : votre PDF et ce que vous avez téléchargé.',
+    partial: 'L’analyse n’est pas complète : Echo ne peut pas l’enregistrer.',
+    partialReport: 'Son rapport se télécharge une fois approuvé.',
+    understood: 'J’ai compris',
+    announce: (hour: string) => `Cette analyse sera effacée à ${hour}.`,
+  },
+  project: {
+    title: 'Enregistrer l’analyse',
+    intro: 'Echo prépare un fichier. Vous pourrez le rouvrir plus tard avec « Charger une analyse ».',
+    inside: 'Dans le fichier',
+    insidePoints: [
+      'Les montants de votre bilan, quand Echo les a.',
+      'L’analyse : les constats, leurs sources et les actions proposées.',
+      'Votre discussion avec Echo : les 10 dernières questions et leurs réponses.',
+    ],
+    outside: 'Pas dans le fichier',
+    outsidePoints: [
+      'Le PDF et son texte : gardez votre PDF, il faudra le redonner pour une nouvelle analyse.',
+      'Votre décision sur le rapport : il faudra l’approuver de nouveau.',
+      'Vos questions sur une image.',
+    ],
+    answering: 'Echo répond encore à votre question : cette réponse ne sera pas dans le fichier.',
+    unprotected: 'Ce fichier n’a pas de mot de passe : il contient le nom, le SIREN et les chiffres de votre entreprise. Rangez-le '
+      + 'en lieu sûr.',
+    download: 'Télécharger le fichier',
+    preparing: 'Préparation…',
+    done: (name: string) => `Le fichier est prêt : cherchez ${name} dans vos téléchargements.`,
+    close: 'Fermer',
+  },
   // BEN-01: optional company input of the upload screen
   company: {
     legend: 'Entreprise (facultatif)',
@@ -153,10 +218,24 @@ const fr = {
     legalForm: 'Forme juridique',
     headcount: 'Effectif',
     region: 'Région',
-    notTransmitted: 'nomenclature non garantie en NAF rév. 2, non transmis à l’analyse',
+    notTransmitted: 'code absent des deux nomenclatures, non transmis à l’analyse',
+    // BEN-06
+    converted: (code: string, naf: string) => `${code} est un code de la nouvelle nomenclature (NAF 2025). Echo compare votre `
+      + `entreprise à la classe ${naf} de l’ancienne, d’après la table de l’Insee.`,
+    several: (code: string, count: number) => `${code} est un code de la nouvelle nomenclature (NAF 2025). Dans l’ancienne, celle `
+      + `des chiffres des secteurs, il correspond à ${count} activités d’après la table de l’Insee. Choisissez la plus proche de la vôtre.`,
+    yourActivity: 'Votre activité',
+    noChoice: 'Sans choix, l’agent choisit parmi elles d’après l’activité écrite dans votre bilan.',
+    noEquivalent: (code: string) => `${code} est un code de la nouvelle nomenclature (NAF 2025). L’Insee ne lui donne pas d’équivalent `
+      + 'dans l’ancienne, celle des chiffres des secteurs. Saisissez un code de l’ancienne ; sinon, Echo en propose un d’après votre bilan.',
     ceased: 'Entreprise cessée selon Sirene',
     source: (date: string) => `Répertoire Sirene, consulté le ${date}`,
     unknown: 'non renseigné',
+    // BEN-02
+    close: (count: number) => count > 1 ? `${count} activités proches` : '1 activité proche',
+    compared: (naf: string) => `L’analyse compare votre entreprise à toute la classe ${naf}. Pour une autre comparaison, saisissez `
+      + 'le code d’une activité d’une autre classe.',
+    noClose: 'Echo n’a pas trouvé d’activité proche.',
   },
   drop: {
     oneFile: 'Déposez un seul fichier PDF à la fois.',
@@ -177,7 +256,7 @@ const fr = {
     kicker: 'Analyse en cours',
     title: 'Echo analyse votre bilan.',
     titleAccent: 'Encore un instant.',
-    lead: 'Cela prend en général entre 2 et 3 minutes. Vous pouvez rester sur cette page.',
+    lead: 'Cela prend en général moins de deux minutes. Vous pouvez rester sur cette page.',
     elapsed: 'Temps écoulé',
     document: 'Document :',
     step: 'ÉTAPE 02',
@@ -244,6 +323,24 @@ const fr = {
     actions: 'actions',
     none: 'Aucun constat.',
   },
+  // UX-04: the page of the PDF a figure comes from
+  viewer: {
+    open: 'Voir dans le PDF :',
+    title: (document: string, page: number) => `${document}, page ${page}`,
+    loading: 'Ouverture de la page…',
+    highlighted: {
+      value: (label: string) => `La ligne « ${label} » est surlignée, avec le montant utilisé.`,
+      line: (label: string) => `La ligne « ${label} » est surlignée.`,
+      none: (label: string) => `Cherchez la ligne « ${label} » dans cette page : Echo n’a pas pu la surligner.`,
+    },
+    copy: 'Le surlignage est fait dans une copie : votre fichier ne change pas.',
+    newTab: 'Nouvel onglet',
+    close: 'Fermer',
+    noViewer: 'Ce navigateur n’affiche pas les PDF dans la page.',
+    openPdf: 'Ouvrir le PDF',
+    unavailable: (page: number, label: string) =>
+      `Echo n’a plus ce PDF en mémoire. Ouvrez votre fichier à la page ${page} et cherchez la ligne « ${label} ».`,
+  },
   // UX-03: the detail panel of a finding, in the <details> of its card
   detail: {
     // Label of the panel when the finding has a figure (else report.details, « Voir le détail »)
@@ -282,6 +379,44 @@ const fr = {
     terms: FR_GLOSSARY,
     separator: ' : ',
   },
+  // UX-09: « Et si… ? », the simulation panel (components/Simulation.tsx)
+  simulation: {
+    open: 'Et si… ? Simuler un changement',
+    subtitle: 'Un prix, une quantité ou un coût qui change : ce que deviendrait la marge.',
+    loading: 'Lecture des montants du bilan…',
+    intro: 'Déplacez un curseur. Echo refait le calcul avec les montants de votre bilan, sans intelligence artificielle. '
+      + 'Votre bilan et votre rapport ne changent pas.',
+    levers: {
+      selling_price_pct: { name: 'Prix de vente', help: 'Pour les mêmes quantités vendues.' },
+      volume_pct: { name: 'Quantités vendues', help: 'Les ventes et le coût des marchandises bougent ensemble.' },
+      purchase_cost_pct: { name: 'Coût d’achat des marchandises', help: 'Ce que vos fournisseurs vous demandent, pour les mêmes quantités.' },
+      other_costs_pct: { name: 'Frais extérieurs et salaires', help: 'Loyers, transports, honoraires, salaires et charges sociales.' },
+    } as Record<Lever, { name: string; help: string }>,
+    leverMissing: 'Les frais extérieurs et les salaires ne peuvent pas être simulés : des lignes du bilan manquent ou ne sont pas '
+      + 'cohérentes.',
+    onlyGross: 'Seule la première marge peut être simulée : le résultat de l’activité courante manque dans le bilan, ou n’est '
+      + 'pas cohérent.',
+    reset: 'Revenir à mon bilan',
+    margins: 'Les deux marges, dans votre bilan et dans la simulation',
+    real: 'Votre bilan',
+    simulated: 'Simulation',
+    points: (text: string, size: number) => `${text} ${size >= 2 ? 'points' : 'point'}`,
+    noChange: 'Aucun changement pour l’instant : la simulation est égale à votre bilan.',
+    table: 'Le détail, sur la dernière année comptable',
+    line: 'Montant',
+    amounts: {
+      revenue: 'Ventes',
+      cost_of_goods_sold: 'Coût des marchandises',
+      gross_profit: 'Reste après le coût des marchandises',
+      other_costs: 'Frais extérieurs et salaires',
+      operating_income: 'Résultat de l’activité courante',
+    } as Record<AmountId, string>,
+    assumptions: [
+      'C’est un calcul sur votre dernière année comptable, pas une prévision : vos clients peuvent réagir à un prix.',
+      'Les frais extérieurs et les salaires ne suivent pas les quantités vendues. Les autres lignes du bilan ne bougent pas.',
+      'L’impôt n’est pas refait : le bénéfice final n’est donc pas simulé.',
+    ],
+  },
   answer: {
     empty: 'Pas de synthèse.',
   },
@@ -292,6 +427,7 @@ const fr = {
       bad: 'Ce qui va mal',
       good: 'Ce qui va bien',
       action: 'Quoi faire',
+      dashboard: 'Tableau de bord',
       report: 'Rapport final',
     } as Record<TabId, string>,
     empty: {
@@ -319,6 +455,54 @@ const fr = {
       none: (reason: string) => `Aucune source : ${reason}`,
     },
   },
+  // UX-02: the dashboard. Its figures are those of the findings: none is estimated here
+  dashboard: {
+    cards: 'Chiffres clés',
+    from: 'D’où vient ce chiffre ?',
+    hidden: (count: number) =>
+      count === 1 ? '1 autre chiffre est dans les onglets précédents.' : `${count} autres chiffres sont dans les onglets précédents.`,
+    chartsTitle: 'En graphiques',
+    charts: {
+      revenue: {
+        title: 'Les ventes, sur deux ans',
+        note: (text, value) => (value > 0 ? `En hausse de ${text} sur un an.` : value < 0 ? `En baisse de ${text} sur un an.` : 'Stables sur un an.'),
+      },
+      margins: {
+        title: 'Ce qui reste des ventes, étape par étape',
+        note: () => 'En part des ventes : 20 % veut dire 20 gardés pour 100 vendus.',
+      },
+      shortTerm: {
+        title: 'À court terme : ce que l’entreprise possède, ce qu’elle doit',
+        note: (text) => `Elle possède ${text} pour 1 qu’elle doit.`,
+      },
+      days: {
+        title: 'Clients, stock et fournisseurs, en jours',
+        note: () => 'Des soldes en fin d’année comptable, pas les délais réels de paiement.',
+      },
+    } as Record<ChartId, { title: string; note: (text: string, value: number) => string }>,
+    rows: {
+      previousYear: 'Année précédente',
+      currentYear: 'Cette année',
+      grossMargin: 'Une fois déduit le coût des marchandises',
+      operatingMargin: 'Une fois déduits tous les frais de l’activité courante',
+      netMargin: 'Au final (bénéfice, ou perte si négatif)',
+      owned: 'Possédé : stocks, factures des clients, banque…',
+      owed: 'Dû à court terme',
+      customers: 'Dû par les clients, en jours de ventes',
+      stocks: 'En stock, en jours d’achats',
+      suppliers: 'Dû aux fournisseurs, en jours d’achats',
+    } as Record<RowKey, string>,
+    parts: {
+      overdraft: 'Banque (découvert)',
+      suppliers: 'Fournisseurs',
+      taxes: 'Impôts et cotisations',
+      other: 'Autres dettes',
+    } as Partial<Record<PartKey, string>>,
+    source: (lines: string) => `Source : ${lines}`,
+    asPrinted: 'Montants tels qu’ils sont écrits dans le bilan (en euros, en milliers d’euros…).',
+    missing: 'Seuls les chiffres donnés par l’analyse sont dessinés : un graphique ou une barre peut manquer.',
+    empty: 'Pas de tableau de bord : aucun chiffre de cette année n’a été calculé par le code. Ceux que citent les constats ne sont pas repris ici.',
+  },
   validation: {
     toolLabel: { exporter_rapport: 'Rapport' } as Record<string, string>,
     // The step that asked, kept for traceability
@@ -343,26 +527,73 @@ const fr = {
     rejectedTitle: (label: string) => `${label} refusé : aucun rapport n’est créé`,
     heading: 'Votre validation',
   },
+  // UX-11: the report to print, or to save as a PDF, for the bank
+  bank: {
+    print: 'Imprimer ou enregistrer en PDF',
+    printHelp: 'Un rapport simple, à montrer à votre banque. Pour un fichier PDF, choisissez « Enregistrer au format PDF » '
+      + 'dans la fenêtre d’impression. Echo n’envoie ce rapport à personne.',
+    why: {
+      waiting: 'Pour votre banque. Approuvez d’abord le rapport, dans la barre « Votre accord est requis ».',
+      rejected: 'Vous avez refusé le rapport : il ne peut pas être imprimé d’ici.',
+      none: 'Cette analyse n’a pas demandé votre accord pour un rapport : il ne peut pas être imprimé d’ici.',
+    },
+    status: {
+      approved: 'Approuvé par l’utilisateur',
+      waiting: 'Non approuvé',
+      rejected: 'Refusé par l’utilisateur',
+      none: 'Sans approbation',
+    },
+    empty: 'Ce document est vide : le rapport n’est imprimé qu’une fois approuvé.',
+    fictitious: 'Contient des données fictives (démonstration)',
+    title: 'Rapport d’analyse du bilan',
+    document: (names: string) => `Document analysé : ${names}`,
+    printedOn: (date: string) => `Imprimé avec Echo le ${date}`,
+    figures: 'Chiffres clés',
+    columns: { name: 'Indicateur', value: 'Dernier exercice', source: 'Page du bilan' },
+    sector: 'Comparaison avec le secteur',
+    leftOut: 'Les constats tirés des données internes ne sont pas repris dans ce document.',
+    methodFigures: 'Les chiffres clés sont calculés par un programme, sur les lignes du bilan repérées par une intelligence '
+      + 'artificielle : vérifiez-les à la page indiquée.',
+    method: 'Les phrases, et les chiffres qu’elles citent, sont écrits par une intelligence artificielle : un '
+      + 'expert-comptable doit les relire avant toute décision.',
+    fileName: 'Rapport Echo',
+  },
   toolbar: {
     label: 'Dossier',
     home: 'Nouveau bilan',
     load: 'Charger une analyse',
     loadTitle: 'Rouvrir une analyse enregistrée (fichier .json)',
     save: 'Enregistrer l’analyse',
-    saveTitle: 'Enregistrer cette analyse (fichier JSON)',
+    saveTitle: 'Garder cette analyse dans un fichier, pour la rouvrir plus tard',
+  },
+  // Question about an image, in the chat panel (REV-02)
+  image: {
+    attach: 'Joindre une image',
+    attachHint: 'Joindre une image, ou la coller avec Ctrl+V',
+    subtitle: 'Répond à partir de l’image jointe',
+    preparing: 'Préparation de l’image…',
+    attached: (name: string) => `Image jointe : ${name}`,
+    scope: 'Vos questions portent sur cette image, et non sur l’analyse.',
+    note: 'Elle est envoyée à un service d’IA extérieur.',
+    remove: 'Retirer',
+    placeholder: 'Posez une question sur l’image…',
+    problems: {
+      too_heavy: 'Cette image dépasse 30 Mo : choisissez-en une plus légère.',
+      unreadable: 'Votre navigateur ne peut pas ouvrir cette image. Enregistrez-la en JPEG ou en PNG, puis joignez-la de nouveau.',
+    },
+    refused: 'Le modèle n’a pas pu lire cette image. Essayez avec une autre photo, plus nette ou moins grande.',
   },
   chat: {
     toolLabel: {
       lire_document: 'relecture du PDF',
       calculer: 'calculer',
       rechercher_rag: 'recherche interne (données fictives)',
+      image: 'lecture d’une image',
     } as Record<string, string>,
-    suggestions: [
-      'Quel est le point le plus préoccupant, et d’où vient son chiffre ?',
-      'Que dois-je faire en premier pour redresser ma trésorerie ?',
-      'Comment me situe-je par rapport aux entreprises de mon secteur ?',
-    ],
     thinking: 'Echo réfléchit…',
+    working: 'En cours : ',
+    reconnecting: 'Connexion coupée : Echo termine sa réponse…',
+    cut: 'La connexion a été coupée avant la fin de la réponse. Rien n’a été gardé : renvoyez la question.',
     ready: 'Réponse prête',
     notHandled: 'Question non traitée',
     liveAnswer: 'Réponse d’Echo prête : ouvrez « Interroger Echo » pour la lire.',
@@ -378,6 +609,9 @@ const fr = {
       + 'ni valider, ni exporter : la validation reste un clic, dans la barre du bas.',
     noPdfText: 'Texte du PDF non disponible pour une analyse rechargée : Echo répond à partir du compte rendu '
       + 'seulement.',
+    restored: 'Les messages en gris viennent du fichier que vous avez chargé. Echo ne s’en souvient pas : redites-lui ce qui compte '
+      + 'pour votre question.',
+    fromFile: '(fichier chargé)',
     suggested: 'Questions suggérées',
     you: 'Vous',
     toolsUsed: 'Outils utilisés : ',
@@ -390,17 +624,100 @@ const fr = {
     help: 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne.',
     characters: ' caractères',
   },
+  // Live conversation (VOI-06)
+  conversation: {
+    label: 'Conversation vocale',
+    start: 'Parler avec Echo',
+    end: 'Terminer la conversation',
+    interrupt: 'Interrompre',
+    startNote: 'Posez vos questions à voix haute, Echo répond en parlant. Le micro reste ouvert jusqu’à ce que vous terminiez, et '
+      + 'un service externe écrit ce qu’il entend.',
+    onNote: 'Après un silence, votre phrase part seule, sans relecture. Un service de dictée externe l’écrit ; Echo ne garde pas '
+      + 'votre voix.',
+    saying: 'Vous dites',
+    phase: {
+      asking: 'Si le navigateur le demande, autorisez le micro.',
+      listening: 'Echo vous écoute : parlez.',
+      hearing: 'Echo vous entend…',
+      writing: 'Echo écrit ce que vous avez dit…',
+      thinking: 'Echo réfléchit…',
+      speaking: 'Echo parle. Parlez pour l’interrompre.',
+      speakingAlone: 'Echo parle. Il vous écoutera ensuite.',
+    },
+    seconds: (value: string) => `${value} s`,
+    durations: (total: string, steps: string) => `De la fin de la question au premier son : ${total} (${steps}).`,
+    steps: { wait: 'avant l’envoi', answer: 'début de la réponse', voice: 'voix' },
+    dictation: (time: string) => `Dictée : ${time}.`,
+    notes: {
+      notUnderstood: 'Echo n’a pas compris. Répétez, plus près du micro.',
+      tooLong: 'Une question dure 30 secondes au plus : Echo répond à ce qu’il a entendu.',
+      deaf: 'Du bruit, ou sa propre voix, a interrompu Echo deux fois : il n’écoute plus pendant qu’il parle. Mettez un '
+        + 'casque et relancez la conversation pour pouvoir lui couper la parole.',
+      idle: 'Deux minutes sans parole : la conversation est terminée et le micro est coupé.',
+    },
+    unsupported: 'La conversation vocale n’est pas possible dans ce navigateur. Écrivez votre question.',
+    blocked: 'Le navigateur a bloqué le son. Cliquez dans la page, puis reposez votre question.',
+    stub: 'Mode de démonstration : la dictée ou la voix est factice.',
+  },
+  // Dictation in the chat panel (VOI-02)
+  dictation: {
+    start: 'Dicter la question',
+    stop: 'Arrêter et écrire le texte',
+    cancel: 'Annuler',
+    asking: 'Si le navigateur le demande, autorisez le micro.',
+    recording: 'Enregistrement en cours : parlez.',
+    time: (seconds: number, max: number) => `${seconds} s sur ${max}.`,
+    recordingNote: 'À l’arrêt, votre voix est envoyée à un service de dictée externe. Echo ne la garde pas.',
+    transcribing: 'Echo écrit ce que vous avez dit…',
+    added: 'Texte ajouté. Relisez-le avant de l’envoyer, surtout les chiffres et les noms.',
+    stub: 'Mode de démonstration : ce texte est factice, la vraie dictée n’est pas branchée.',
+    problems: {
+      denied: 'Le micro est bloqué. Autorisez-le avec l’icône à gauche de l’adresse de la page, puis réessayez. Vous '
+        + 'pouvez aussi écrire votre question.',
+      noMicrophone: 'Aucun micro trouvé. Branchez-en un, puis réessayez. Vous pouvez aussi écrire votre question.',
+      busyMicrophone: 'Le micro est déjà utilisé, ou ne répond pas. Fermez l’autre application, puis réessayez.',
+      unsupported: 'La dictée n’est pas possible dans ce navigateur. Écrivez votre question.',
+      silent: 'Echo n’a rien entendu. Rapprochez-vous du micro, puis réessayez.',
+      tooLong: 'Enregistrement trop long : une minute au plus.',
+      notAvailable: 'La dictée n’est pas disponible sur cette installation. Écrivez votre question.',
+      rateLimited: 'Le service de dictée est très demandé. Réessayez dans un instant.',
+      timeout: 'Le service de dictée met trop de temps à répondre. Réessayez.',
+      apiDown: 'Echo ne répond plus. Vérifiez qu’il est bien lancé, puis réessayez.',
+      failed: 'La dictée n’a pas fonctionné. Réessayez, ou écrivez votre question.',
+    },
+  },
   errors: {
     analysis: frAnalysisErrors,
     stopped: 'Analyse arrêtée',
     setup: `Le service d’analyse n’est pas configuré. Contactez ${FR_ADMIN}.`,
     fixtureInvalid: 'La fixture v2 de développement n’a pas pu être chargée (jarvis_tests/fixtures).',
     unknownFormat: 'Le résultat envoyé par l’API a un format inconnu : il ne peut pas être affiché.',
+    notSaved: 'Echo ne peut pas lire ce fichier. Choisissez celui que vous avez téléchargé avec « Enregistrer l’analyse » (.json).',
     apiDown: 'L\'API Echo ne répond pas. Lancez-la avec « python backend/api.py », puis rechargez la page.',
     chatRateTitle: 'Service très sollicité',
     chatRateMessage: 'Le service d’analyse reçoit trop de demandes. Réessayez dans une minute.',
     chatTitle: 'Question non traitée',
     chatProvider: `Le service d’analyse n’a pas pu répondre. Réessayez ; si le problème persiste, contactez ${FR_ADMIN}.`,
+  },
+  // The answers read aloud (VOI-05)
+  readAloud: {
+    toggle: 'Réponses vocales',
+    toggleNote: 'Si activé, chaque nouvelle réponse est lue à voix haute.',
+    listen: 'Écouter la réponse',
+    listenShort: 'Écouter',
+    stop: 'Arrêter la lecture',
+    stopShort: 'Arrêter',
+    preparing: 'Préparation de la voix…',
+    speaking: 'Echo lit la réponse.',
+    stub: 'Mode de démonstration : ce son est factice, la vraie voix n’est pas branchée.',
+    problems: {
+      notAvailable: 'La voix n’est pas disponible sur cette installation. La réponse reste écrite ci-dessus.',
+      rateLimited: 'Le service vocal est très demandé. Réessayez dans un instant.',
+      timeout: 'Le service vocal met trop de temps à répondre. Réessayez.',
+      apiDown: 'Echo ne répond plus. Vérifiez qu’il est bien lancé, puis réessayez.',
+      blocked: 'Le navigateur a bloqué le son. Cliquez sur « Écouter », sous la réponse.',
+      failed: 'La lecture n’a pas fonctionné. Réessayez, ou lisez la réponse ci-dessus.',
+    },
   },
   format: {
     nouns: frNouns,
@@ -409,6 +726,40 @@ const fr = {
     noParameters: 'aucun paramètre',
     // French: 0 and 1 are singular
     isPlural: (count: number) => count > 1,
+  },
+  // UX-07: the questions suggested in the chat (report/questions.ts), in the words of the director
+  questions: {
+    salesUpMarginBad: (figure: string) => `Mes ventes augmentent de ${figure}, mais ma marge va mal : pourquoi ?`,
+    indicator: {
+      'growth.revenue_yoy_pct': (figure) => `Mes ventes évoluent de ${figure} sur un an : qu’est-ce que cela change ?`,
+      'profitability.gross_margin_pct': (figure) => `Il me reste ${figure} des ventes après le coût des marchandises : est-ce inquiétant ?`,
+      'profitability.operating_margin_pct': (figure) => `Mon activité courante rapporte ${figure} des ventes : est-ce suffisant ?`,
+      'profitability.net_margin_pct': (figure) => `Mon bénéfice final est de ${figure} des ventes : est-ce inquiétant ?`,
+      'liquidity.current_ratio': (figure) => `À court terme, je possède ${figure} pour 1 que je dois : est-ce risqué ?`,
+      'liquidity.quick_ratio': (figure) => `À court terme et sans mon stock, je possède ${figure} pour 1 que je dois : est-ce risqué ?`,
+      'liquidity.working_capital': (figure) => `Ma réserve de financement à long terme est de ${figure} : que veut dire ce chiffre ?`,
+      'solvency.financial_debt_to_equity': (figure) => `Je dois à la banque ${figure} pour 1 des propriétaires : l’entreprise est-elle trop endettée ?`,
+      'solvency.equity_ratio_pct': (figure) => `Les propriétaires financent ${figure} de l’entreprise : est-ce trop peu ?`,
+      'efficiency.receivables_days': (figure) => `Mes clients me doivent ${figure} de ventes : combien d’argent est bloqué, et que faire ?`,
+      'efficiency.payables_days': (figure) => `Je dois à mes fournisseurs ${figure} d’achats : est-ce un risque ?`,
+      'efficiency.inventory_days': (figure) => `J’ai ${figure} d’achats en stock : est-ce trop ?`,
+    } as Record<IndicatorId, (figure: string) => string>,
+    // The same indicators under zero: a loss « earns » nothing
+    loss: {
+      'profitability.gross_margin_pct': (figure) => `Mes ventes ne couvrent pas le coût des marchandises (${figure} des ventes) : pourquoi ?`,
+      'profitability.operating_margin_pct': (figure) => `Mon activité courante perd de l’argent (${figure} des ventes) : que faire ?`,
+      'profitability.net_margin_pct': (figure) => `Mon entreprise perd de l’argent au final (${figure} des ventes) : que faire ?`,
+      'solvency.equity_ratio_pct': (figure) => `L’argent des propriétaires est passé sous zéro (${figure}) : est-ce grave ?`,
+    } as Partial<Record<IndicatorId, (figure: string) => string>>,
+    sectorWorse: 'Pourquoi mon entreprise fait-elle moins bien que son secteur ?',
+    sectorBetter: 'Sur quoi mon entreprise fait-elle mieux que son secteur ?',
+    sectorMixed: 'Où mon entreprise fait-elle mieux, et moins bien, que son secteur ?',
+    firstAction: 'Par quelle action commencer, et pourquoi ?',
+    oneAction: 'Pourquoi l’action proposée est-elle utile ?',
+    strongPoint: 'Quel est mon principal point fort, et d’où vient son chiffre ?',
+    explain: (text: string) => `Explique-moi ce constat : « ${text} »`,
+    notChecked: 'Qu’est-ce que cette analyse n’a pas pu vérifier ?',
+    summary: 'Peux-tu résumer cette analyse en trois phrases ?',
   },
   trace: {
     title: 'Détails techniques',
@@ -494,6 +845,64 @@ const en: Dictionary = {
       action: 'What needs to be done',
     },
   },
+  privacy: {
+    title: 'Your data',
+    kept: (hours: string) => `Your PDF is never written to the disk. Echo keeps the PDF, its text and the analysis in memory for `
+      + `${hours} at most, then deletes them.`,
+    hours: (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'hour' : 'hours'}`,
+    sent: (service: string) => `To analyse it, Echo sends this text to ${service} and, depending on the model, to the company `
+      + 'that runs it. Their rules then apply.',
+    anyService: 'an outside AI service',
+    policy: (service: string) => `Rules of ${service}`,
+    more: 'What is kept, what is sent',
+    points: (hours: string, service: string, voice: string) => [
+      `Kept in the memory of this computer: the PDF and its text, the analysis and the conversation. Deleted after ${hours}, `
+        + 'at the next analysis, or when Echo stops.',
+      `Sent to ${service}: the text and the name of the PDF, the computed figures and your questions.`,
+      `Also sent to ${service}, if you attach one to a question: the photo, made smaller and without its place and date.`,
+      `Sent to ${voice} if you use the voice: your recording, and the answers to read aloud.`,
+      'Sent to two French public services (recherche-entreprises.api.gouv.fr, data.economie.gouv.fr): the SIREN number, '
+        + 'typed or read in the PDF, and the activity code, to compare with the sector.',
+      'The files you download are yours: Echo keeps no copy.',
+    ],
+    advice: 'Echo is a student project: use a fictitious balance sheet.',
+    expiredTitle: 'Analysis deleted',
+    expired: (hours: string) => `Echo keeps your data for ${hours} at most. Upload the PDF again, or load an analysis you saved.`,
+  },
+  expiry: {
+    label: 'Before the deletion',
+    title: (hour, left) => `This analysis will be deleted at ${hour}, in ${left}`,
+    left: (minutes) => minutes < 1 ? 'less than a minute' : `${minutes} ${minutes >= 2 ? 'minutes' : 'minute'}`,
+    deleted: 'Echo will delete its copy of the PDF, its text, the analysis and the conversation.',
+    deletedSaved: 'Echo will delete the analysis and the conversation.',
+    kept: 'Your files stay on your computer: your PDF and what you have downloaded.',
+    partial: 'The analysis is not complete: Echo cannot save it.',
+    partialReport: 'Its report can be downloaded once approved.',
+    understood: 'I understand',
+    announce: (hour) => `This analysis will be deleted at ${hour}.`,
+  },
+  project: {
+    title: 'Save the analysis',
+    intro: 'Echo prepares a file. You can open it again later with “Load an analysis”.',
+    inside: 'In the file',
+    insidePoints: [
+      'The amounts of your balance sheet, when Echo has them.',
+      'The analysis: the findings, their sources and the proposed actions.',
+      'Your conversation with Echo: the last 10 questions and their answers.',
+    ],
+    outside: 'Not in the file',
+    outsidePoints: [
+      'The PDF and its text: keep your PDF, you will have to give it again for a new analysis.',
+      'Your decision on the report: you will have to approve it again.',
+      'Your questions about an image.',
+    ],
+    answering: 'Echo is still answering your question: this answer will not be in the file.',
+    unprotected: 'This file has no password: it holds the name, the SIREN and the figures of your company. Keep it in a safe place.',
+    download: 'Download the file',
+    preparing: 'Preparing…',
+    done: (name: string) => `The file is ready: look for ${name} in your downloads.`,
+    close: 'Close',
+  },
   company: {
     legend: 'Company (optional)',
     hint: 'The NAF code is used for the sector comparison. If left empty, Echo proposes one from the activity in the balance sheet.',
@@ -506,10 +915,22 @@ const en: Dictionary = {
     legalForm: 'Legal form',
     headcount: 'Headcount',
     region: 'Region',
-    notTransmitted: 'nomenclature not guaranteed as NAF rev. 2, not passed to the analysis',
+    notTransmitted: 'code in neither classification, not passed to the analysis',
+    converted: (code: string, naf: string) => `${code} is a code of the new classification (NAF 2025). Echo compares your company `
+      + `with the class ${naf} of the old one, according to the table of the Insee.`,
+    several: (code: string, count: number) => `${code} is a code of the new classification (NAF 2025). In the old one, used by the `
+      + `figures of the sectors, it corresponds to ${count} activities according to the table of the Insee. Choose the closest to yours.`,
+    yourActivity: 'Your activity',
+    noChoice: 'If you choose none, the agent chooses among them from the activity written in your balance sheet.',
+    noEquivalent: (code: string) => `${code} is a code of the new classification (NAF 2025). The Insee gives it no equivalent in the `
+      + 'old one, used by the figures of the sectors. Type a code of the old one; otherwise Echo proposes one from your balance sheet.',
     ceased: 'Company ceased according to Sirene',
     source: (date: string) => `Sirene register, consulted on ${date}`,
     unknown: 'not given',
+    close: (count: number) => count > 1 ? `${count} close activities` : '1 close activity',
+    compared: (naf: string) => `The analysis compares your company with the whole class ${naf}. For another comparison, type `
+      + 'the code of an activity of another class.',
+    noClose: 'Echo found no close activity.',
   },
   drop: {
     oneFile: 'Drop only one PDF file at a time.',
@@ -530,7 +951,7 @@ const en: Dictionary = {
     kicker: 'Analysis in progress',
     title: 'Echo is analysing your balance sheet.',
     titleAccent: 'Just a moment.',
-    lead: 'It usually takes 2 to 3 minutes. You can stay on this page.',
+    lead: 'It usually takes less than two minutes. You can stay on this page.',
     elapsed: 'Elapsed time',
     document: 'Document:',
     step: 'STEP 02',
@@ -595,6 +1016,23 @@ const en: Dictionary = {
     actions: 'actions',
     none: 'No findings.',
   },
+  viewer: {
+    open: 'Show in the PDF:',
+    title: (document: string, page: number) => `${document}, page ${page}`,
+    loading: 'Opening the page…',
+    highlighted: {
+      value: (label: string) => `The line “${label}” is highlighted, with the amount used.`,
+      line: (label: string) => `The line “${label}” is highlighted.`,
+      none: (label: string) => `Look for the line “${label}” on this page: Echo could not highlight it.`,
+    },
+    copy: 'The highlight is made in a copy: your file does not change.',
+    newTab: 'New tab',
+    close: 'Close',
+    noViewer: 'This browser does not show PDF files in the page.',
+    openPdf: 'Open the PDF',
+    unavailable: (page: number, label: string) =>
+      `Echo no longer has this PDF in memory. Open your file at page ${page} and look for the line “${label}”.`,
+  },
   detail: {
     check: 'Check this figure',
     origin: {
@@ -628,6 +1066,42 @@ const en: Dictionary = {
     terms: EN_GLOSSARY,
     separator: ': ',
   },
+  simulation: {
+    open: 'What if…? Simulate a change',
+    subtitle: 'A price, a quantity or a cost that changes: what the margin would become.',
+    loading: 'Reading the amounts of the balance sheet…',
+    intro: 'Move a slider. Echo computes again with the amounts of your balance sheet, without artificial intelligence. '
+      + 'Your balance sheet and your report do not change.',
+    levers: {
+      selling_price_pct: { name: 'Selling price', help: 'For the same quantities sold.' },
+      volume_pct: { name: 'Quantities sold', help: 'The sales and the cost of goods move together.' },
+      purchase_cost_pct: { name: 'Purchase cost of goods', help: 'What your suppliers ask, for the same quantities.' },
+      other_costs_pct: { name: 'Outside costs and wages', help: 'Rent, transport, fees, wages and social contributions.' },
+    },
+    leverMissing: 'Outside costs and wages cannot be simulated: some lines of the balance sheet are missing or not consistent.',
+    onlyGross: 'Only the first margin can be simulated: the result of the current activity is missing in the balance sheet, or not '
+      + 'consistent.',
+    reset: 'Back to my balance sheet',
+    margins: 'The two margins, in your balance sheet and in the simulation',
+    real: 'Your balance sheet',
+    simulated: 'Simulation',
+    points: (text, size) => `${text} ${size === 1 ? 'point' : 'points'}`,
+    noChange: 'No change yet: the simulation is equal to your balance sheet.',
+    table: 'The details, on the latest financial year',
+    line: 'Amount',
+    amounts: {
+      revenue: 'Sales',
+      cost_of_goods_sold: 'Cost of goods',
+      gross_profit: 'Left after the cost of goods',
+      other_costs: 'Outside costs and wages',
+      operating_income: 'Result of day-to-day business',
+    },
+    assumptions: [
+      'It is a computation on your latest financial year, not a forecast: your customers may react to a price.',
+      'Outside costs and wages do not follow the quantities sold. The other lines of the balance sheet do not move.',
+      'The tax is not computed again, so the final profit is not simulated.',
+    ],
+  },
   answer: {
     empty: 'No summary.',
   },
@@ -637,6 +1111,7 @@ const en: Dictionary = {
       bad: 'What goes wrong',
       good: 'What goes well',
       action: 'What to do',
+      dashboard: 'Dashboard',
       report: 'Final report',
     } as Record<TabId, string>,
     empty: {
@@ -661,6 +1136,52 @@ const en: Dictionary = {
       none: (reason: string) => `No source: ${reason}`,
     },
   },
+  dashboard: {
+    cards: 'Key figures',
+    from: 'Where does this figure come from?',
+    hidden: (count: number) => (count === 1 ? '1 other figure is in the previous tabs.' : `${count} other figures are in the previous tabs.`),
+    chartsTitle: 'In charts',
+    charts: {
+      revenue: {
+        title: 'Sales, over two years',
+        note: (text, value) => (value > 0 ? `Up ${text} in one year.` : value < 0 ? `Down ${text} in one year.` : 'Stable over one year.'),
+      },
+      margins: {
+        title: 'What is left of the sales, step by step',
+        note: () => 'As a share of sales: 20% means 20 kept for 100 sold.',
+      },
+      shortTerm: {
+        title: 'Short term: what the company owns, what it owes',
+        note: (text) => `It owns ${text} for every 1 it owes.`,
+      },
+      days: {
+        title: 'Customers, stock and suppliers, in days',
+        note: () => 'Balances at the end of the accounting year, not the real payment times.',
+      },
+    },
+    rows: {
+      previousYear: 'Previous year',
+      currentYear: 'This year',
+      grossMargin: 'Once the cost of goods is deducted',
+      operatingMargin: 'Once all the costs of day-to-day business are deducted',
+      netMargin: 'In the end (profit, or loss if negative)',
+      owned: 'Owned: inventory, customer invoices, bank…',
+      owed: 'Owed in the short term',
+      customers: 'Owed by customers, in days of sales',
+      stocks: 'In stock, in days of purchases',
+      suppliers: 'Owed to suppliers, in days of purchases',
+    },
+    parts: {
+      overdraft: 'Bank (overdraft)',
+      suppliers: 'Suppliers',
+      taxes: 'Taxes and social contributions',
+      other: 'Other debts',
+    },
+    source: (lines: string) => `Source: ${lines}`,
+    asPrinted: 'Amounts as written in the balance sheet (in euros, in thousands of euros…).',
+    missing: 'Only the figures given by the analysis are drawn: a chart or a bar may be missing.',
+    empty: 'No dashboard: no figure of this year was computed by the code. Those written in the findings are not repeated here.',
+  },
   validation: {
     toolLabel: { exporter_rapport: 'Report' },
     agentLabel: {
@@ -684,26 +1205,71 @@ const en: Dictionary = {
     rejectedTitle: (label: string) => `${label} rejected: no report is created`,
     heading: 'Your approval',
   },
+  bank: {
+    print: 'Print or save as PDF',
+    printHelp: 'A simple report to show to your bank. For a PDF file, choose “Save as PDF” in the print window. Echo sends '
+      + 'this report to nobody.',
+    why: {
+      waiting: 'For your bank. Approve the report first, in the bar “Your approval is required”.',
+      rejected: 'You rejected the report: it cannot be printed from here.',
+      none: 'This analysis did not ask for your approval of a report: it cannot be printed from here.',
+    },
+    status: {
+      approved: 'Approved by the user',
+      waiting: 'Not approved',
+      rejected: 'Rejected by the user',
+      none: 'Without approval',
+    },
+    empty: 'This document is empty: the report is printed only once it is approved.',
+    fictitious: 'Contains fictitious data (demo)',
+    title: 'Balance sheet analysis report',
+    document: (names: string) => `Document analysed: ${names}`,
+    printedOn: (date: string) => `Printed with Echo on ${date}`,
+    figures: 'Key figures',
+    columns: { name: 'Indicator', value: 'Latest financial year', source: 'Page of the balance sheet' },
+    sector: 'Comparison with the sector',
+    leftOut: 'The findings on the internal data are not in this document.',
+    methodFigures: 'The key figures are computed by a program, on the lines of the balance sheet found by an artificial '
+      + 'intelligence: check them on the page given.',
+    method: 'The sentences, and the figures they give, are written by an artificial intelligence: an accountant must '
+      + 'check them before any decision.',
+    fileName: 'Echo report',
+  },
   toolbar: {
     label: 'File',
     home: 'New balance sheet',
     load: 'Load an analysis',
     loadTitle: 'Reopen a saved analysis (.json file)',
     save: 'Save the analysis',
-    saveTitle: 'Save this analysis (JSON file)',
+    saveTitle: 'Keep this analysis in a file, to open it again later',
+  },
+  image: {
+    attach: 'Attach an image',
+    attachHint: 'Attach an image, or paste it with Ctrl+V',
+    subtitle: 'Answers from the attached image',
+    preparing: 'Preparing the image…',
+    attached: (name: string) => `Attached image: ${name}`,
+    scope: 'Your questions are about this image, not about the analysis.',
+    note: 'It is sent to an outside AI service.',
+    remove: 'Remove',
+    placeholder: 'Ask a question about the image…',
+    problems: {
+      too_heavy: 'This image is over 30 MB: choose a lighter one.',
+      unreadable: 'Your browser cannot open this image. Save it as a JPEG or a PNG, then attach it again.',
+    },
+    refused: 'The model could not read this image. Try another photo, sharper or smaller.',
   },
   chat: {
     toolLabel: {
       lire_document: 'PDF re-reading',
       calculer: 'calculate',
       rechercher_rag: 'internal search (fictitious data)',
+      image: 'reading of an image',
     },
-    suggestions: [
-      'What is the most worrying point, and where does its figure come from?',
-      'What should I do first to restore my cash position?',
-      'How do I compare with companies in my sector?',
-    ],
     thinking: 'Echo is thinking…',
+    working: 'In progress: ',
+    reconnecting: 'Connection lost: Echo is finishing its answer…',
+    cut: 'The connection was cut before the end of the answer. Nothing was kept: send the question again.',
     ready: 'Answer ready',
     notHandled: 'Question not processed',
     liveAnswer: 'Echo’s answer is ready: open “Ask Echo” to read it.',
@@ -718,6 +1284,9 @@ const en: Dictionary = {
     intro: 'Echo answers from this analysis and cites its sources. It can neither change a finding, '
       + 'nor approve, nor export: approval stays a click, in the bottom bar.',
     noPdfText: 'PDF text not available for a reloaded analysis: Echo answers from the report only.',
+    restored: 'The messages in grey come from the file you loaded. Echo does not remember them: tell it again what matters for your '
+      + 'question.',
+    fromFile: '(loaded file)',
     suggested: 'Suggested questions',
     you: 'You',
     toolsUsed: 'Tools used: ',
@@ -729,6 +1298,66 @@ const en: Dictionary = {
     send: 'Send',
     help: 'Enter to send, Shift + Enter for a new line.',
     characters: ' characters',
+  },
+  conversation: {
+    label: 'Voice conversation',
+    start: 'Talk with Echo, in French',
+    end: 'End the conversation',
+    interrupt: 'Interrupt',
+    startNote: 'Ask your questions aloud: Echo answers in French too. The microphone stays open until you end the conversation, and '
+      + 'an outside service writes what it hears.',
+    onNote: 'After a silence, your sentence is sent by itself, without being read again. An outside dictation service writes it; '
+      + 'Echo does not keep your voice.',
+    saying: 'You are saying',
+    phase: {
+      asking: 'If the browser asks, allow the microphone.',
+      listening: 'Echo is listening: speak French.',
+      hearing: 'Echo hears you…',
+      writing: 'Echo is writing what you said…',
+      thinking: 'Echo is thinking…',
+      speaking: 'Echo is speaking. Speak to interrupt it.',
+      speakingAlone: 'Echo is speaking. It will listen to you afterwards.',
+    },
+    seconds: (value) => `${value} s`,
+    durations: (total, steps) => `From the end of the question to the first sound: ${total} (${steps}).`,
+    steps: { wait: 'before it is sent', answer: 'start of the answer', voice: 'voice' },
+    dictation: (time) => `Dictation: ${time}.`,
+    notes: {
+      notUnderstood: 'Echo did not understand. Say it again, closer to the microphone.',
+      tooLong: 'A question lasts 30 seconds at most: Echo answers what it has heard.',
+      deaf: 'A noise, or its own voice, interrupted Echo twice: it no longer listens while it speaks. Put on a headset and start '
+        + 'the conversation again to be able to interrupt it.',
+      idle: 'Two minutes without a word: the conversation is over and the microphone is off.',
+    },
+    unsupported: 'The voice conversation is not possible in this browser. Type your question.',
+    blocked: 'The browser blocked the sound. Click on the page, then ask your question again.',
+    stub: 'Demonstration mode: the dictation or the voice is fictitious.',
+  },
+  dictation: {
+    start: 'Dictate the question, in French',
+    stop: 'Stop and write the text',
+    cancel: 'Cancel',
+    asking: 'If the browser asks, allow the microphone.',
+    recording: 'Recording: speak French.',
+    time: (seconds: number, max: number) => `${seconds} s of ${max}.`,
+    recordingNote: 'When you stop, your voice is sent to an outside dictation service. Echo does not keep it.',
+    transcribing: 'Echo is writing what you said…',
+    added: 'Text added. Read it before you send it, above all the figures and the names.',
+    stub: 'Demonstration mode: this text is fictitious, the real dictation is not plugged in.',
+    problems: {
+      denied: 'The microphone is blocked. Allow it with the icon on the left of the page address, then try again. You '
+        + 'can also type your question.',
+      noMicrophone: 'No microphone found. Plug one in, then try again. You can also type your question.',
+      busyMicrophone: 'The microphone is already in use, or does not answer. Close the other application, then try again.',
+      unsupported: 'Dictation is not possible in this browser. Type your question.',
+      silent: 'Echo heard nothing. Move closer to the microphone, then try again.',
+      tooLong: 'Recording too long: one minute at most.',
+      notAvailable: 'Dictation is not available on this installation. Type your question.',
+      rateLimited: 'The dictation service is under heavy load. Try again in a moment.',
+      timeout: 'The dictation service takes too long to answer. Try again.',
+      apiDown: 'Echo no longer answers. Check that it is running, then try again.',
+      failed: 'Dictation did not work. Try again, or type your question.',
+    },
   },
   errors: {
     analysis: {
@@ -778,11 +1407,31 @@ const en: Dictionary = {
     setup: `The analysis service is not configured. Contact ${EN_ADMIN}.`,
     fixtureInvalid: 'The v2 development fixture could not be loaded (jarvis_tests/fixtures).',
     unknownFormat: 'The result sent by the API has an unknown format: it cannot be shown.',
+    notSaved: 'Echo cannot read this file. Choose the one you downloaded with “Save the analysis” (.json).',
     apiDown: 'The Echo API is not responding. Start it with “python backend/api.py”, then reload the page.',
     chatRateTitle: 'Service under heavy load',
     chatRateMessage: 'The analysis service is receiving too many requests. Try again in a minute.',
     chatTitle: 'Question not processed',
     chatProvider: `The analysis service could not answer. Try again; if the problem persists, contact ${EN_ADMIN}.`,
+  },
+  readAloud: {
+    toggle: 'Voice answers',
+    toggleNote: 'When on, each new answer is read aloud, in French.',
+    listen: 'Listen to the answer',
+    listenShort: 'Listen',
+    stop: 'Stop the voice',
+    stopShort: 'Stop',
+    preparing: 'Preparing the voice…',
+    speaking: 'Echo is reading the answer.',
+    stub: 'Demonstration mode: this sound is fictitious, the real voice is not plugged in.',
+    problems: {
+      notAvailable: 'The voice is not available on this installation. The answer stays written above.',
+      rateLimited: 'The voice service is under heavy load. Try again in a moment.',
+      timeout: 'The voice service takes too long to answer. Try again.',
+      apiDown: 'Echo no longer answers. Check that it is running, then try again.',
+      blocked: 'The browser blocked the sound. Click “Listen”, below the answer.',
+      failed: 'The voice did not work. Try again, or read the answer above.',
+    },
   },
   format: {
     nouns: {
@@ -795,6 +1444,38 @@ const en: Dictionary = {
     noParameters: 'no parameters',
     // English: only 1 is singular
     isPlural: (count: number) => count !== 1,
+  },
+  questions: {
+    salesUpMarginBad: (figure) => `My sales are up ${figure}, but my margin is in trouble: why?`,
+    indicator: {
+      'growth.revenue_yoy_pct': (figure) => `My sales changed by ${figure} in one year: what does it change?`,
+      'profitability.gross_margin_pct': (figure) => `I keep ${figure} of sales after the cost of goods: is it worrying?`,
+      'profitability.operating_margin_pct': (figure) => `My day-to-day business earns ${figure} of sales: is it enough?`,
+      'profitability.net_margin_pct': (figure) => `My final profit is ${figure} of sales: is it worrying?`,
+      'liquidity.current_ratio': (figure) => `In the short term, I own ${figure} for every 1 I owe: is it risky?`,
+      'liquidity.quick_ratio': (figure) => `In the short term and without my inventory, I own ${figure} for every 1 I owe: is it risky?`,
+      'liquidity.working_capital': (figure) => `My long-term funding reserve is ${figure}: what does this figure mean?`,
+      'solvency.financial_debt_to_equity': (figure) => `I owe the bank ${figure} for every 1 of the owners: does the company have too much debt?`,
+      'solvency.equity_ratio_pct': (figure) => `The owners fund ${figure} of the company: is it too little?`,
+      'efficiency.receivables_days': (figure) => `My customers owe me ${figure} of sales: how much money is stuck, and what should I do?`,
+      'efficiency.payables_days': (figure) => `I owe my suppliers ${figure} of purchases: is it a risk?`,
+      'efficiency.inventory_days': (figure) => `I have ${figure} of purchases in stock: is it too much?`,
+    },
+    loss: {
+      'profitability.gross_margin_pct': (figure) => `My sales do not cover the cost of goods (${figure} of sales): why?`,
+      'profitability.operating_margin_pct': (figure) => `My day-to-day business is losing money (${figure} of sales): what should I do?`,
+      'profitability.net_margin_pct': (figure) => `My company is losing money in the end (${figure} of sales): what should I do?`,
+      'solvency.equity_ratio_pct': (figure) => `The owners’ money has gone below zero (${figure}): is it serious?`,
+    },
+    sectorWorse: 'Why does my company do worse than its sector?',
+    sectorBetter: 'Where does my company do better than its sector?',
+    sectorMixed: 'Where does my company do better, and worse, than its sector?',
+    firstAction: 'Which action should I start with, and why?',
+    oneAction: 'Why is the action suggested useful?',
+    strongPoint: 'What is my main strong point, and where does its figure come from?',
+    explain: (text) => `Explain this finding to me: “${text}”`,
+    notChecked: 'What could this analysis not check?',
+    summary: 'Can you sum up this analysis in three sentences?',
   },
   trace: {
     title: 'Technical details',

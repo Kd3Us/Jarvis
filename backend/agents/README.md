@@ -19,7 +19,9 @@ the results back until the model answers without calling a tool.
 | `language.py` | closed list of English words replaced in the model texts (D19) |
 | `calculator_tool.py` | `calculer` tool (wraps `tools/calculator.py`) |
 | `documents.py` | uploaded documents: limits, in-memory parts, `DOCUMENT_TOOLS` (section 12) |
+| `demo_data.py` | `is_demo`: the only file whose analysis may use the invented internal data (docs/decisions, D66) |
 | `chat.py` | read-only chat about a finished analysis (docs/DECISIONS.md, D14) |
+| `image_chat.py` | question about an image attached in the chat; its model never sees the analysis (docs/decisions, D62) |
 | `saved_analysis.py` | `save_analysis` / `load_analysis` (file), `dumps_analysis` / `loads_analysis` (text): demo fallback, no model call |
 | `report.py` | `build_report_markdown`: Markdown report, offered once the export is approved |
 | `approval.py` | `ApprovalGate` (single decision per request; only used by its tests) |
@@ -72,7 +74,8 @@ Rules:
   keywords: `type`, `enum`, `properties`, `required`, `additionalProperties: false`, `items`.
 - A tool with a side effect (send, write, delete) must set
   `requires_confirmation=True`: it is **never run by the loop**. It is put in
-  `state.pending` and the model is told it awaits human validation.
+  `state.pending` and the model is told it awaits human validation. One request
+  per tool and per analysis: the next ones are blocked (`REPEATED_CALL`, D45).
 - Do not name a tool `enregistrer_constats`: that name is reserved (see below).
 
 ## 2. Declare an agent
@@ -153,10 +156,11 @@ Its argument follows `FINDINGS_SCHEMA`:
   model once wrote `\u000e9` instead of `é`. The error names the field and
   the character (`U+000E`) and asks to resend with the accents written directly.
 - **All or nothing**: if one finding is invalid, none of the call is recorded
-  and the model gets the error.
+  and the model gets the error. One exception: an action that breaks a rule of section 18 is left out alone.
 - The agent name is added by the agent (`Finding.agent`), never by the model.
 - The English words of `language.py` (despite, however, whereas) are replaced in
-  `texte`; `source`, `chiffre` and `formule` are never changed (D19).
+  `texte`; `source`, `chiffre` and `formule` are never rewritten (D19). An action keeps no `formule` of the model, nor a `chiffre` that
+  breaks a rule of section 18.
 
 ## 4. Security: documents are data
 
@@ -171,8 +175,14 @@ results. Tools with side effects must use `requires_confirmation=True`.
   answered with its `tool_call_id`.
 - Unknown tool, unreadable or invalid arguments, exception in a tool: the
   error goes back to the model as the tool result.
-- The same tool with the same arguments is run **at most twice** per run;
-  further identical calls are refused.
+- **Loop guard** (QUA-03, [loop_guard.py](loop_guard.py)). The same tool with the same
+  arguments is run **at most twice** per run, and a cycle of two or three calls (A-B-A-B)
+  is stopped when it closes its second round; a call that failed may be made a second
+  time. The orchestrator calls each specialist
+  twice at most, whatever the words of the mission (`Tool.comparable_arguments = False`).
+  Refused calls get a readable error (`REPEATED_CALL` in the trace). After two turns in a
+  row whose calls were all refused, an agent that records findings can only record. The
+  orchestrator keeps its tools. Decision: [D51](../../docs/decisions/D51-loop-guard-and-rate-limit.md).
 - **Turns.** `run_analysis` gives **8 turns** (model calls) to every specialist
   (`DEFAULT_SPECIALIST_MAX_TURNS`) and **8** to the orchestrator
   (`DEFAULT_ORCHESTRATOR_MAX_TURNS`). An `Agent` built by hand defaults to 6.
@@ -181,7 +191,7 @@ results. Tools with side effects must use `requires_confirmation=True`.
 - **Last turn in final mode** (D19). For an agent that records findings, the
   last allowed turn (from turn 2) only offers `enregistrer_constats`, after the
   notice `LAST_TURN_NOTICE` (« Dernier tour : n'appelle plus d'outil de lecture… »),
-  with the final `max_tokens` (Together 2048, Groq 900). Logged
+  with the final `max_tokens` (Together 4096, Groq 900). Logged
   `agent_last_turn agent=… turn=…`. The orchestrator has no findings tool, so it
   has no final mode: on its 8th turn it keeps all its tools.
 - **The run ends as soon as `enregistrer_constats` succeeds** (the other tool
@@ -217,7 +227,7 @@ results. Tools with side effects must use `requires_confirmation=True`.
   `{"calculer": 6}`, `benchmark`: `{"calculer": 4}`): the extra calls get
   « … regroupe tes calculs … » (`bloqué`).
 - **`max_tokens`.** On Together, every call uses the `max_tokens` of the role of
-  the agent (`config.max_tokens_for`, 4096 by default, 2048 for the final call):
+  the agent, and the final call its own (`config.max_tokens_for`, 4096 by default for both):
   the SPEC `max_tokens` is ignored (`overrides_spec_max_tokens`). On Groq, the
   provider sends 4096 by default and a SPEC may lower it (`interne` 1500,
   `benchmark` 1000).
@@ -231,8 +241,12 @@ Pending statuses: `en attente`, `approuvée`, `rejetée`.
 |---|---|---|
 | Calls | Always streamed and reassembled (text, tool calls, `finish_reason`, usage). Reasoning (`reasoning`, `reasoning_content`, `<think>`) is counted, never kept in the history, the answer or the logs | Not streamed |
 | Retries of a failed call | 429, 5xx, 524, 529, time limits, connection errors, cut stream: 3 retries (`TOGETHER_MAX_RETRIES`), 2 for the chat. Never 400, 401, 402, 403, 404 | Groq SDK: 429, 5xx, timeouts, 5 retries (`build_groq_client()`), 2 for the chat, following `retry-after` |
+| Requests per minute (QUA-03, `providers/rate_limiter.py`) | One token bucket for the account (agents, reading of the balance sheet, chat): 10 at once, then 60 a minute (`LLM_REQUESTS_PER_MINUTE`). After a 429, everybody waits: `retry-after` (30 s at most), else 1 s, 2 s, 4 s, then 8 s | The same bucket, in the HTTP client of the SDK |
 | After the retries | One call with the fallback model (`LLM_FALLBACK_MODEL`, DeepSeek by default, empty = none) on an availability error (not on 429), logged `llm_fallback` | No fallback |
 | Specific | Time limits: connection 10 s, 60 s before the first fragment and between fragments, 180 s in total | `tool_use_failed` retried once; `reasoning_effort` from `LLM_REASONING_EFFORT` (default `none`, empty = not sent); on 413 / 429, log `groq_limit_error` with the numbers only |
+
+A model is never its own fallback: the agents, the orchestrator, the synthesis and the chat already use DeepSeek, so the
+research model answers in its place ([D64](../../docs/decisions/D64-default-model.md)).
 
 Every model call writes one log line, numbers and identifiers only:
 `llm_call provider=… role=… model=… ttft_ms=… total_ms=… prompt_tokens=… completion_tokens=… finish_reason=…`.
@@ -288,12 +302,14 @@ When called, a specialist:
 - receives its mission and the findings already recorded, inside
   `<constats_existants>`, one compact line each
   (`- [agent/type] texte (source : … ; chiffre : …)`), presented as data, never
-  as instructions; an agent on real data does not see the fictitious findings;
+  as instructions; an agent on real data does not see the fictitious findings, and the Synthèse reads a comparison with the
+  sector without its figures (UX-13);
 - with `ca_n_requis` (Benchmark), also receives the revenue N found by the code,
   or « introuvable » (section 15);
 - returns `{agent, statut, reponse, nombre_nouveaux_constats, nouveaux_constats}`
   (plus `actions_en_attente` and `donnees_fictives` when they apply):
-  `reponse` is cut at 400 characters, each finding keeps its text and source;
+  `reponse` is cut at 400 characters, each finding keeps its text and source (without the reserve nor the origin of the NAF code of a
+  comparison with the sector, which are for the reader: UX-13);
   the JSON always fits in the 4000-character tool result limit (full findings
   stay in the state). `statut` is `terminé` or `incomplet`.
 - cannot call the orchestrator or another specialist (`validate_spec` refuses
@@ -327,7 +343,7 @@ and `synthese` (actions and export request). To change yours:
 | `donnees_fictives` | `False` | fictitious data guard (section 13) | `interne` |
 | `necessite_constats` | `False` | no non-fictitious finding: no `enregistrer_constats` tool (section 13) | `synthese` |
 | `ca_n_requis` | `False` | the code adds the revenue N to the task (section 15) | `benchmark` |
-| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin) and the code appends its reserve; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
+| `constats_secteur` | `False` | sector findings (D33): each names its `indicateur_secteur` (gross or net margin; net only for a company that does not resell goods, D73) and the code appends its reserve, which says first when the median of the year is unusual; with `prompt_avec_bilan` and a normalized balance sheet, the code reads the sector and writes the comparison lines (`agents/sector_comparison.py`) | `benchmark` |
 | `role_modele` | `"agents"` | model role: `agents`, `synthese` or `recherche` (`config.SPEC_MODEL_ROLES`) | `interne` (`recherche`), `synthese` (`synthese`) |
 | `budget_tokens` | none | forecast limit per request: a positive integer or `"fournisseur"` (section 5) | `interne`, `benchmark` |
 | `max_tokens` | provider's | 1 to 4096, normal calls, Groq only (section 5) | `interne` 1500, `benchmark` 1000 |
@@ -401,7 +417,7 @@ they exist) and the documents analysed.
 ```python
 from agents.saved_analysis import dumps_analysis, load_analysis, loads_analysis, save_analysis
 
-save_analysis(result, "analyse_demo.json")      # only a successful analysis (ValueError otherwise)
+save_analysis(result, "analyse_demo.json")      # a successful analysis, a .json file (ValueError otherwise)
 saved = load_analysis("analyse_demo.json")      # an AnalysisResult, like run_analysis
 text = dumps_analysis(result)                   # same JSON as text: download, no temporary file
 saved = loads_analysis(uploaded.getvalue().decode("utf-8"))
@@ -427,9 +443,9 @@ Durations are logged: `tool_call tool=… agent=… duration_ms=… ok=…` per 
 `agent_done agent=… duration_ms=… llm_calls=…` per agent run, and
 `analysis_done llm_calls=… tokens=… … duration_ms=…` per analysis.
 
-Measured on Together (docs/DECISIONS.md, D18): a full analysis takes about 100 to
-130 s, about 21 model calls, 70 000 to 95 000 tokens, about $0.13 to $0.17. With
-`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`: 18 calls, 82 000 and 92 000 tokens, less than $0.04 (D36).
+Measured on Together with the default models (docs/DECISIONS.md, D36): 18 calls, 82 000 and 92 000 tokens, less
+than $0.04 per analysis, 42 s (118 s right after the start of the API). The former default model: about 21 calls,
+100 to 130 s, $0.13 to $0.17 (D18).
 
 `python backend/try_orchestrator.py` (live end-to-end check) still runs only on the
 alternative provider Groq (needs `GROQ_KEY`): `--document data/bilan.pdf`
@@ -468,9 +484,9 @@ history of the agent. Keep them small:
   (messages of `tools/documents.py` for non-PDF, corrupted, protected or image-only files).
 - The text is extracted in memory with `tools/documents.py` and **never written
   to disk**. The agents can read it only while the analysis runs. The React API keeps
-  the text of the last uploaded PDF in memory afterwards, for the report chat
-  (`agents/chat.py`, docs/DECISIONS.md D7 and D14). A saved analysis keeps
-  `result.documents` (name, pages, parts, size), never the text.
+  the last uploaded PDF and its text in memory afterwards, for the report chat
+  (`agents/chat.py`, docs/DECISIONS.md D7 and D14) and for the page of a figure (UX-04, D55).
+  A saved analysis keeps `result.documents` (name, pages, parts, size), never the text nor the PDF.
 - The file name is cleaned (no tag, no line break, 80 characters max).
 - The orchestrator gets the list of documents (name, pages, parts) after the
   request, never their text.
@@ -501,6 +517,10 @@ sector ratios, MVP-14). The flag is static: an agent on real data has no
 fictitious fallback (DECISIONS.md, D17). The common code then guarantees,
 whatever the model writes:
 
+- **Only for the demo** (DAT-13, `demo_data.py`): `run_analysis` keeps such a specialist only when the
+  document is the file `data/bilan.pdf`, or when there is none (a trial without document). For any other
+  PDF it is not among the tools of the orchestrator, and the chat about that analysis has no
+  `rechercher_rag`. The rules below are for the demo.
 - **Source prefix**: every finding it records gets a source starting with
   `DONNÉES FICTIVES (démo, pas l'entreprise analysée) — ` (`FICTITIOUS_SOURCE_PREFIX`).
   The prefix follows the finding everywhere: screen, report, findings given to
@@ -587,6 +607,7 @@ condition is true, in this order:
 | « Tableaux du bilan non exploités (…) : les indicateurs ne sont pas calculés par le code… » | the API could not read the balance sheet of the PDF; the cause is in parentheses (`balance_sheet_reason`, section 18) |
 | « Code NAF proposé par l'agent Benchmark d'après l'activité du bilan : non officiel. » | Benchmark recorded a (real) finding |
 | « Ratios sectoriels de l'exercice AAAA (le plus récent retenu dans la source) : comparaison indicative. » | years read in the `exercice AAAA` of the Benchmark sources |
+| « Marge brute non comparée au secteur : … » | the sector was read for a company that does not resell goods, with or without a finding (D73) |
 | « Données fictives : les constats des agents … » (always last) | an agent with `donnees_fictives` was called |
 
 No condition true: no section at all. After an error, no section either (the answer
@@ -630,6 +651,9 @@ Details: DECISIONS.md, D36.
     `prompts/balance_sheet_indicators.md` (tested);
   - the side of a sector comparison is the one of the median: a finding on the other side is refused,
     and the model can send it again;
+  - `corrects_findings` (DAT-14): a finding of the Bilan on the wrong side (`DIRECTIONS`), or that writes « hausse de 5
+    points » for a fall of 5 points, is replaced by the sentence of the code, without another call to the model
+    (`test_side_from_the_code.py`). Off in `model_benchmark`, which counts the wrong sides;
   - `action_agents`: only the Synthèse is offered the type « action ». This one applies without a balance
     sheet too.
 
@@ -637,9 +661,13 @@ Whatever the rules:
 
 - with a balance sheet, an indicator already recorded as « bon » cannot be recorded as « mauvais », and
   the reverse (`indicator_findings.py`);
+- an action has no formula written by a model, no calculation on 360 days and nothing about the median of the sector (`action_rules.py`,
+  UX-13). The formula is removed. For the two others, `enregistrer_constats` leaves the action out, records the other findings of the
+  call and says why in `refus`; it is an error when nothing is left. In the final answer, a « Quoi faire » that breaks one of these
+  two rules is replaced by the recorded actions;
 - in every analysis, `readable_text.py` rewrites the numbers and removes the names of technical files (`.md`, `.csv`, `.json`)
   from the text of each finding and from the answer. Do not format numbers in a prompt or in a
   tool for the screen: give the value, the code writes it.
 
-Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`,
+Tests: `test_balance_sheet_reader.py`, `test_finding_rules.py`, `test_readable_text.py`, `test_report_defects.py`,
 `test_end_to_end_integration.py`.

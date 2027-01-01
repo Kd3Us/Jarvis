@@ -24,11 +24,25 @@ def test_together_role_provider_takes_its_settings_from_config(together):
     assert llm.model == "thinkingmachines/Inkling-2-Small"
     assert llm.role == "recherche"
     assert llm.params.max_tokens == 4096
-    assert llm.final_max_tokens == 2048
+    assert llm.final_max_tokens == 4096
     assert llm.request_token_limit == 32000
     assert llm.fallback_model == "deepseek-ai/DeepSeek-V4.1-Flash-1017"
     assert llm.max_retries == 3
     assert llm.overrides_spec_max_tokens is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("role", ["agents", "orchestrateur", "synthese", "chat"])
+def test_a_model_is_never_its_own_fallback(together, role):
+    """QUA-07: the default model is also the fallback one. When it fails, the research model answers, not nobody."""
+    llm = factory.build_llm(role)
+    assert (llm.model, llm.fallback_model) == ("deepseek-ai/DeepSeek-V4.1-Flash-1017", "thinkingmachines/Inkling-2-Small")
+    together.setenv("LLM_MODEL_RECHERCHE", "org/research")
+    assert factory.build_llm(role).fallback_model == "org/research"
+    together.setenv("LLM_FALLBACK_MODEL", "org/other")
+    assert factory.build_llm(role).fallback_model == "org/other"
+    together.setenv("LLM_FALLBACK_MODEL", "")
+    assert factory.build_llm(role).fallback_model == ""      # disabled: stays disabled
 
 
 @pytest.mark.unit
@@ -55,6 +69,8 @@ def test_groq_role_provider_keeps_today_settings(monkeypatch):
             calls.append(options)
             return self
 
+    for role in config.MAX_TOKENS_ROLES:      # a .env may set them for Together
+        monkeypatch.delenv(f"LLM_MAX_TOKENS_{role.upper()}", raising=False)
     monkeypatch.setattr(groq_provider, "build_groq_client", lambda api_key=None: FakeClient())
     llm = factory.build_llm("orchestrateur")
     assert isinstance(llm, groq_provider.GroqLLMProvider)

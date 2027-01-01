@@ -11,21 +11,21 @@ stay in French, as on screen.
 The day before:
 
 - [ ] `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m pytest -q`
-      pass (3396 tests).
+      pass (5321 tests on 2026-12-29).
 - [ ] **Backup analysis ready**: a successful analysis of `data\bilan.pdf` (Sorvenac Distribution,
       DAT-11, code NAF `46.39B` typed), saved outside the repo as `..\analyse_demo.json`, plus a spare
       copy (e.g. `..\analyse_demo_copie.json`). An analysis saved with a balance sheet from before
       DAT-11 no longer matches the uploaded PDF, and one saved before INT-01 has no computed figure (no
       « Calculé », no formula nor page): make it again. To make it: run a real analysis from the
-      React screen (about 2 minutes, Together credits), click « Enregistrer l'analyse » in the
-      top bar, then move the downloaded `analyse_echo.json`. (`try_orchestrator.py --save`
+      React screen (up to 2 minutes, Together credits), click « Enregistrer l'analyse » in the
+      top bar, then « Télécharger le fichier », and move the downloaded `projet_echo_….json`. (`try_orchestrator.py --save`
       runs only on the alternative provider Groq.)
 - [ ] Read it back without key or network:
       `.\.venv\Scripts\python.exe backend\try_orchestrator.py --load ..\analyse_demo.json`.
 - [ ] Check that the Streamlit screen starts (section 3).
 - [ ] The embeddings model of `rechercher_rag` is cached (README, « Setup »): otherwise the
       first search downloads it (about 470 MB).
-- [ ] Enough Together credits (one analysis costs about $0.13 to $0.17; HTTP 402 when they run out).
+- [ ] Enough Together credits (one analysis costs less than $0.04, D36; HTTP 402 when they run out).
 
 15 minutes before:
 
@@ -38,31 +38,37 @@ The day before:
 - [ ] Open http://127.0.0.1:5173/?debug=1: the welcome screen shows « Votre bilan parle. Echo
       vous l’explique. ». With `?debug=1`, « Détails techniques » can be shown at 3:55 without
       reloading; without it, that section does not exist.
-- [ ] `data\bilan.pdf` is ready in the file explorer, to drag it.
+- [ ] `data\bilan.pdf` is ready in the file explorer, to drag it. This file and no copy saved again: it is the only one for
+      which Echo uses the internal data ([D66](decisions/D66-demo-data.md)).
 - [ ] The NAF code to type is known: `46.39B` (commerce de gros alimentaire non spécialisé), in the
       field « Code NAF (format 00.00A) » under the upload zone. Leave « SIREN ou SIRET » empty.
 - [ ] `docs\ARCHITECTURE.md` is open on GitHub in another tab (diagram).
-- [ ] The chat question of the script is the first suggestion of the panel: « Quel est le
-      point le plus préoccupant, et d'où vient son chiffre ? » (nothing to paste).
+- [ ] The chat question of the script is the first suggestion of the panel: « Mes ventes
+      augmentent de 20 %, mais ma marge va mal : pourquoi ? » (nothing to paste). The suggestions
+      come from the findings (UX-07): this one needs the sales in « Ce qui va bien » and the margins
+      in « Ce qui va mal ». The prompt asks for it, and the code adds a forgotten indicator (D36) and corrects a
+      wrong side ([D72](decisions/D72-side-from-the-code.md)), but not in a backup analysis saved before this
+      rule: check it there.
 - [ ] Browser zoom set for the projector. Notifications off.
+- [ ] Only if the voice will be shown: no `VOICE_STUB=1` in `.env`, and one question tried with the microphone of the room (Chrome
+      asks for the permission the first time) and one answer heard with « Écouter ».
 
 ## 2. Script
 
-An analysis takes about 2 minutes (100 to 130 s measured, [D18](DECISIONS.md#d18-together-ai-as-default-provider-one-model-per-role-streamed-calls)):
-launched at 0:35, it is usually done between 2:15 and 2:45. With
-`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017` it can be done much earlier (42 s measured,
-[D36](DECISIONS.md)): the script does not change, the results wait.
+An analysis takes from 42 s to 2 minutes (measured twice, the longest time right after the start of the API,
+[D36](DECISIONS.md)): launched at 0:35, it is done between about 1:15 and 2:35. The script is written for the longest
+time: when the results are there sooner, they wait.
 
 | Time | Pilot | Voice |
 |---|---|---|
 | 0:00 | Welcome screen. | « Echo analyse le bilan d'une entreprise. Des agents disent ce qui va bien, ce qui va mal et quoi faire, chaque constat avec sa source. L'export du rapport attend une validation humaine. » |
-| 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », types `46.39B` in « Code NAF (format 00.00A) », clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Son texte extrait reste en mémoire de l'API jusqu'à la prochaine analyse, et il est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Sorvenac Distribution, un grossiste alimentaire lyonnais d'une vingtaine de salariés, la même entreprise que les données internes. Son code NAF, 46.39B, est saisi à la main : le bilan est fictif, aucune recherche Sirene n'est faite. » |
+| 0:30 | Drags `data\bilan.pdf` into the large zone « Glissez le PDF de votre bilan ici », types `46.39B` in « Code NAF (format 00.00A) » (the name of the activity appears under the field), clicks **Lancer l'analyse** just below. | « Le PDF n'est jamais écrit sur disque. Limites : 5 Mo, 20 pages. Echo le garde en mémoire, avec son texte, jusqu'à la prochaine analyse et 24 heures au plus. Son texte est envoyé au service d'analyse : c'est pour cela qu'on ne dépose ici qu'un bilan fictif, celui de Sorvenac Distribution, un grossiste alimentaire lyonnais d'une vingtaine de salariés, la même entreprise que les données internes. Son code NAF, 46.39B, est saisi à la main : le bilan est fictif, aucune recherche Sirene n'est faite. » |
 | 0:45 | Shows the « Analyse en cours » screen: timer on the right of the band, the « En ce moment » sentence (first « Je relève les montants de votre bilan… », then « Je lis votre bilan et calcule vos ratios financiers… », « Je consulte les données internes… »), then the finished steps, ticked. It follows the real progress events of the API (`progress`, with the tools the model asked for); nothing is announced in advance. | « Cela prend environ deux minutes. L'écran dit ce que Echo fait, d'après les vrais événements de l'analyse : rien n'est inventé ni annoncé à l'avance. » |
 | 1:00 | Switches to the `ARCHITECTURE.md` tab, diagram 1. | « L'orchestrateur est un modèle dont les outils sont les quatre agents. C'est lui qui choisit qui appeler et avec quelle mission : aucun ordre n'est écrit dans le code. Avant eux, une première étape relève les montants du bilan : le modèle reconnaît les lignes sans jamais voir un montant, le code lit les nombres et calcule les indicateurs. L'agent Bilan choisit lesquels commenter et écrit les phrases : il ne fournit jamais la valeur, la formule ni la source d'un indicateur. » |
 | 2:00 | Stays on the tab, section 5 « Guardrails ». | « Ce qui est garanti par le code : l'export n'est jamais exécuté sans validation, les données fictives sont marquées, un constat sans source est refusé, et la section Limites est écrite par le code. Ce qui ne repose que sur un prompt, on vous le dit aussi : par exemple, le code marque les données fictives, mais c'est le prompt qui les tient hors de la synthèse. » |
 | 2:45 | Back on the Echo screen. The results are usually there; otherwise waits (fallback plan if nothing at 3:15). | « Seul l'agent Interne tourne sur des données fictives : regardez comment le code le signale. Benchmark, lui, compare aux ratios réels de l'INPI-BCE, publiés sur data.economie.gouv.fr, et seulement les deux marges : les délais clients et fournisseurs ne sont pas comparés, l'INPI les calcule en TTC sur 360 jours. Le chiffre d'affaires qui choisit la tranche de comparaison est transmis par le code, pas deviné par le modèle. Ces ratios sont ceux du dernier exercice complet de la source, 2021 lors de nos essais, et les limites signalent qu'ils sont anciens : la comparaison reste indicative. » |
-| ~3:20 | Results shown. Shows the title of the band (it only counts the findings), then « Synthèse et limites » under the three sections. | « Trois sections, puis les limites. Cette section est écrite par le code à partir de l'état réel de l'analyse, pas par le modèle. Sa dernière phrase signale les données fictives. » |
-| 3:45 | In « Ce qui va mal », opens « Vérifier ce chiffre » on the gross margin (20 %, « Calculé »): formula, amounts used, page of the PDF. Then an Interne finding with the small « Fictif » badge (hover: « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source. Pour un chiffre calculé, on peut tout vérifier : la formule, les montants du bilan et leur page. Ici, la marge brute : 20 % cette année, contre 25 % l'an dernier. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
+| ~3:20 | Results shown. Shows the title of the band (it only counts the findings), the five tabs, then « Limites » under them. | « Ce qui va mal, ce qui va bien, quoi faire, un tableau de bord et le rapport. En dessous, les limites : cette partie est écrite par le code à partir de l'état réel de l'analyse, pas par le modèle. Sa dernière phrase signale les données fictives. » |
+| 3:45 | In « Ce qui va mal », opens « Vérifier ce chiffre » on the gross margin (20 %, « Calculé »): formula, amounts used, page of the PDF. A click on the source of an amount opens the PDF at this page, with the line highlighted (« Fermer » or Escape to come back). Then an Interne finding with the small « Fictif » badge (hover: « Données fictives : démonstration, pas l'entreprise analysée »). | « Chaque constat a sa source. Pour un chiffre calculé, on peut tout vérifier : la formule, les montants du bilan et leur page. Ici, la marge brute : 20 % cette année, contre 25 % l'an dernier. Le badge "Fictif" signale un constat sur les données internes de démonstration, pas sur le bilan déposé. » |
 | 3:55 | « Détails techniques » exists only with `?debug=1` in the address: if needed, add it (http://127.0.0.1:5173/?debug=1) and reload, the API keeps the analysis. At the bottom of the note, opens **Détails techniques**, then shows the **Trace des agents et des outils** (see 2.1) and a `calculer` line of Bilan. | « Voici le chemin réellement suivi. Les indicateurs que l'agent a demandés au code sont ici, un par ligne. » |
 | 4:10 | In the bottom bar « Votre accord est requis pour générer le rapport », clicks **Approuver et générer**: the bar shows « Approuvé » and the **Télécharger le rapport (Markdown)** button. Clicks it. | « Le rapport n'existe qu'après cette approbation. L'API refuse de le servir avant, quoi que fasse l'écran. » |
 | 4:25 | Clicks the round **Interroger Echo** button at the bottom right: the panel opens above it, the note stays usable. Clicks the first suggested question, presses Enter (see 2.2). | « On peut interroger le compte rendu. L'assistant n'a que trois outils : relire le PDF, calculer, chercher dans les notes internes. Le code n'en inscrit aucun autre : il ne peut ni modifier un constat, ni valider, ni exporter. » |
@@ -93,7 +99,8 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   (non vérifié auprès de Sirene) », and « Limites » says « Code NAF 46.39B saisi par
   l'utilisateur : non vérifié auprès du répertoire Sirene. ». Expected comparison, both in « Ce qui va
   mal »: gross margin 20,00 % against a median of 20,44 % (between the first quartile and the median); net
-  margin 0,44 % against 3,13 % (under the first quartile). Without a typed code, the agent proposes a code
+  margin 0,44 % against 3,13 % (under the first quartile), with a reserve that starts with the year: 2021 is unusual, the
+  median was between 1,21 and 1,54 % from 2017 to 2020 (D73). Without a typed code, the agent proposes a code
   from the activity of the balance sheet (46.39B expected, not guaranteed). Each finding names its `indicateur_secteur` (gross or net
   margin: the delays are not compared, D33) and its text ends with « Réserve : … », added by the
   code. Without network, the local copy of real data answers for class 4639: same source, followed by
@@ -108,8 +115,9 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
 
 ### 2.2 The chat sequence
 
-- The suggested question is answered from the report alone, without a tool: it is the
-  cheapest in tokens. Do not ask to reread the PDF or to search the notes during the demo.
+- The suggested question can be answered from the report alone, without a tool: it is the
+  cheapest in tokens. To try once with the real model before the defense. Do not ask to reread
+  the PDF or to search the notes during the demo.
 - Clicking a suggestion fills the field without sending: Enter sends.
 - The panel floats above the button (it takes the whole width only below 600 px). Close it
   (✕ button or Escape) to see the whole note again: the conversation is kept.
@@ -122,6 +130,23 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   question during the demo.
 - During the question, « Lancer l'analyse », loading and validation are greyed out: on
   purpose (one action at a time).
+- **By voice instead**, if the room is quiet and the trial of the day went well: click the microphone in the field, ask « Qu'est-ce
+  qui va mal dans mon entreprise ? » (the report is enough to answer it, so it works with the backup analysis too), then click the same
+  button, now a white square on red (« Arrêter et écrire le texte » under the mouse). Not « Annuler », which drops the recording. Read
+  the text, send it, then click « Écouter » under the answer. If the microphone fails, the suggested question remains. Other questions
+  with their answers: [VOICE_SCENARIO.md](VOICE_SCENARIO.md).
+
+### If there is time left
+
+An analysis can be ready a minute before the script needs it (42 s to 2 minutes). In this order, once the results are shown (each
+one is to be timed at the rehearsal):
+
+1. the tab « Tableau de bord »: the key figures, then the charts;
+2. open « Et si… ? Simuler un changement », under the tabs, and move « Coût d'achat des marchandises » to -5 %: the first margin goes
+   from 20 % to 24 %, the second one from 0,9 % to 4,9 %. Not with the backup analysis: its file does not have every line of the
+   balance sheet, and the panel says so;
+3. after the approval, « Imprimer ou enregistrer en PDF » in « Rapport final »: the print window shows the simple report for the bank.
+   Close it to come back.
 
 ### 2.3 Likely questions
 
@@ -139,16 +164,20 @@ in « Détails techniques », at the bottom of the note. Without it, the screen 
   (if the tables were not read, in the formulas of the Bilan findings); nothing found, no comparison,
   and « Limites » says so
   ([DECISIONS.md D20](DECISIONS.md#d20-revenue-n-and-limites-written-by-the-code-trace-behind-debug1)).
-- **« Où partent les données du bilan ? »** The PDF is never written to disk. Its extracted
-  text stays in the API memory until the next analysis (for the chat), and it is sent to
+- **« Où partent les données du bilan ? »** The PDF is never written to disk. It stays with
+  its text in the API memory until the next analysis, 24 hours at most
+  ([PRIVACY.md](PRIVACY.md), with what the providers keep), and it is sent to
   Together (and, for a passthrough model, to the host of that model) for the analysis, then
   each time the chat rereads it. The demo data is fictitious. See
   [DECISIONS.md D7](DECISIONS.md#d7-documents-kept-in-memory-size-and-page-limits).
-- **« Combien ça coûte ? »** About 2 minutes, about 21 model calls, 70 000 to 95 000 tokens,
-  about $0.13 to $0.17 per analysis (D18). With `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`,
-  measured on two analyses: 18 calls, 82 000 and 92 000 tokens, less than $0.04 each (D36).
+- **« Combien ça coûte ? »** Less than $0.04 per analysis, for 18 model calls and 82 000 or 92 000 tokens
+  (two analyses measured, D36). The first model of Echo cost $0.13 to $0.17 (D18), and our account
+  cannot use it any more ([D64](decisions/D64-default-model.md)).
 - **« Le chat peut-il valider l'export ? »** No, and the code guarantees it: its registry holds
   only three read tools ([DECISIONS.md D14](DECISIONS.md#d14-read-only-text-chat-about-the-report)).
+- **« Et avec mon bilan, je verrai ces clients inventés ? »** No. The internal data are only used for this
+  file. With any other PDF the Interne agent does not exist, nor the search of the chat in the notes: the
+  analysis comes from the balance sheet and from the sector ([D66](decisions/D66-demo-data.md)).
 - **« Les défauts connus ? »** Listed in the same section: Bilan agent defects, fictitious
   data, chat limits.
 
@@ -164,7 +193,8 @@ which does the same as step 1.
    "Analyse enregistrée", en haut, le signale, et aucun appel au modèle n'a lieu. »
    The validation is « en attente » again in the bottom bar: Approuver, then Télécharger le
    rapport, as in the script. The chat also works on a reloaded analysis, but it calls the
-   provider and cannot reread the PDF: if the provider is the problem, skip the chat sequence.
+   provider and cannot reread the PDF: if the provider is the problem, skip the chat sequence. The page of
+   the PDF does not open either (3:45), and « Et si… ? » cannot compute.
 2. **Spare copy**, if `..\analyse_demo.json` is missing or refused: **Charger une analyse**
    again with the spare copy (`..\analyse_demo_copie.json`). The React screen no longer has
    an « Exemple fictif » button.

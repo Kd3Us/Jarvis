@@ -25,6 +25,7 @@ tolerance, so that ``agents.evidence`` can compare it with the values the code p
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 
 PERCENT, POINTS, DAYS, EUR = "percent", "points", "days", "EUR"
@@ -58,7 +59,8 @@ _NOT_FIGURES = re.compile(
     r"|\b[a-z_]+(?:\.[a-z0-9_]+)+\b"
 )
 # « Priorité 1 », « priorité 2 » : the number that follows is an order number
-_PRIORITY_LABEL = re.compile(rf"\b[Pp]riorit[ée]{SPACE}+$")
+_PRIORITY_LABEL = re.compile(r"\b[Pp]riorit[ée]$")
+_LONGEST_LABEL = 12   # characters, more than any label searched before a number
 _RANGE_LINK = re.compile(r"^\s*(?:et|à|a|-|–)\s*$")
 _YEARS = range(1900, 2101)
 
@@ -76,6 +78,14 @@ class TextNumber:
     readings: tuple[float, ...]
     tolerances: tuple[float, ...]
     multiplier: float = 1.0
+
+
+def label_before(label: re.Pattern[str], text: str, position: int) -> bool:
+    """Whether ``label`` (a pattern that ends with « $ ») is written just before ``position``, spaces set aside. Only these
+    characters are read: with the whole beginning of the text for each number, a long text blocked Echo (UX-05)."""
+    while position > 0 and text[position - 1] in " \u00a0\u202f":
+        position -= 1
+    return label.search(text, max(0, position - _LONGEST_LABEL), position) is not None
 
 
 def _unit_at(text: str, position: int) -> tuple[int, float, str | None] | None:
@@ -117,7 +127,7 @@ def _number(text: str, match: re.Match[str]) -> TextNumber | None:
     is_plain_integer = match["dec"] is None and match["int"].isdigit() and not match["sign"]
     if unit_found is None and is_plain_integer and int(match["int"]) in _YEARS:
         return None                                          # a year, not a figure
-    if unit_found is None and is_plain_integer and _PRIORITY_LABEL.search(text, 0, start):
+    if unit_found is None and is_plain_integer and label_before(_PRIORITY_LABEL, text, start):
         return None                                          # « Priorité 1 » : an order number
     multiplier, unit = 1.0, None
     if unit_found is not None:
@@ -139,10 +149,13 @@ def _with_unit(number: TextNumber, unit_source: TextNumber) -> TextNumber:
 
 def find_numbers(text: str) -> list[TextNumber]:
     """Every figure of ``text``, in order (see the module docstring for what counts)."""
-    excluded = [(m.start(), m.end()) for m in _NOT_FIGURES.finditer(text)]
+    excluded = _NOT_FIGURES.finditer(text)
+    skipped = next(excluded, None)
     numbers: list[TextNumber] = []
     for match in NUMBER.finditer(text):
-        if any(start < match.end() and match.start() < end for start, end in excluded):
+        while skipped is not None and skipped.end() <= match.start():   # both lists are in the order of the text
+            skipped = next(excluded, None)
+        if skipped is not None and skipped.start() < match.end():
             continue
         number = _number(text, match)
         if number is not None:
@@ -154,4 +167,12 @@ def find_numbers(text: str) -> list[TextNumber]:
     return numbers
 
 
-__all__ = ["DAYS", "EUR", "NUMBER", "PERCENT", "POINTS", "SPACE", "TextNumber", "find_numbers"]
+def without_figures(text: str, units: Collection[str] | None = None) -> str:
+    """``text`` with « … » in the place of each figure, or of those in one of ``units`` only."""
+    for number in reversed(find_numbers(text)):
+        if units is None or number.unit in units:
+            text = f"{text[:number.start]}…{text[number.end:]}"
+    return text
+
+
+__all__ = ["DAYS", "EUR", "NUMBER", "PERCENT", "POINTS", "SPACE", "TextNumber", "find_numbers", "label_before", "without_figures"]

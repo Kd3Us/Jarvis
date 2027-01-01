@@ -29,7 +29,9 @@ DEFAULT_PROVIDER = PROVIDER_TOGETHER
 API_KEY_VARIABLES: dict[str, str] = {PROVIDER_TOGETHER: "TOGETHER_API_KEY", PROVIDER_GROQ: "GROQ_KEY"}
 
 GROQ_DEFAULT_MODEL = "qwen/qwen3.8-27b"
-TOGETHER_AGENTS_MODEL = "Qwen/Qwen4-Max"
+# Agents, orchestrator, synthesis and chat. The account of the project is refused Qwen/Qwen4-Max, the former default, probably
+# because it does not let the provider keep the prompts (docs/decisions/D64-default-model.md)
+TOGETHER_AGENTS_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 TOGETHER_RESEARCH_MODEL = "thinkingmachines/Inkling-2-Small"
 TOGETHER_IMAGE_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 TOGETHER_FALLBACK_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
@@ -37,7 +39,7 @@ TOGETHER_FALLBACK_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1017"
 # Roles of the chat-completion models. "agents": bilan, benchmark (and the default of a SPEC).
 ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_SYNTHESIS = "agents", "orchestrateur", "synthese"
 ROLE_CHAT, ROLE_RESEARCH, ROLE_IMAGE, ROLE_FALLBACK = "chat", "recherche", "image", "repli"
-# Speech roles, used by the next tickets (dictation and speech endpoints)
+# Speech roles, used by backend/voice/ (always on Together)
 ROLE_SPEECH, ROLE_DICTATION = "voix", "dictee"
 MODEL_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_SYNTHESIS, ROLE_CHAT, ROLE_RESEARCH,
                                 ROLE_IMAGE, ROLE_FALLBACK, ROLE_SPEECH, ROLE_DICTATION)
@@ -69,7 +71,7 @@ DEFAULT_MODELS: dict[str, dict[str, str]] = {
     PROVIDER_GROQ: {
         ROLE_AGENTS: GROQ_DEFAULT_MODEL,
         ROLE_RESEARCH: GROQ_DEFAULT_MODEL,
-        ROLE_IMAGE: "",
+        ROLE_IMAGE: GROQ_DEFAULT_MODEL,   # reads images (REV-02)
         ROLE_FALLBACK: "",       # no fallback on Groq
         ROLE_SPEECH: "",
         ROLE_DICTATION: "",
@@ -78,8 +80,9 @@ DEFAULT_MODELS: dict[str, dict[str, str]] = {
 DEFAULT_TTS_VOICE = "ff_siwis"
 DEFAULT_STT_LANGUAGE = "fr"
 
-# max_tokens per role. "final": the last call of an agent in final mode (only enregistrer_constats).
-# Together: Qwen4 Max spends max_tokens on its reasoning, so the Groq values would cut the findings.
+# max_tokens per role. "final": the last call of an agent in final mode (only enregistrer_constats). On Together, as many as the
+# other calls: with 2 048, the findings of the Interne agent were cut (docs/decisions/D65-last-answer-limit.md).
+# Together: a model may spend max_tokens on its reasoning (seen with Qwen4 Max), so the Groq values would cut the findings.
 # Groq: today's values (agents = providers.groq_provider.AGENT_MAX_TOKENS, final =
 # agents.request_budget.FINAL_MAX_TOKENS, chat = agents.chat.CHAT_MAX_TOKENS, recherche = interne SPEC).
 # On Groq the max_tokens of a SPEC (interne 1500, benchmark 1000) stay in force.
@@ -87,7 +90,7 @@ MAX_TOKENS_ROLES: tuple[str, ...] = (ROLE_AGENTS, ROLE_ORCHESTRATOR, ROLE_RESEAR
                                      ROLE_CHAT, "final")
 DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
     PROVIDER_TOGETHER: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 4096,
-                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 2048},
+                        ROLE_SYNTHESIS: 4096, ROLE_CHAT: 2048, "final": 4096},
     PROVIDER_GROQ: {ROLE_AGENTS: 4096, ROLE_ORCHESTRATOR: 4096, ROLE_RESEARCH: 1500,
                     ROLE_SYNTHESIS: 4096, ROLE_CHAT: 1024, "final": 900},
 }
@@ -98,6 +101,9 @@ DEFAULT_MAX_TOKENS: dict[str, dict[str, int]] = {
 DEFAULT_TOGETHER_REQUEST_TOKEN_LIMIT = 32000
 # Together HTTP: retries of a failed call (agents; the chat uses agents.chat.CHAT_MAX_RETRIES)
 DEFAULT_TOGETHER_MAX_RETRIES = 3
+# Requests per minute to the provider account, all roles together (providers/rate_limiter.py). A choice of the team, not
+# a limit published by Together, which only says that it may answer 429 in case of high demand.
+DEFAULT_REQUESTS_PER_MINUTE = 60
 DEFAULT_TOGETHER_CONNECT_TIMEOUT_S = 10.0
 DEFAULT_TOGETHER_READ_TIMEOUT_S = 60.0     # between two fragments, and before the first one
 DEFAULT_TOGETHER_TOTAL_TIMEOUT_S = 180.0   # whole streamed answer
@@ -142,6 +148,13 @@ def tts_voice() -> str:
     return _env("TTS_VOICE") or DEFAULT_TTS_VOICE
 
 
+def tts_fallback() -> tuple[str, str] | None:
+    """``(model, voice)`` tried when the speech model fails (VOI-03). None by default: both variables are
+    needed, because a voice belongs to its model."""
+    model, voice = _env("TTS_FALLBACK_MODEL"), _env("TTS_FALLBACK_VOICE")
+    return (model, voice) if model and voice else None
+
+
 def stt_language() -> str:
     return _env("STT_LANGUAGE") or DEFAULT_STT_LANGUAGE
 
@@ -178,11 +191,13 @@ def _float_env(name: str, default: float) -> float:
 
 
 def max_tokens_for(role: str, provider_name: str | None = None) -> int:
-    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider."""
-    if role not in MAX_TOKENS_ROLES:
+    """max_tokens of ``role``: ``LLM_MAX_TOKENS_<ROLE>``, else the default of the provider.
+
+    A question about an image (REV-02) has the default of the chat."""
+    if role not in (*MAX_TOKENS_ROLES, ROLE_IMAGE):
         raise ValueError(f"rôle sans max_tokens : {role!r}")
-    name = provider_name or provider()
-    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", DEFAULT_MAX_TOKENS[name][role])
+    default = DEFAULT_MAX_TOKENS[provider_name or provider()][ROLE_CHAT if role == ROLE_IMAGE else role]
+    return _int_env(f"LLM_MAX_TOKENS_{role.upper()}", default)
 
 
 def request_token_limit() -> int:
@@ -193,6 +208,10 @@ def request_token_limit() -> int:
 
 def together_max_retries() -> int:
     return _int_env("TOGETHER_MAX_RETRIES", DEFAULT_TOGETHER_MAX_RETRIES)
+
+
+def requests_per_minute() -> int:
+    return _int_env("LLM_REQUESTS_PER_MINUTE", DEFAULT_REQUESTS_PER_MINUTE)
 
 
 def together_timeouts() -> tuple[float, float, float]:
